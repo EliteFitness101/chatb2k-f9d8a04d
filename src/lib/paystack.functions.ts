@@ -26,21 +26,37 @@ export const initPaystackTransaction = createServerFn({ method: "POST" })
         .from("products")
         .select("sku,title,variant_price,product_type,published")
         .eq("sku", item.sku)
-        .eq("published", true)
         .maybeSingle();
-      if (canonicalError || !canonical || canonical.variant_price == null) {
-        console.error("[paystack] canonical product resolution failed", item.sku, canonicalError);
+
+      // A database row is authoritative: never bypass an unpublished or invalid
+      // canonical product. The server-owned catalog is the fallback only when
+      // this SKU has not yet been seeded into public.products.
+      if (canonicalError) {
+        console.error("[paystack] canonical product lookup failed", item.sku, canonicalError);
+        return { ok: false as const, error: "Product pricing could not be verified. Please try again." };
+      }
+      if (canonical && !canonical.published) {
         return { ok: false as const, error: `Product ${item.sku} is not currently available for secure checkout` };
       }
-      const unitMinor = Number(canonical.variant_price) * 100;
-      if (!Number.isFinite(unitMinor) || unitMinor <= 0) {
+
+      const canonicalPrice = canonical?.variant_price == null
+        ? null
+        : Number(canonical.variant_price);
+      const catalogPrice = uiProduct ? uiProduct.ngnMinor / 100 : null;
+      const unitMajor = canonicalPrice ?? catalogPrice;
+      if (!uiProduct && !canonical) {
+        return { ok: false as const, error: `Product ${item.sku} is not currently available for secure checkout` };
+      }
+      if (unitMajor == null || !Number.isFinite(unitMajor) || unitMajor <= 0) {
         return { ok: false as const, error: `Product ${item.sku} has no valid production price` };
       }
-      const category = uiProduct?.category ?? "digital";
+
+      const unitMinor = Math.round(unitMajor * 100);
+      const category = uiProduct?.category ?? canonical?.product_type ?? "digital";
       amountKobo += unitMinor * item.quantity;
       lines.push({
-        sku: canonical.sku,
-        title: canonical.title,
+        sku: canonical?.sku ?? uiProduct!.sku,
+        title: canonical?.title ?? uiProduct!.title,
         quantity: item.quantity,
         unit: unitMinor,
         category,
