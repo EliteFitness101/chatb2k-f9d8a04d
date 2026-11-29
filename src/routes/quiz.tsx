@@ -138,7 +138,7 @@ function ResultCard({ answers, onRestart }: { answers: Required<Answers>; onRest
   const [curating, setCurating] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
   const redirectedRef = useRef(false);
-  const checkoutUrl = `https://chatb2k.resofit.fit/checkout?sku=${encodeURIComponent(r.recommended.sku)}`;
+  const checkoutUrl = `https://store.resofit.fit/shop?sku=${encodeURIComponent(r.recommended.sku)}&source=chatb2k&surface=assessment`;
   const priceNgn = `₦${(r.recommended.ngnMinor / 100).toLocaleString("en-NG")}`;
   const overseerName = r.overseer === "buchi" ? "Coach Buchi" : "Coach Mavia";
 
