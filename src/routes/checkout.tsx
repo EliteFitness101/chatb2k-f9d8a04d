@@ -97,9 +97,9 @@ function CheckoutPage() {
 
   const isNG = geo?.currency === "NGN";
   const price = isNG ? formatNGN(product.ngnMinor) : formatUSD(product.usdMinor);
-  // High-ticket trigger: crypto settlement is offered only above ₦380,000.
+  // High-ticket trigger: crypto settlement is unlocked at or above ₦380,000.
   const HIGH_TICKET_MINOR = 38_000_000;
-  const isHighTicket = product.ngnMinor > HIGH_TICKET_MINOR;
+  const isHighTicket = product.ngnMinor >= HIGH_TICKET_MINOR;
 
   return (
     <SiteShell>
