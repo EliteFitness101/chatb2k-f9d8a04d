@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/hooks/use-auth";
@@ -21,15 +22,21 @@ function LoginPage() {
   const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
         setMode("update");
+        setPassword("");
+        setConfirmPassword("");
         setErr(null);
+        setNotice(null);
       }
     });
     return () => data.subscription.unsubscribe();
@@ -39,9 +46,27 @@ function LoginPage() {
     if (user && mode !== "update") navigate({ to: redirect ?? "/dashboard" });
   }, [user, mode, navigate, redirect]);
 
+  function changeMode(next: typeof mode) {
+    setMode(next);
+    setPassword("");
+    setConfirmPassword("");
+    setShowPassword(false);
+    setErr(null);
+    setNotice(null);
+  }
+
   async function handleEmail(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
+    setNotice(null);
+    if ((mode === "signup" || mode === "update") && password.length < 8) {
+      setErr("Use a password with at least 8 characters.");
+      return;
+    }
+    if ((mode === "signup" || mode === "update") && password !== confirmPassword) {
+      setErr("Passwords do not match. Check both fields and try again.");
+      return;
+    }
     setBusy(true);
     try {
       if (mode === "recover") {
@@ -49,13 +74,14 @@ function LoginPage() {
           redirectTo: window.location.origin + "/login",
         });
         if (error) throw error;
-        setErr("If an account exists for that email, a password-reset link has been sent. Check your inbox and spam folder.");
+        setNotice("If an account exists for that email, a password-reset link has been sent. Check your inbox and spam folder.");
       } else if (mode === "update") {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
-        setErr("Password updated. You can now continue to your dashboard.");
-        setMode("signin");
+        setNotice("Password updated successfully.");
         setPassword("");
+        setConfirmPassword("");
+        setMode("signin");
       } else if (mode === "signup") {
         const { error } = await supabase.auth.signUp({
           email,
@@ -66,13 +92,15 @@ function LoginPage() {
           },
         });
         if (error) throw error;
-        setErr("Check your email to confirm your account.");
+        setNotice("Account request received. Check your email to confirm your account.");
+        setPassword("");
+        setConfirmPassword("");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Auth failed");
+      setErr(e instanceof Error ? e.message : "Authentication failed. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -80,14 +108,25 @@ function LoginPage() {
 
   async function handleGoogle() {
     setErr(null);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin + (redirect ?? "/dashboard"),
-    });
-    if (result.error) setErr(result.error.message ?? "Google sign-in failed");
+    setNotice(null);
+    setBusy(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin + (redirect ?? "/dashboard"),
+      });
+      if (result.error) setErr(result.error.message ?? "Google sign-in failed.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Google sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
   }
 
+  const needsPassword = mode !== "recover";
+  const needsConfirmation = mode === "signup" || mode === "update";
+  const passwordLabel = mode === "update" ? "New password" : "Password";
   const title = mode === "recover" ? "Reset your password" : mode === "update" ? "Choose a new password" : mode === "signin" ? "Welcome back." : "Join the Sanctuary.";
-  const description = mode === "recover" ? "We'll email you a secure password-reset link." : mode === "update" ? "Set a new password for your ResoFit account." : "Track XP, log weight, climb the leaderboard.";
+  const description = mode === "recover" ? "We'll email you a secure password-reset link." : mode === "update" ? "Set and confirm a new password for your ResoFit account." : "Track XP, log weight, climb the leaderboard.";
 
   return (
     <SiteShell>
@@ -97,8 +136,10 @@ function LoginPage() {
           {mode === "signin" && (
             <>
               <button
+                type="button"
                 onClick={handleGoogle}
-                className="w-full px-4 py-3 rounded-sm border border-[var(--glass-border)] hover:bg-white/5 text-sm font-medium"
+                disabled={busy}
+                className="w-full px-4 py-3 rounded-sm border border-[var(--glass-border)] hover:bg-white/5 text-sm font-medium disabled:opacity-60"
               >
                 Continue with Google
               </button>
@@ -113,6 +154,8 @@ function LoginPage() {
             {mode === "signup" && (
               <input
                 type="text"
+                autoComplete="name"
+                aria-label="Full name"
                 placeholder="Full name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -123,45 +166,78 @@ function LoginPage() {
               <input
                 type="email"
                 required
-                placeholder="Email"
+                autoComplete="email"
+                aria-label="Email address"
+                placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full bg-[var(--ink)] border border-[var(--glass-border)] rounded-sm px-4 py-3 text-sm"
               />
             )}
-            {mode !== "recover" && (
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder={mode === "update" ? "New password (at least 6 characters)" : "Password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-[var(--ink)] border border-[var(--glass-border)] rounded-sm px-4 py-3 text-sm"
-              />
+            {needsPassword && (
+              <div className="space-y-3">
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={needsConfirmation ? 8 : 6}
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    aria-label={passwordLabel}
+                    placeholder={mode === "signin" ? "Password" : "New password (at least 8 characters)"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-[var(--ink)] border border-[var(--glass-border)] rounded-sm px-4 py-3 pr-12 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 px-4 text-muted-foreground hover:text-gold"
+                  >
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
+                </div>
+                {needsConfirmation && (
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    aria-label="Confirm password"
+                    placeholder="Confirm password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full bg-[var(--ink)] border border-[var(--glass-border)] rounded-sm px-4 py-3 text-sm"
+                  />
+                )}
+                {needsConfirmation && <p className="text-xs text-muted-foreground">Use at least 8 characters and confirm the password before continuing.</p>}
+              </div>
             )}
-            {err && <div role="status" className="text-xs text-destructive">{err}</div>}
+            {err && <div role="alert" aria-live="assertive" className="text-xs text-destructive">{err}</div>}
+            {notice && <div role="status" aria-live="polite" className="text-xs text-muted-foreground">{notice}</div>}
             <button
               type="submit"
               disabled={busy}
               className="w-full px-4 py-3 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold text-sm disabled:opacity-60"
             >
-              {busy ? "…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? "Please wait…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : "Create account"}
             </button>
           </form>
           {mode === "signin" && (
-            <button onClick={() => { setMode("recover"); setErr(null); }} className="w-full text-xs text-muted-foreground hover:text-gold">
+            <button type="button" onClick={() => changeMode("recover")} className="w-full text-xs text-muted-foreground hover:text-gold">
               Forgot password?
             </button>
           )}
           {(mode === "recover" || mode === "update") && (
-            <button onClick={() => { setMode("signin"); setErr(null); }} className="w-full text-xs text-muted-foreground hover:text-gold">
+            <button type="button" onClick={() => changeMode("signin")} className="w-full text-xs text-muted-foreground hover:text-gold">
               Back to sign in
             </button>
           )}
           {(mode === "signin" || mode === "signup") && (
             <button
-              onClick={() => { setMode((m) => (m === "signin" ? "signup" : "signin")); setErr(null); }}
+              type="button"
+              onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
               className="w-full text-xs text-muted-foreground hover:text-gold"
             >
               {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
