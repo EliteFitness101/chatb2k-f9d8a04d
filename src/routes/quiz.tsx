@@ -127,7 +127,7 @@ function ResultCard({ answers, onRestart }: { answers: Required<Answers>; onRest
       }, 850);
     }, 1350);
     return () => window.clearTimeout(timer);
-  }, [checkoutPath]);
+  }, [checkoutUrl]);
 
   const reportText = `ResoFit™ Curated Recommendation\nTier: ${r.tier}\nAssigned: ${overseerName}\nRecommended: ${r.recommended.title} — ${priceNgn}\n\n${r.goalCopy} ${r.focusCopy}\n\nCheckout: ${checkoutUrl}`;
   const waUrl = `https://wa.me/?text=${encodeURIComponent(reportText)}`;
