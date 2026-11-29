@@ -43,21 +43,47 @@ const focusOptions: { id: Focus; title: string; sub: string }[] = [
 function QuizPage() {
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [answers, setAnswers] = useState<Answers>({});
+  const [hydrated, setHydrated] = useState(false);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const raw = window.localStorage.getItem("resoflex.quiz.v1");
       if (raw) {
-        const saved = JSON.parse(raw) as { answers?: Answers; step?: 0 | 1 | 2 | 3 };
-        if (saved.answers) setAnswers(saved.answers);
-        if (typeof saved.step === "number") setStep(saved.step);
+        const saved = JSON.parse(raw) as { answers?: unknown; step?: unknown };
+        const candidate = saved.answers && typeof saved.answers === "object"
+          ? saved.answers as Record<string, unknown>
+          : {};
+        const restored: Answers = {};
+        if (candidate.goal === "strength" || candidate.goal === "shred" || candidate.goal === "longevity") {
+          restored.goal = candidate.goal;
+        }
+        if (candidate.load === 1 || candidate.load === 2 || candidate.load === 3) {
+          restored.load = candidate.load;
+        }
+        if (candidate.focus === "hardware" || candidate.focus === "supplements" || candidate.focus === "apparel") {
+          restored.focus = candidate.focus;
+        }
+
+        if (Object.keys(restored).length > 0) setAnswers(restored);
+        if (saved.step === 0 || saved.step === 1 || saved.step === 2 || saved.step === 3) {
+          const restoredStep = saved.step === 3 && !(restored.goal && restored.load && restored.focus)
+            ? 2
+            : saved.step;
+          setStep(restoredStep);
+        }
       }
-    } catch {}
+    } catch {
+      try { window.localStorage.removeItem("resoflex.quiz.v1"); } catch {}
+    } finally {
+      setHydrated(true);
+    }
   }, []);
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!hydrated || typeof window === "undefined") return;
     try { window.localStorage.setItem("resoflex.quiz.v1", JSON.stringify({ answers, step })); } catch {}
-  }, [answers, step]);
+  }, [answers, step, hydrated]);
 
   const total = 3;
   const progress = step === 3 ? 100 : (step / total) * 100;
