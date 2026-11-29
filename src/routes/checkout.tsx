@@ -107,7 +107,7 @@ function CheckoutPage() {
         <SectionHeading
           eyebrow="Financial Router"
           title="Smart checkout."
-          sub="The system auto-routes you to the right rail. Manual override below."
+          sub="Your region and currency determine the recommended payment rail. Choose it or select another option below."
         />
 
         <div className="mt-10 glass rounded-md p-8">
