@@ -60,6 +60,26 @@ function PaystackPage() {
       }
     : staticProduct;
 
+  // Preserve a requested server-catalog SKU even when the canonical database
+  // list is populated but does not yet contain this product.
+  const checkoutProducts = canonicalProducts.length
+    ? [...canonicalProducts]
+    : products.map((p) => ({
+        slug: p.sku,
+        name: p.title,
+        price_ngn: p.ngnMinor / 100,
+      }));
+  if (!checkoutProducts.some((p) => p.slug === selectedSku)) {
+    const fallbackProduct = productBySku(selectedSku);
+    if (fallbackProduct) {
+      checkoutProducts.unshift({
+        slug: fallbackProduct.sku,
+        name: fallbackProduct.title,
+        price_ngn: fallbackProduct.ngnMinor / 100,
+      });
+    }
+  }
+
   async function pay() {
     setErr(null);
     if (!name || !email) { setErr("Name and email are required."); return; }
@@ -100,11 +120,7 @@ function PaystackPage() {
           <div>
             <label className="text-xs tracking-widest uppercase text-muted-foreground">Product</label>
             <select value={selectedSku} onChange={(e) => setSelectedSku(e.target.value)} className="mt-2 w-full bg-[var(--ink)] border border-[var(--glass-border)] rounded-sm px-4 py-3 text-foreground">
-              {(canonicalProducts.length ? canonicalProducts : products.map((p) => ({
-                slug: p.sku,
-                name: p.title,
-                price_ngn: p.ngnMinor / 100,
-              }))).map((p) => (
+              {checkoutProducts.map((p) => (
                 <option key={p.slug} value={p.slug}>{p.name} — {formatNGN(Math.round(p.price_ngn * 100))}</option>
               ))}
             </select>
