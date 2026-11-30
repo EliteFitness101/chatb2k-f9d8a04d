@@ -34,12 +34,16 @@ function NoCappnClientDemo() {
   const [rightsDone, setRightsDone] = useState(false);
   const [approved, setApproved] = useState(false);
   const [handoff, setHandoff] = useState(false);
+  const [aiPreviewReady, setAiPreviewReady] = useState(false);
+  const [telegramReview, setTelegramReview] = useState<"not_sent" | "awaiting" | "approved" | "rejected">("not_sent");
+  const [publishPlanReady, setPublishPlanReady] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [events, setEvents] = useState<EventItem[]>(initialEvents);
   const selected = useMemo(() => assets.find((asset) => asset.id === selectedId) ?? assets[0], [selectedId]);
   const rightsCleared = selected.rightsCleared === true;
   const addEvent = (label: string, detail: string) => setEvents((current) => [{ label, detail, time: "Just now" }, ...current].slice(0, 8));
   const reset = () => {
-    setQaDone(false); setRightsDone(false); setApproved(false); setHandoff(false);
+    setQaDone(false); setRightsDone(false); setApproved(false); setHandoff(false); setAiPreviewReady(false); setTelegramReview("not_sent"); setPublishPlanReady(false); setAnalyticsOpen(false);
     setEvents([{ label: "Demo reset", detail: "Workflow state cleared. Fixture records remain unchanged.", time: "Just now" }]);
   };
   const chooseAsset = (id: string) => { setSelectedId(id); setQaDone(false); setRightsDone(false); setApproved(false); setHandoff(false); const item = assets.find((asset) => asset.id === id) ?? assets[0]; addEvent("Processed client cut selected", item.title + " · matching Dropbox MP4 and cover loaded into the player."); };
@@ -47,6 +51,10 @@ function NoCappnClientDemo() {
   const checkRights = () => { setRightsDone(true); setApproved(false); setHandoff(false); addEvent(rightsCleared ? "Rights review completed · documented attestation" : "Rights review completed · HOLD", selected.title + " · " + selected.rights + ". This demo reads existing registry evidence; it does not create or modify rights approvals."); };
   const approve = () => { if (!qaDone || !rightsDone || !rightsCleared) { const reason = !qaDone ? "Complete archive evidence review first." : !rightsDone ? "Complete the rights review first." : "This asset remains on rights HOLD; approval is blocked."; addEvent("Approval blocked by workflow guard", reason); return; } setApproved(true); setHandoff(false); addEvent("Approval recorded", "Approval applies only to this browser session."); };
   const prepareHandoff = () => { if (!approved || !rightsCleared) { const reason = !rightsCleared ? "Rights evidence does not permit publishing handoff." : "Complete the approval step before preparing handoff."; addEvent("Publishing handoff blocked", reason); setHandoff(false); return; } setHandoff(true); addEvent("Publishing handoff preview prepared", "A non-executable handoff summary was generated. No channel was contacted."); };
+  const loadAiPreview = () => { setAiPreviewReady(true); setTelegramReview("not_sent"); setPublishPlanReady(false); addEvent("AI edit preview loaded", "Existing 30-second vertical derivative, caption and platform-ready metadata loaded as an archived output. No new AI job or render was started."); };
+  const sendTelegramReview = () => { if (!aiPreviewReady || !qaDone || !rightsDone) { addEvent("Telegram review held", "Load the archived edit preview and complete the archive and rights review first."); return; } setTelegramReview("awaiting"); setPublishPlanReady(false); addEvent("Telegram approval card previewed", "A simulated private client-review card is shown in this browser. No Telegram message was sent and no client account was connected."); };
+  const decideTelegram = (decision: "approved" | "rejected") => { if (telegramReview !== "awaiting") return; setTelegramReview(decision); setPublishPlanReady(false); addEvent(decision === "approved" ? "Telegram approval simulated" : "Telegram rejection simulated", decision === "approved" ? "Demo approval recorded in browser state only; production campaign records are unchanged." : "Demo rejection recorded in browser state only; no production records were changed."); };
+  const buildPublishPlan = () => { if (telegramReview !== "approved") { addEvent("Publishing plan held", "A simulated client approval is required before building the destination plan."); return; } setPublishPlanReady(true); addEvent("Destination plan prepared", "The plan reflects currently registered destinations. It is a preview only; no social channel was contacted."); };
 
   return (
     <main className="min-h-screen bg-[#070707] text-[#f4f0e7] selection:bg-[#c9a76a]/30">
@@ -107,6 +115,48 @@ function NoCappnClientDemo() {
           <div className="rounded-2xl border border-white/[.12] bg-gradient-to-br from-[#191919] to-[#0b0b0b] p-6 shadow-[0_20px_70px_rgba(0,0,0,.35)]">
             <div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">05 / Evidence trail</div><h3 className="mt-2 font-serif text-2xl">Activity log</h3></div><Clapperboard className="text-[#d9bd83]" /></div>
             <div className="mt-5 space-y-3">{events.map((event,index)=><div key={index} className="flex gap-3 border-l border-[#c9a76a]/35 pl-4"><div className="min-w-0 flex-1"><div className="text-sm font-medium">{event.label}</div><div className="mt-1 text-xs leading-5 text-white/45">{event.detail}</div></div><span className="shrink-0 text-[9px] text-white/30">{event.time}</span></div>)}</div>
+          </div>
+        </div>
+      </section>
+      <section id="client-demo-run" className="relative mx-auto max-w-7xl px-5 pb-16">
+        <div className="rounded-[1.8rem] border border-[#c9a76a]/35 bg-gradient-to-br from-[#1d1a14] via-[#101010] to-[#080808] p-6 shadow-[0_28px_90px_rgba(0,0,0,.45)] md:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><div className="text-[10px] uppercase tracking-[.25em] text-[#d9bd83]">Guided client walkthrough</div><h2 className="mt-2 font-serif text-3xl md:text-4xl">Run the No Cappn demo.</h2><p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">A repeatable, no-login demonstration using the archived sample above. The review and approval interactions below are simulated in this browser; they do not alter production records or publish externally.</p></div>
+            <span className="rounded-full border border-emerald-300/30 bg-emerald-300/[.07] px-3 py-2 text-[9px] uppercase tracking-[.18em] text-emerald-200">Client demo mode · isolated</span>
+          </div>
+          <div className="mt-6 grid gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><div className="text-[9px] uppercase tracking-[.2em] text-[#d9bd83]">01 · Archived output</div><div className="mt-2 text-sm font-semibold">AI edit preview</div><p className="mt-2 min-h-[54px] text-xs leading-5 text-white/45">Load the existing vertical cut and its recorded campaign metadata.</p><button onClick={loadAiPreview} className="mt-4 w-full rounded-full border border-[#c9a76a]/50 px-4 py-2.5 text-xs text-[#e2c990]">{aiPreviewReady ? "Preview loaded" : "Load edit preview"}</button></div>
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><div className="text-[9px] uppercase tracking-[.2em] text-[#d9bd83]">02 · Client review</div><div className="mt-2 text-sm font-semibold">Telegram approval card</div><p className="mt-2 min-h-[54px] text-xs leading-5 text-white/45">Preview a private review card with approve and reject decisions.</p><button onClick={sendTelegramReview} className="mt-4 w-full rounded-full border border-[#c9a76a]/50 px-4 py-2.5 text-xs text-[#e2c990]">Prepare review card</button></div>
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><div className="text-[9px] uppercase tracking-[.2em] text-[#d9bd83]">03 · Decision</div><div className="mt-2 text-sm font-semibold">Approve or reject</div><p className="mt-2 min-h-[54px] text-xs leading-5 text-white/45">Show how a client decision gates the publishing handoff.</p><div className="mt-4 grid grid-cols-2 gap-2"><button disabled={telegramReview !== "awaiting"} onClick={() => decideTelegram("approved")} className="rounded-full bg-[#d2b477] px-3 py-2.5 text-[11px] font-semibold text-[#17130d] disabled:opacity-30">Approve</button><button disabled={telegramReview !== "awaiting"} onClick={() => decideTelegram("rejected")} className="rounded-full border border-rose-300/35 px-3 py-2.5 text-[11px] text-rose-200 disabled:opacity-30">Reject</button></div></div>
+            <div className="rounded-xl border border-white/10 bg-black/30 p-4"><div className="text-[9px] uppercase tracking-[.2em] text-[#d9bd83]">04 · Distribution</div><div className="mt-2 text-sm font-semibold">Destination plan</div><p className="mt-2 min-h-[54px] text-xs leading-5 text-white/45">Build a preview from currently registered publishing destinations.</p><button onClick={buildPublishPlan} className="mt-4 w-full rounded-full border border-[#c9a76a]/50 px-4 py-2.5 text-xs text-[#e2c990]">Build publish plan</button></div>
+          </div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_.9fr]">
+            <div className="rounded-xl border border-white/10 bg-black/35 p-5">
+              <div className="flex items-center justify-between gap-3"><div className="text-[10px] uppercase tracking-[.2em] text-[#d9bd83]">Telegram · private review preview</div><span className={"rounded-full px-3 py-1 text-[9px] uppercase tracking-wider " + (telegramReview === "approved" ? "bg-emerald-300/10 text-emerald-200" : telegramReview === "rejected" ? "bg-rose-300/10 text-rose-200" : telegramReview === "awaiting" ? "bg-amber-300/10 text-amber-100" : "bg-white/5 text-white/45")}>{telegramReview === "not_sent" ? "Not prepared" : telegramReview}</span></div>
+              <div className="mt-4 rounded-xl border border-sky-300/15 bg-[#101923] p-4">
+                <div className="text-xs font-semibold text-white">ResoFit · No Cappn Review</div><div className="mt-1 text-[10px] text-white/40">Sample campaign · {selected.creator}</div>
+                <div className="mt-3 flex gap-3"><img src={selected.cover} alt="Selected campaign cover" className="h-20 w-14 rounded-lg object-cover"/><div className="min-w-0"><div className="text-xs font-medium text-white/90">{selected.title}</div><div className="mt-1 text-[10px] leading-4 text-white/45">30-second vertical edit · caption and tags prepared for review. Rights: {selected.rightsCleared ? "user-attested; client confirmation required" : "hold — rights not cleared"}.</div></div></div>
+                <div className="mt-3 rounded-lg bg-black/25 p-3 text-[11px] leading-5 text-white/65">“A moment from the live stream, shaped into a short-form campaign cut. Review the clip, confirm usage rights and approve the destinations before release.”<div className="mt-2 text-[#8db8e8]">#CreatorHighlights #LiveMoments #ResoFit</div></div>
+                {telegramReview === "awaiting" && <div className="mt-3 text-[10px] text-amber-100/80">Waiting for a demo decision. Choose Approve or Reject above.</div>}
+                {telegramReview === "approved" && <div className="mt-3 text-[10px] text-emerald-200">Approved in demo session. Production approval ledger unchanged.</div>}
+                {telegramReview === "rejected" && <div className="mt-3 text-[10px] text-rose-200">Rejected in demo session. No publishing handoff is permitted.</div>}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/35 p-5">
+              <div className="text-[10px] uppercase tracking-[.2em] text-[#d9bd83]">Distribution and reporting preview</div>
+              {publishPlanReady && telegramReview === "approved" ? <div className="mt-4 space-y-3">
+                <div className="rounded-lg border border-emerald-300/20 bg-emerald-300/[.05] p-3"><div className="text-xs font-semibold text-emerald-100">Approval gate passed · demo only</div><div className="mt-1 text-[10px] text-white/45">A destination plan has been assembled. No external post was created.</div></div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-lg bg-white/[.04] p-3"><div className="font-semibold">TikTok</div><div className="mt-1 text-[10px] text-emerald-200">Registered · resoflex2</div></div>
+                  <div className="rounded-lg bg-white/[.04] p-3"><div className="font-semibold">YouTube</div><div className="mt-1 text-[10px] text-emerald-200">Registered · Resonance Fitness</div></div>
+                  <div className="rounded-lg bg-white/[.04] p-3"><div className="font-semibold">Telegram</div><div className="mt-1 text-[10px] text-emerald-200">5 active destinations</div></div>
+                  <div className="rounded-lg bg-white/[.04] p-3"><div className="font-semibold">Instagram / Facebook</div><div className="mt-1 text-[10px] text-amber-100">Not verified in active registry</div></div>
+                </div>
+                <button onClick={() => setAnalyticsOpen((v) => !v)} className="w-full rounded-full border border-[#c9a76a]/40 px-4 py-2.5 text-xs text-[#e2c990]">{analyticsOpen ? "Hide" : "Show"} reporting snapshot</button>
+                {analyticsOpen && <div className="rounded-lg bg-white/[.04] p-3 text-[10px] leading-5 text-white/55"><div className="font-semibold text-white/80">ResoFit ecosystem-wide history · not this client campaign</div>1,148 published content-log records · 2,238 successful social delivery attempts. Campaign-specific reach, views, engagement and enquiries are not available in this sample run.</div>}
+              </div> : <div className="mt-4 rounded-lg border border-white/10 bg-white/[.025] p-4 text-xs leading-6 text-white/45">Complete the simulated Telegram approval, then build the publishing plan. The preview uses the active destination registry: TikTok, YouTube and five Telegram destinations. Instagram and Facebook are not currently verified in that registry.</div>}
+              <div className="mt-4 text-[10px] leading-5 text-white/35">Production safeguards remain authoritative: rights evidence, verified host allowlist, asset QA, destination eligibility, idempotency and publisher rate-limit controls. This demo does not bypass or modify those controls.</div>
+            </div>
           </div>
         </div>
       </section>
