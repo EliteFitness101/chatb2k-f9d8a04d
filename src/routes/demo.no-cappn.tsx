@@ -110,6 +110,55 @@ function NoCappnClientDemo() {
           </div>
         </div>
       </section>
+      <section id="workflow-evidence" className="relative mx-auto max-w-7xl px-5 pb-16">
+        <div className="rounded-[1.7rem] border border-[#c9a76a]/30 bg-gradient-to-br from-[#19160f] via-[#101010] to-[#080808] p-6 md:p-8">
+          <div className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">Client acceptance · evidence matrix</div>
+          <h2 className="mt-2 font-serif text-3xl md:text-4xl">What is running, what is evidenced, and what remains to connect.</h2>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">This is an evidence-led product walkthrough. Historical artifacts are linked directly. A stage is not marked live merely because a screen or workflow definition exists.</p>
+          <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {[
+              ["01 · BIGO capture","ARCHIVE EVIDENCE","Raw BIGO recording and capture metadata are available for the attested sample. A new live capture is not triggered by this public demo."],
+              ["02 · AI processing","OUTPUT EVIDENCE","An archived 30-second vertical derivative is available. New highlight selection, transcription and rendering are not executed by this page."],
+              ["03 · Telegram review","INTEGRATION NOT PROVEN","Historical Telegram fan-out receipts exist. A live client approval/rejection callback is not connected to these page controls."],
+              ["04 · Social publishing","HISTORICAL RECEIPTS","A historical YouTube/Buffer receipt and Telegram posts are recorded. This page does not create a new TikTok, Instagram or Facebook post."],
+              ["05 · Safety checks","GUARDRAILS EXIST","Production publisher code enforces host allowlisting, rights evidence, technical QA, destination checks and rate-limit holds. A duplicate/policy scan is not executed here."],
+              ["06 · Analytics & leads","PARTIAL / SEPARATE","Publishing logs and recruitment/lead systems exist in the wider ecosystem. A unified client-facing engagement and enquiry report is not yet proven here."]
+            ].map(([title,status,detail]) => <div key={title} className="rounded-xl border border-white/10 bg-black/30 p-4">
+              <div className="text-xs font-semibold text-[#e2c990]">{title}</div>
+              <div className="mt-2 text-[9px] font-semibold tracking-[.18em] text-white/55">{status}</div>
+              <p className="mt-2 text-xs leading-5 text-white/55">{detail}</p>
+            </div>)}
+          </div>
+          <div className="mt-7 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+            <div className="rounded-xl border border-white/10 bg-black/25 p-5">
+              <div className="text-[10px] uppercase tracking-[.22em] text-[#c9a76a]">Independent destination evidence</div>
+              <div className="mt-4 flex flex-wrap gap-3 text-xs">
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resoflexmeals/233" target="_blank" rel="noreferrer">Telegram · ResoFlex Meals</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resonancefitness/219" target="_blank" rel="noreferrer">Telegram · Resonance Fitness</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resonanceelite/227" target="_blank" rel="noreferrer">Telegram · Resonance Elite</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/naijafit/229" target="_blank" rel="noreferrer">Telegram · NaijaFit</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/elitefitnessgroup/224" target="_blank" rel="noreferrer">Telegram · Elite Fitness Group</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://www.tiktok.com/@resoflex2/video/7698854897608903944" target="_blank" rel="noreferrer">TikTok · historical post</a>
+              </div>
+              <p className="mt-4 text-[11px] leading-5 text-white/35">These links are historical destination examples, not a claim that a new post was published during this demonstration.</p>
+            </div>
+            <div className="rounded-xl border border-[#c9a76a]/25 bg-[#c9a76a]/[.045] p-5">
+              <div className="text-[10px] uppercase tracking-[.22em] text-[#c9a76a]">Commercial proposal · transparent scope</div>
+              <h3 className="mt-2 font-serif text-2xl">No invented fees.</h3>
+              <p className="mt-3 text-xs leading-5 text-white/55">A binding one-time setup and monthly quote requires confirmed capture volume, AI minutes, storage/egress, publishing destinations, support SLA and client-owned account arrangements. Those quantities and third-party plan selections have not been approved, so exact prices are not represented as verified.</p>
+              <ul className="mt-4 space-y-2 text-xs text-white/60">
+                <li>• Setup: onboarding, workflow configuration, testing and handover.</li>
+                <li>• Monthly: monitoring, maintenance, support and agreed usage allowance.</li>
+                <li>• Third parties: AI, media storage/transfer and Buffer/platform subscriptions, itemized separately.</li>
+                <li>• Ownership: client-specific deliverables, media and exportable records; provider-owned ResoFit core remains licensed infrastructure unless separately assigned by contract.</li>
+              </ul>
+            </div>
+          </div>
+          <div className="mt-5 rounded-xl border border-amber-300/20 bg-amber-300/[.04] p-4 text-xs leading-5 text-amber-100/70">
+            Client-safe statement: the current demo proves archived media outputs and historical distribution references. It does not yet prove a fresh, end-to-end live capture-to-Telegram-approval-to-multi-platform-publishing run. No client credentials are requested or connected.
+          </div>
+        </div>
+      </section>
       <footer className="relative border-t border-white/10 px-5 py-8 text-center"><div className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">ResoFit · No Cappn</div><p className="mt-2 text-[10px] text-white/35">Sample media preview · external channel publishing is not triggered from this page</p><p className="mt-2 text-[10px] text-white/25">Campaign release follows documented usage-rights review and approval.</p></footer>
     </main>
   );
