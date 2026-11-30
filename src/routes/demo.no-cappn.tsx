@@ -168,12 +168,12 @@ function NoCappnClientDemo() {
           <p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">This is an evidence-led product walkthrough. Historical artifacts are linked directly. A stage is not marked live merely because a screen or workflow definition exists.</p>
           <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {[
-              ["01 · BIGO capture","ARCHIVE EVIDENCE","Raw BIGO recording and capture metadata are available for the attested sample. A new live capture is not triggered by this public demo."],
-              ["02 · AI processing","OUTPUT EVIDENCE","An archived 30-second vertical derivative is available. New highlight selection, transcription and rendering are not executed by this page."],
-              ["03 · Telegram review","INTEGRATION NOT PROVEN","Historical Telegram fan-out receipts exist. A live client approval/rejection callback is not connected to these page controls."],
-              ["04 · Social publishing","HISTORICAL RECEIPTS","A historical YouTube/Buffer receipt and Telegram posts are recorded. This page does not create a new TikTok, Instagram or Facebook post."],
-              ["05 · Safety checks","GUARDRAILS EXIST","Production publisher code enforces host allowlisting, rights evidence, technical QA, destination checks and rate-limit holds. A duplicate/policy scan is not executed here."],
-              ["06 · Analytics & leads","PARTIAL / SEPARATE","Publishing logs and recruitment/lead systems exist in the wider ecosystem. A unified client-facing engagement and enquiry report is not yet proven here."]
+              ["01 · BIGO capture","PRODUCTION CAPTURE VERIFIED","A production capture from host 950503985 was recorded 30 Nov 2026 08:05 UTC. Raw source and processed output are archived with readback evidence. This page replays the sample; it does not start a new capture."],
+              ["02 · AI processing","PROCESSED OUTPUT VERIFIED","The 23.17-second 1080×1920 derivative has technical QA passed, verified rights, approved origin review and no recorded publish blockers. The demo loads this existing output; it does not launch a new AI job."],
+              ["03 · Telegram review","BOT WEBHOOK ACTIVE · CLIENT GATE SIMULATED","The Telegram master webhook persists incoming updates and callback queries. A client-specific approval callback that writes this campaign decision is not demonstrated here; the page uses an isolated review simulation."],
+              ["04 · Social publishing","PRODUCTION ROUTES ACTIVE","The approved Buffer route and ecosystem publisher are active. Registered destinations include TikTok, YouTube and five Telegram channels. Instagram and Facebook are not verified in the active destination registry. This page never dispatches a post."],
+              ["05 · Safety checks","PRODUCTION GUARDRAILS","Capture and publisher code enforce verified-host allowlisting, rights and commercial-use evidence, technical QA, destination eligibility, duplicate/idempotency checks and rate-limit holds. The guided demo does not bypass these controls."],
+              ["06 · Analytics & leads","ECOSYSTEM REPORTING · CAMPAIGN VIEW SEPARATE","Production publishing and delivery records exist across the ecosystem. This sample does not claim client-specific reach, engagement or enquiry attribution; those require a campaign-linked reporting view."]
             ].map(([title,status,detail]) => <div key={title} className="rounded-xl border border-white/10 bg-black/30 p-4">
               <div className="text-xs font-semibold text-[#e2c990]">{title}</div>
               <div className="mt-2 text-[9px] font-semibold tracking-[.18em] text-white/55">{status}</div>
@@ -184,7 +184,8 @@ function NoCappnClientDemo() {
             <div className="rounded-xl border border-white/10 bg-black/25 p-5">
               <div className="text-[10px] uppercase tracking-[.22em] text-[#c9a76a]">Independent destination evidence</div>
               <div className="mt-4 flex flex-wrap gap-3 text-xs">
-                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resoflexmeals/233" target="_blank" rel="noreferrer">Telegram · ResoFlex Meals</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resoflexmeals/239" target="_blank" rel="noreferrer">Telegram · latest production receipt · 30 Nov</a>
+                <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resoflexmeals/233" target="_blank" rel="noreferrer">Telegram · ResoFlex Meals · archive</a>
                 <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resonancefitness/219" target="_blank" rel="noreferrer">Telegram · Resonance Fitness</a>
                 <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/resonanceelite/227" target="_blank" rel="noreferrer">Telegram · Resonance Elite</a>
                 <a className="rounded-full border border-white/15 px-4 py-2 text-[#e2c990] underline" href="https://t.me/naijafit/229" target="_blank" rel="noreferrer">Telegram · NaijaFit</a>
@@ -206,7 +207,7 @@ function NoCappnClientDemo() {
             </div>
           </div>
           <div className="mt-5 rounded-xl border border-amber-300/20 bg-amber-300/[.04] p-4 text-xs leading-5 text-amber-100/70">
-            Client-safe statement: the current demo proves archived media outputs and historical distribution references. It does not yet prove a fresh, end-to-end live capture-to-Telegram-approval-to-multi-platform-publishing run. No client credentials are requested or connected.
+            Client-safe statement: this demo shows a verified production capture and processed output from 30 Nov 2026, plus its Telegram delivery receipt. The guided approval/rejection interaction is a browser-only simulation, not a live client approval callback. TikTok and YouTube have registered production routes and historical receipts; Instagram and Facebook are not currently verified in the active destination registry. No client credentials are requested, and no external post is triggered from this page.
           </div>
         </div>
       </section>
