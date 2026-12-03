@@ -305,6 +305,24 @@ async function handleManagedBot(update: Record<string, unknown>) {
 Deno.serve(async (req: Request) => {
   await resolveMasterSecretsFromVault();
   const url = new URL(req.url);
+  if (url.pathname.endsWith("/client-onboarding/health") && req.method === "GET") {
+    if (!db || !MASTER_TOKEN || !WEBHOOK_SECRET) return json({ ok: false, service: "managed-client-onboarding", state: "configuration_incomplete" }, 503);
+    try {
+      const [me, info] = await Promise.all([telegram("getMe", {}), telegram("getWebhookInfo", {})]);
+      return json({
+        ok: true,
+        service: "managed-client-onboarding",
+        master_bot_username: typeof me?.username === "string" ? me.username : null,
+        managed_bot_creation_enabled: me?.can_manage_bots === true,
+        webhook_registered: String(info?.url ?? "") === SUPABASE_URL + "/functions/v1/telegram-master-webhook",
+        managed_bot_updates_enabled: Array.isArray(info?.allowed_updates) && info.allowed_updates.includes("managed_bot"),
+        pending_update_count: Number(info?.pending_update_count ?? 0),
+        checked_at: new Date().toISOString()
+      });
+    } catch {
+      return json({ ok: false, service: "managed-client-onboarding", state: "telegram_api_check_failed" }, 502);
+    }
+  }
   if (url.pathname.endsWith("/client-onboarding/register")) {
     if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
     return await handleClientOnboardingRegister(req);
