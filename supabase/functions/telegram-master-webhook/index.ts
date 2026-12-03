@@ -495,6 +495,42 @@ Deno.serve(async (req: Request) => {
           text: "Client bot onboarding is managed through Telegram's native managed-bot confirmation flow. Submit the client name and niche in the ChatB2K dashboard; token retrieval and registry provisioning begin only after Telegram confirms bot creation.",
           reply_markup: { inline_keyboard: [[{ text: "Open client provisioning", web_app: { url: "https://chatb2k.resofit.fit/telegram" } }]] },
         });
+      } else if (command === "/products" || command === "/catalog") {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: command === "/products"
+            ? "Browse current ResoFit product listings, details and live prices. Product availability is shown on each listing."
+            : "Open the current ResoFit catalogue to explore available collections and product details.",
+          reply_markup: { inline_keyboard: [[{ text: "Open ResoFit Store", url: "https://shop.resofit.fit" }]] },
+          disable_web_page_preview: true,
+        });
+        result = { command, destination: "resofit_store" };
+      } else if (command === "/order") {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "To place an order, select your product in the ResoFit store and complete checkout. The command description advertises Pay on Delivery Nationwide; final payment and delivery options must be confirmed for your order at checkout. Opening the store does not place an order.",
+          reply_markup: { inline_keyboard: [[{ text: "Continue to Checkout", url: "https://shop.resofit.fit" }]] },
+          disable_web_page_preview: true,
+        });
+        result = { command, destination: "resofit_store_checkout" };
+      } else if (command === "/delivery") {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "For delivery coverage, charges and order tracking, check the options shown during checkout or contact the ResoFit sales team. Delivery terms are confirmed against the specific order.",
+          reply_markup: { inline_keyboard: [[{ text: "Ask Sales About Delivery", url: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20please%20confirm%20delivery%20coverage%2C%20charges%20and%20tracking." }]] },
+          disable_web_page_preview: true,
+        });
+        result = { command, destination: "sales_support" };
+      } else if (command === "/consult" || command === "/support") {
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: command === "/consult"
+            ? "For private product consultation and guidance, contact the ResoFit sales team directly."
+            : "Connect directly with the ResoFit sales representative for order and product support.",
+          reply_markup: { inline_keyboard: [[{ text: "Chat with ResoFit Sales", url: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20I%20need%20product%20guidance%20or%20customer%20support." }]] },
+          disable_web_page_preview: true,
+        });
+        result = { command, destination: "sales_support" };
       } else if (!command.startsWith("/")) {
         const reply = await callAssistant(messageText, "master:" + chatId);
         await telegram("sendMessage", {
