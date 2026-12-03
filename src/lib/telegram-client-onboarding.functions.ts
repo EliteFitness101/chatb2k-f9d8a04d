@@ -74,7 +74,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
         throw new Error("This Telegram account is not authorized to register managed client bots.");
       }
 
-      const username = data.proposedBotUsername.replace(/^@/, "");
+      const username = data.proposedBotUsername.replace(/^@/, "").toLowerCase();
       const { data: existing, error: existingError } = await (supabaseAdmin as any)
         .from("client_bot_provisioning_jobs")
         .select("id, status, proposed_bot_username")
