@@ -111,6 +111,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
           status: "requested",
           metadata: {
             source: "chatb2k_telegram_mini_app",
+            requested_by_admin_telegram_id: user.id,
             requester_username: user.username ?? null,
             telegram_auth_date: authDate,
             manager_bot: "ChatB2K_bot",
