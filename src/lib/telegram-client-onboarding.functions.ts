@@ -50,7 +50,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
 }
 
 export const createTelegramClientOnboardingRequest = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => z.object({
+  .validator((input: unknown) => z.object({
     initData: z.string().min(1).max(8192),
     clientName: z.string().trim().min(2).max(120),
     niche: z.string().trim().min(2).max(120),
@@ -88,7 +88,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
         .select("id, status, proposed_bot_username")
         .eq("requested_by_telegram_id", user.id)
         .ilike("proposed_bot_username", username)
-        .in("status", ["requested", "confirmation_pending"])
+        .eq("status", "requested")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
