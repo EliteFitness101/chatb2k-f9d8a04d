@@ -63,6 +63,14 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
       if (tokenError || typeof token !== "string" || token.length < 20) {
         throw new Error("ChatB2K managed-bot credentials are not available.");
       }
+      const managerResponse = await fetch("https://api.telegram.org/bot" + token + "/getMe", {
+        method: "GET",
+        signal: AbortSignal.timeout(10000),
+      });
+      const managerPayload = await managerResponse.json().catch(() => null);
+      if (!managerResponse.ok || managerPayload?.ok !== true || managerPayload?.result?.can_manage_bots !== true) {
+        throw new Error("ChatB2K master bot is not enabled for managed-bot creation. Enable the managed-bot manager permission in Telegram before registering clients.");
+      }
       const { user, authDate } = await verifyTelegramInitData(data.initData, token);
       const { data: admin, error: adminError } = await (supabaseAdmin as any)
         .from("chatb2k_telegram_admins")
