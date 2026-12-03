@@ -95,6 +95,7 @@ function TelegramOnboardingPage() {
         <h1 className="mt-4 font-display text-4xl sm:text-5xl">Client bot onboarding.</h1>
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
           Register the client first. ChatB2K records the request, then opens Telegram’s native managed-bot creation flow.
+          Before registration, Bot Management Mode must be enabled for @ChatB2K_bot in @BotFather. ChatB2K checks this prerequisite and will not save a request while Telegram manager permission is disabled.
           The bot becomes active only after Telegram sends its managed-bot confirmation and the master webhook verifies its credentials.
         </p>
 
