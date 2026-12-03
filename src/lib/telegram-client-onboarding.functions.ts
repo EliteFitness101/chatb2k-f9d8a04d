@@ -38,6 +38,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
         status: string;
         telegramCreateUrl: string;
         reused: boolean;
+        managerPermissionEnabled: boolean;
       };
     } catch {
       return { ok: false as const, error: "ChatB2K onboarding service is temporarily unavailable. Please retry." };
