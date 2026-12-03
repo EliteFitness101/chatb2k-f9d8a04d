@@ -169,7 +169,11 @@ function ChatB2KPage() {
           status: "verified",
           displayName,
           botUsername: String(payload.client?.bot_username ?? "ChatB2K_bot"),
-          startParam: String(payload.start_param ?? "").trim().toLowerCase(),
+          startParam: String(
+            new URLSearchParams(window.location.search).get("tgWebAppStartParam") ??
+            payload.start_param ??
+            ""
+          ).trim().toLowerCase(),
         });
       })
       .catch(() => {
