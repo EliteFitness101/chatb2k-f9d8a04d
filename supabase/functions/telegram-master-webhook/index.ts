@@ -499,7 +499,7 @@ Deno.serve(async (req: Request) => {
           text: command === "/products"
             ? "Browse current ResoFit product listings, details and live prices. Product availability is shown on each listing."
             : "Open the current ResoFit catalogue to explore available collections and product details.",
-          reply_markup: { inline_keyboard: [[{ text: "Open ResoFit Store", url: "https://shop.resofit.fit" }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Open ResoFit Store", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=" + command.slice(1) }]] },
           disable_web_page_preview: true,
         });
         result = { command, destination: "resofit_store" };
@@ -515,7 +515,7 @@ Deno.serve(async (req: Request) => {
         await telegram("sendMessage", {
           chat_id: chatId,
           text: "For delivery coverage, charges and order tracking, check the options shown during checkout or contact the ResoFit sales team. Delivery terms are confirmed against the specific order.",
-          reply_markup: { inline_keyboard: [[{ text: "Ask Sales About Delivery", url: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20please%20confirm%20delivery%20coverage%2C%20charges%20and%20tracking." }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Ask Sales About Delivery", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=delivery" }]] },
           disable_web_page_preview: true,
         });
         result = { command, destination: "sales_support" };
@@ -525,7 +525,7 @@ Deno.serve(async (req: Request) => {
           text: command === "/consult"
             ? "For private product consultation and guidance, contact the ResoFit sales team directly."
             : "Connect directly with the ResoFit sales representative for order and product support.",
-          reply_markup: { inline_keyboard: [[{ text: "Chat with ResoFit Sales", url: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20I%20need%20product%20guidance%20or%20customer%20support." }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Chat with ResoFit Sales", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=" + command.slice(1) }]] },
           disable_web_page_preview: true,
         });
         result = { command, destination: "sales_support" };
