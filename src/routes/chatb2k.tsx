@@ -99,6 +99,12 @@ const TELEGRAM_ACTIONS: Record<string, { title: string; description: string; hre
     href: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20I%20would%20like%20private%20product%20guidance.",
     label: "Request Consultation",
   },
+  provision: {
+    title: "Client bot onboarding",
+    description: "Register a client and begin Telegram’s native managed-bot confirmation flow. The client retains ownership of the bot.",
+    href: "https://chatb2k.resofit.fit/telegram",
+    label: "Open Client Onboarding",
+  },
   support: {
     title: "Customer support",
     description: "Connect directly with a ResoFit sales representative for product and order support.",
