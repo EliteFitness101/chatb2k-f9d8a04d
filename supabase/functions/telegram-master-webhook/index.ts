@@ -310,7 +310,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "UNAUTHORIZED_ADMIN_ACTION" }, 401);
     }
     try {
-      const changed = await telegram("setMySettings", { can_manage_bots: true });
+      const changed = await telegram("setMySettings", { can_manage_bots: true, can_communicate_with_bots: true, callback_query_mode: "default" });
       if (changed !== true) return json({ ok: false, error: "TELEGRAM_SETTINGS_UPDATE_FAILED" }, 502);
       const me = await telegram("getMe", {});
       const enabled = me?.can_manage_bots === true;
@@ -320,6 +320,7 @@ Deno.serve(async (req: Request) => {
         master_bot_username: me?.username ?? "ChatB2K_bot",
         managed_bot_creation_enabled: enabled,
         updated_via: "telegram_bot_api_setMySettings",
+        settings_applied: { can_manage_bots: true, can_communicate_with_bots: true, callback_query_mode: "default" },
         checked_at: new Date().toISOString(),
       }, enabled ? 200 : 502);
     } catch {
