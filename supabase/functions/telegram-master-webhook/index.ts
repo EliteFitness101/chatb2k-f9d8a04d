@@ -125,9 +125,9 @@ async function handleClientOnboardingRegister(req: Request) {
       .ilike("proposed_bot_username", proposedBotUsername).eq("status", "requested")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (existingError) throw new Error("Could not check existing onboarding requests.");
-    const requestId = existing?.id ?? crypto.randomUUID();
+    let requestId = existing?.id ?? null;
     if (!existing) {
-      const { error: insertError } = await db.from("client_bot_provisioning_jobs").insert({
+      const { data: inserted, error: insertError } = await db.from("client_bot_provisioning_jobs").insert({
         idempotency_key: "telegram-client-request:" + crypto.randomUUID(),
         requested_by_telegram_id: user.id,
         client_name: clientName,
@@ -135,11 +135,12 @@ async function handleClientOnboardingRegister(req: Request) {
         proposed_bot_username: proposedBotUsername,
         status: "requested",
         metadata: { source: "chatb2k_telegram_mini_app", requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot" },
-      });
-      if (insertError) {
-        if (String(insertError.code) === "23505") return json({ ok: false, error: "That bot username already has a pending onboarding request." }, 409);
+      }).select("id").single();
+      if (insertError || !inserted) {
+        if (String(insertError?.code) === "23505") return json({ ok: false, error: "That bot username already has a pending onboarding request." }, 409);
         throw new Error("Client onboarding request could not be saved. Please retry.");
       }
+      requestId = inserted.id;
     }
     const createUrl = new URL("https://t.me/newbot/ChatB2K_bot/" + proposedBotUsername);
     createUrl.searchParams.set("name", clientName);
