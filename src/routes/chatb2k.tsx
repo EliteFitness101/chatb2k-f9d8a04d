@@ -25,6 +25,7 @@ export const Route = createFileRoute("/chatb2k")({
     }),
     links: [canonicalLink(SITE_URL + "/chatb2k")],
     scripts: [
+      { src: "https://telegram.org/js/telegram-web-app.js?65" },
       breadcrumbScript([
         { name: "Home", url: SITE_URL + "/" },
         { name: "ChatB2K", url: SITE_URL + "/chatb2k" },
@@ -47,6 +48,64 @@ const JOURNEY = [
 ];
 
 type Answers = Partial<AssessmentInput>;
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        initData?: string;
+        ready?: () => void;
+        expand?: () => void;
+      };
+    };
+  }
+}
+
+type TelegramSession =
+  | { status: "verified"; displayName: string; botUsername: string; startParam: string }
+  | { status: "failed" };
+
+const TELEGRAM_MINIAPP_ENDPOINT =
+  "https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/telegram-miniapp";
+
+const TELEGRAM_ACTIONS: Record<string, { title: string; description: string; href: string; label: string }> = {
+  products: {
+    title: "Products & body-enhancement collections",
+    description: "Browse current product listings, details, prices and availability in the ResoFit store.",
+    href: "https://shop.resofit.fit",
+    label: "Browse ResoFit Store",
+  },
+  catalog: {
+    title: "Explore the catalogue",
+    description: "View current collections and product details in the ResoFit store.",
+    href: "https://shop.resofit.fit",
+    label: "Open Product Catalogue",
+  },
+  order: {
+    title: "Continue your order",
+    description: "Select your product and complete checkout. The bot command advertises Pay on Delivery Nationwide; confirm the available payment and delivery options for your order at checkout.",
+    href: "https://shop.resofit.fit",
+    label: "Continue to Checkout",
+  },
+  delivery: {
+    title: "Delivery assistance",
+    description: "Ask the sales team to confirm delivery coverage, charges and tracking for your order.",
+    href: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20please%20confirm%20delivery%20coverage%2C%20charges%20and%20tracking.",
+    label: "Ask About Delivery",
+  },
+  consult: {
+    title: "Private consultation",
+    description: "Connect with the ResoFit sales team for product guidance and a private consultation.",
+    href: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20I%20would%20like%20private%20product%20guidance.",
+    label: "Request Consultation",
+  },
+  support: {
+    title: "Customer support",
+    description: "Connect directly with a ResoFit sales representative for product and order support.",
+    href: "https://wa.me/2348132255842?text=Hello%20ResoFit%2C%20I%20need%20product%20or%20order%20support.",
+    label: "Chat with Sales",
+  },
+};
 
 function getSessionId(): string {
   if (typeof window === "undefined") return "";
@@ -71,7 +130,48 @@ function ChatB2KPage() {
   const [step, setStep] = useState(0);
   const [result, setResult] = useState<Recommendation | null>(null);
   const [saving, setSaving] = useState(false);
+  const [telegramSession, setTelegramSession] = useState<TelegramSession | null>(null);
   const submit = useServerFn(submitAssessment);
+
+  useEffect(() => {
+    let active = true;
+    const webApp = window.Telegram?.WebApp;
+    if (!webApp) return;
+    webApp.ready?.();
+    webApp.expand?.();
+    const initData = webApp.initData?.trim() ?? "";
+    if (!initData) {
+      setTelegramSession({ status: "failed" });
+      return;
+    }
+
+    void fetch(TELEGRAM_MINIAPP_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "bootstrap", initData }),
+    })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.ok !== true) throw new Error("Telegram identity could not be verified.");
+        return payload;
+      })
+      .then((payload) => {
+        if (!active) return;
+        const user = payload.user ?? {};
+        const displayName = [user.first_name, user.last_name].filter((part) => typeof part === "string" && part.trim()).join(" ") || "Telegram user";
+        setTelegramSession({
+          status: "verified",
+          displayName,
+          botUsername: String(payload.client?.bot_username ?? "ChatB2K_bot"),
+          startParam: String(payload.start_param ?? "").trim().toLowerCase(),
+        });
+      })
+      .catch(() => {
+        if (active) setTelegramSession({ status: "failed" });
+      });
+
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -148,6 +248,28 @@ function ChatB2KPage() {
           sub="One continuous journey: assessment → health profile → recommendation → checkout → fulfilment."
         />
         <JourneyTimeline activeIndex={stageIndex} />
+        {telegramSession?.status === "verified" && (
+          <div className="mt-6 glass rounded-md p-5 border border-[var(--gold)]/40">
+            <div className="text-xs tracking-[0.25em] uppercase text-gold">Telegram identity verified · @{telegramSession.botUsername}</div>
+            <p className="mt-2 text-sm text-foreground">Welcome, {telegramSession.displayName}.</p>
+            {TELEGRAM_ACTIONS[telegramSession.startParam] ? (
+              <div className="mt-4">
+                <h2 className="font-display text-xl">{TELEGRAM_ACTIONS[telegramSession.startParam].title}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">{TELEGRAM_ACTIONS[telegramSession.startParam].description}</p>
+                <a href={TELEGRAM_ACTIONS[telegramSession.startParam].href} className="mt-4 inline-flex rounded-sm bg-gold-gradient px-5 py-3 text-sm font-semibold text-[var(--ink)]">
+                  {TELEGRAM_ACTIONS[telegramSession.startParam].label} →
+                </a>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">Your Telegram session is authenticated. Choose a wellness pathway below or continue exploring ChatB2K.</p>
+            )}
+          </div>
+        )}
+        {telegramSession?.status === "failed" && (
+          <div className="mt-6 glass rounded-md p-4 border border-amber-500/40 text-sm text-amber-200">
+            Telegram could not verify this session. Reopen the Mini App from @ChatB2K_bot. No unverified identity data has been accepted.
+          </div>
+        )}
         {stage === "landing" && (
           <div className="mt-8 glass rounded-md p-8">
             <h2 className="font-display text-2xl">Your personal wellness intelligence.</h2>
