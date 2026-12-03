@@ -73,6 +73,82 @@ async function callAssistant(message: string, conversationId: string): Promise<s
   return data.reply.trim().slice(0, 3800);
 }
 
+
+async function verifyTelegramInitData(initData: string, botToken: string): Promise<{ user: { id: number; username?: string }; authDate: number }> {
+  if (!initData || initData.length > 8192) throw new Error("Open this page inside the ChatB2K Telegram bot.");
+  const params = new URLSearchParams(initData);
+  const suppliedHash = params.get("hash") ?? "";
+  const authDate = Number(params.get("auth_date") ?? 0);
+  const userRaw = params.get("user");
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isSafeInteger(authDate) || !userRaw) {
+    throw new Error("Telegram identity data is incomplete. Reopen the dashboard from Telegram.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (authDate > now + 60 || now - authDate > 900) throw new Error("Telegram session expired. Reopen the dashboard from ChatB2K.");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(botToken)));
+  const hmacKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const check = [...params.entries()].filter(([k]) => k !== "hash" && k !== "signature").sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => k + "=" + v).join("\n");
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(check)));
+  const calculated = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+  if (!constantTimeEqual(calculated, suppliedHash.toLowerCase())) throw new Error("Telegram identity could not be verified.");
+  let user: { id: number; username?: string };
+  try { user = JSON.parse(userRaw); } catch { throw new Error("Telegram identity payload is invalid."); }
+  if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new Error("Telegram user identity is invalid.");
+  return { user, authDate };
+}
+
+async function handleClientOnboardingRegister(req: Request) {
+  if (!db || !MASTER_TOKEN) return json({ ok: false, error: "ONBOARDING_SERVICE_NOT_CONFIGURED" }, 503);
+  const body = await req.json().catch(() => null);
+  const clientName = typeof body?.clientName === "string" ? body.clientName.trim() : "";
+  const niche = typeof body?.niche === "string" ? body.niche.trim() : "";
+  const proposedBotUsername = typeof body?.proposedBotUsername === "string" ? body.proposedBotUsername.trim().replace(/^@/, "").toLowerCase() : "";
+  const initData = typeof body?.initData === "string" ? body.initData : "";
+  if (clientName.length < 2 || clientName.length > 120 || niche.length < 2 || niche.length > 120 || !/^[a-z0-9_]{5,32}bot$/i.test(proposedBotUsername)) {
+    return json({ ok: false, error: "Enter a valid client name, business niche, and bot username ending in bot." }, 400);
+  }
+  try {
+    const { user, authDate } = await verifyTelegramInitData(initData, MASTER_TOKEN);
+    const { data: admin, error: adminError } = await db.from("chatb2k_telegram_admins")
+      .select("telegram_user_id, role_code, status").eq("telegram_user_id", user.id)
+      .eq("status", "active").maybeSingle();
+    if (adminError || !admin || admin.role_code !== "super_admin") {
+      return json({ ok: false, error: "This Telegram account is not authorized to register managed client bots." }, 403);
+    }
+    const manager = await telegram("getMe", {});
+    if (manager?.can_manage_bots !== true) {
+      return json({ ok: false, error: "ChatB2K master bot is not enabled for managed-bot creation. Enable its managed-bot manager permission in Telegram first." }, 409);
+    }
+    const { data: existing, error: existingError } = await db.from("client_bot_provisioning_jobs")
+      .select("id, status").eq("requested_by_telegram_id", user.id)
+      .ilike("proposed_bot_username", proposedBotUsername).eq("status", "requested")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (existingError) throw new Error("Could not check existing onboarding requests.");
+    const requestId = existing?.id ?? crypto.randomUUID();
+    if (!existing) {
+      const { error: insertError } = await db.from("client_bot_provisioning_jobs").insert({
+        idempotency_key: "telegram-client-request:" + crypto.randomUUID(),
+        requested_by_telegram_id: user.id,
+        client_name: clientName,
+        niche,
+        proposed_bot_username: proposedBotUsername,
+        status: "requested",
+        metadata: { source: "chatb2k_telegram_mini_app", requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot" },
+      });
+      if (insertError) {
+        if (String(insertError.code) === "23505") return json({ ok: false, error: "That bot username already has a pending onboarding request." }, 409);
+        throw new Error("Client onboarding request could not be saved. Please retry.");
+      }
+    }
+    const createUrl = new URL("https://t.me/newbot/ChatB2K_bot/" + proposedBotUsername);
+    createUrl.searchParams.set("name", clientName);
+    return json({ ok: true, requestId, status: existing?.status ?? "requested", telegramCreateUrl: createUrl.toString(), reused: Boolean(existing) });
+  } catch (error) {
+    return json({ ok: false, error: error instanceof Error ? error.message : "Client onboarding failed." }, 400);
+  }
+}
+
 async function handleManagedBot(update: Record<string, unknown>) {
   const managed = update.managed_bot as Record<string, unknown> | undefined;
   const bot = managed?.bot as Record<string, unknown> | undefined;
@@ -228,6 +304,11 @@ async function handleManagedBot(update: Record<string, unknown>) {
 Deno.serve(async (req: Request) => {
   await resolveMasterSecretsFromVault();
   const url = new URL(req.url);
+  if (url.pathname.endsWith("/client-onboarding/register")) {
+    if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
+    return await handleClientOnboardingRegister(req);
+  }
+
   if (url.pathname.endsWith("/internal/status") && req.method === "POST") {
     const supplied = req.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "";
     if (!WEBHOOK_SECRET || !constantTimeEqual(supplied, WEBHOOK_SECRET)) {
