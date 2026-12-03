@@ -37,12 +37,19 @@ function TelegramOnboardingPage() {
   const [request, setRequest] = useState<{ requestId: string; status: string; telegramCreateUrl: string } | null>(null);
 
   useEffect(() => {
-    const webApp = window.Telegram?.WebApp;
-    if (webApp) {
+    const initialize = () => {
+      const webApp = window.Telegram?.WebApp;
+      if (!webApp) return;
       webApp.ready();
       webApp.expand();
       setInitData(webApp.initData || "");
-    }
+    };
+    const script = document.createElement("script");
+    script.src = "https://telegram.org/js/telegram-web-app.js";
+    script.async = true;
+    script.onload = initialize;
+    document.head.appendChild(script);
+    return () => { script.onload = null; };
   }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
