@@ -489,7 +489,7 @@ Deno.serve(async (req: Request) => {
         await telegram("sendMessage", {
           chat_id: chatId,
           text: "Welcome to ChatB2K101 — your assistant and client onboarding hub. Send a message to speak with Coach B2K, or use /provision to onboard a client bot.",
-          reply_markup: { inline_keyboard: [[{ text: "Launch ChatB2K Mini App", url: "https://t.me/ChatB2K_bot/chatb2k" }], [{ text: "Provision a client bot", callback_data: "provision_new" }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Launch ChatB2K Mini App", url: "https://t.me/ChatB2K_bot/chatb2k" }], [{ text: "Provision a client bot", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=provision" }]] },
         });
       } else if (command === "/provision") {
         await telegram("sendMessage", {
