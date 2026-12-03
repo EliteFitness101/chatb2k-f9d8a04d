@@ -36,3 +36,7 @@ on conflict (telegram_user_id) do update set
 
 create index if not exists client_bot_provisioning_owner_username_status_idx
   on public.client_bot_provisioning_jobs (requested_by_telegram_id, proposed_bot_username, status, created_at desc);
+
+create unique index if not exists client_bot_provisioning_pending_username_uidx
+  on public.client_bot_provisioning_jobs (lower(proposed_bot_username))
+  where status = 'requested' and proposed_bot_username is not null;
