@@ -114,3 +114,46 @@ export const getNoCappnCampaignReviewQueue = createServerFn({ method: "GET" })
       approved_assets: (links.data ?? []).filter((a: any) => a.campaign_id === c.id && a.approval_status === "approved").length,
     })) };
   });
+
+
+/** Operator-only host application review queue. Applicant PII is never exposed to agency members. */
+export const getNoCappnHostApplicationReviewQueue = createServerFn({ method: "GET" })
+  .middleware([requireNoCappnAuth])
+  .handler(async ({ context }) => {
+    const { hasPermission } = await import("@/lib/admin-guard.server");
+    if (!(await hasPermission(context.supabase, context.userId, "content.manage"))) return denied;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data, error } = await admin.from("elite_host_applications")
+      .select("id,full_name,email,phone,age,country,state,city,bigo_username,bigo_uid,tiktok,experience,availability,languages,device,consent_age,consent_identity,consent_terms,status,verification_status,verification_notes,created_at,source,campaign,telegram_handle")
+      .eq("status", "pending").order("created_at", { ascending: true }).limit(100);
+    if (error) return { ok: false as const, error: "Host application queue could not be loaded.", rows: [] };
+    return { ok: true as const, rows: data ?? [] };
+  });
+
+export const reviewNoCappnHostApplication = createServerFn({ method: "POST" })
+  .middleware([requireNoCappnAuth])
+  .inputValidator((d: unknown) => z.object({
+    applicationId: z.string().uuid(),
+    decision: z.enum(["approved", "rejected"]),
+    note: z.string().trim().max(1000).optional(),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { hasPermission } = await import("@/lib/admin-guard.server");
+    if (!(await hasPermission(context.supabase, context.userId, "content.manage"))) return denied;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: row, error } = await admin.from("elite_host_applications")
+      .update({
+        status: data.decision,
+        verification_status: data.decision,
+        verification_notes: data.note ?? null,
+        reviewed_by: context.userId,
+        reviewed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.applicationId).eq("status", "pending")
+      .select("id,status,verification_status,reviewed_at").maybeSingle();
+    if (error || !row) return { ok: false as const, error: "Application was not pending or the review could not be saved. Refresh the queue and retry." };
+    return { ok: true as const, application: row };
+  });
