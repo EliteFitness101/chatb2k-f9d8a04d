@@ -423,7 +423,9 @@ Deno.serve(async (req: Request) => {
     }
     try {
       let childResult: unknown = null;
-      if (childUpdate.message?.chat?.id && typeof childUpdate.message?.text === "string") {
+      if (childUpdate.message?.from?.is_bot === true) {
+        childResult = { ignored: "bot_sender" };
+      } else if (childUpdate.message?.chat?.id && typeof childUpdate.message?.text === "string") {
         const chatId = Number(childUpdate.message.chat.id);
         const messageText = String(childUpdate.message.text).trim();
         const command = messageText.split(/\s+/)[0].split("@")[0];
@@ -477,6 +479,8 @@ Deno.serve(async (req: Request) => {
     let result: unknown = null;
     if (update.managed_bot) {
       result = await handleManagedBot(update);
+    } else if (update.message?.from?.is_bot === true) {
+      result = { ignored: "bot_sender" };
     } else if (update.message?.chat?.id && typeof update.message?.text === "string") {
       const chatId = Number(update.message.chat.id);
       const messageText = String(update.message.text).trim();
