@@ -117,9 +117,7 @@ async function handleClientOnboardingRegister(req: Request) {
       return json({ ok: false, error: "This Telegram account is not authorized to register managed client bots." }, 403);
     }
     const manager = await telegram("getMe", {});
-    if (manager?.can_manage_bots !== true) {
-      return json({ ok: false, error: "ChatB2K master bot is not enabled for managed-bot creation. Enable its managed-bot manager permission in Telegram first." }, 409);
-    }
+    const managerPermissionEnabled = manager?.can_manage_bots === true;
     const { data: existing, error: existingError } = await db.from("client_bot_provisioning_jobs")
       .select("id, status").eq("requested_by_telegram_id", user.id)
       .ilike("proposed_bot_username", proposedBotUsername).eq("status", "requested")
@@ -134,7 +132,7 @@ async function handleClientOnboardingRegister(req: Request) {
         niche,
         proposed_bot_username: proposedBotUsername,
         status: "requested",
-        metadata: { source: "chatb2k_telegram_mini_app", requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot" },
+        metadata: { source: "chatb2k_telegram_mini_app", requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot", manager_permission_enabled_at_request: managerPermissionEnabled, manager_permission_checked_at: new Date().toISOString() },
       }).select("id").single();
       if (insertError || !inserted) {
         if (String(insertError?.code) === "23505") return json({ ok: false, error: "That bot username already has a pending onboarding request." }, 409);
@@ -144,7 +142,7 @@ async function handleClientOnboardingRegister(req: Request) {
     }
     const createUrl = new URL("https://t.me/newbot/ChatB2K_bot/" + proposedBotUsername);
     createUrl.searchParams.set("name", clientName);
-    return json({ ok: true, requestId, status: existing?.status ?? "requested", telegramCreateUrl: createUrl.toString(), reused: Boolean(existing) });
+    return json({ ok: true, requestId, status: existing?.status ?? "requested", telegramCreateUrl: createUrl.toString(), reused: Boolean(existing), managerPermissionEnabled });
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Client onboarding failed." }, 400);
   }
