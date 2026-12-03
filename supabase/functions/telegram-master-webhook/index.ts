@@ -88,7 +88,7 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const secret = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(botToken)));
   const hmacKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const check = [...params.entries()].filter(([k]) => k !== "hash" && k !== "signature").sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => k + "=" + v).join("\n");
+  const check = [...params.entries()].filter(([k]) => k !== "hash" && k !== "signature").sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([k,v]) => k + "=" + v).join("\n");
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(check)));
   const calculated = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
   if (!constantTimeEqual(calculated, suppliedHash.toLowerCase())) throw new Error("Telegram identity could not be verified.");
