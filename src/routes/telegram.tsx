@@ -34,6 +34,7 @@ function TelegramOnboardingPage() {
   const [initData, setInitData] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
   const [request, setRequest] = useState<{ requestId: string; status: string; telegramCreateUrl: string } | null>(null);
 
   useEffect(() => {
@@ -73,6 +74,16 @@ function TelegramOnboardingPage() {
     const webApp = window.Telegram?.WebApp;
     if (webApp?.openTelegramLink) webApp.openTelegramLink(request.telegramCreateUrl);
     else window.location.assign(request.telegramCreateUrl);
+  }
+
+  async function copyClientCreationLink() {
+    if (!request) return;
+    try {
+      await navigator.clipboard.writeText(request.telegramCreateUrl);
+      setCopyNotice("Client creation link copied. Send it to the client so they can create the bot from their own Telegram account.");
+    } catch {
+      setCopyNotice("Copy is unavailable in this Telegram client. Share this link with the client: " + request.telegramCreateUrl);
+    }
   }
 
   const usernameValid = /^[A-Za-z0-9_]{5,32}bot$/i.test(username.trim());
@@ -122,10 +133,14 @@ function TelegramOnboardingPage() {
           <div className="mt-6 rounded-md border border-[var(--gold)]/50 bg-[var(--ink-soft)]/70 p-5">
             <div className="text-xs uppercase tracking-[0.25em] text-gold">Request persisted</div>
             <p className="mt-2 text-sm">Request ID: <span className="font-mono">{request.requestId}</span></p>
-            <p className="mt-1 text-sm text-muted-foreground">Status: {request.status}. Continue in Telegram to create the managed bot owned by the client and controlled by ChatB2K.</p>
-            <button type="button" onClick={openTelegramCreation} className="mt-4 w-full rounded-full bg-gold-gradient px-5 py-3 text-sm font-semibold text-[var(--ink)]">
-              Continue to Telegram managed-bot creation
+            <p className="mt-1 text-sm text-muted-foreground">Status: {request.status}. The client must create the bot from their own Telegram account if they are to remain its owner; ChatB2K will manage it after Telegram confirms creation.</p>
+            <button type="button" onClick={copyClientCreationLink} className="mt-4 w-full rounded-full border border-[var(--gold)] px-5 py-3 text-sm font-semibold text-gold">
+              Copy managed-bot creation link for client
             </button>
+            <button type="button" onClick={openTelegramCreation} className="mt-3 w-full rounded-full bg-gold-gradient px-5 py-3 text-sm font-semibold text-[var(--ink)]">
+              Create under this Telegram account instead
+            </button>
+            {copyNotice ? <p role="status" className="mt-3 break-words text-xs text-muted-foreground">{copyNotice}</p> : null}
           </div>
         ) : null}
         <p className="mt-8 text-center text-[10px] text-muted-foreground">ChatB2K · Observe. Verify. Execute. Verify.</p>
