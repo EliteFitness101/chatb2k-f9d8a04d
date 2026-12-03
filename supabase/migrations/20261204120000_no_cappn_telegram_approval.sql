@@ -76,7 +76,7 @@ declare
   v_user_id uuid;
   v_asset_id uuid;
 begin
-  if p_decision not in ('approved','rejected') then
+  if p_decision is null or p_decision not in ('approved','rejected') then
     raise exception 'Invalid approval decision' using errcode = '22023';
   end if;
   if p_callback_token_hash is null or p_callback_token_hash !~ '^[a-f0-9]{64}$'
@@ -109,6 +109,15 @@ begin
   from public.no_cappn_telegram_identities i
   where i.telegram_user_id = p_telegram_user_id;
   if v_user_id is null then return 'unauthorized'; end if;
+
+  if not exists (
+    select 1
+    from public.no_cappn_campaign_assets ca
+    join public.no_cappn_campaigns c on c.id = ca.campaign_id and c.agency_id = ca.agency_id
+    where ca.id = v_request.asset_id and ca.agency_id = v_request.agency_id
+  ) then
+    return 'not_found';
+  end if;
 
   if not exists (
     select 1 from public.no_cappn_agency_memberships m
