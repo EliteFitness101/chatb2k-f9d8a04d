@@ -143,6 +143,15 @@ export const reviewNoCappnHostApplication = createServerFn({ method: "POST" })
     if (!(await hasPermission(context.supabase, context.userId, "content.manage"))) return denied;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
+    if (data.decision === "approved") {
+      const { data: applicant, error: applicantError } = await admin.from("elite_host_applications")
+        .select("id,age,consent_age,consent_identity,consent_terms,status")
+        .eq("id", data.applicationId).eq("status", "pending").maybeSingle();
+      if (applicantError || !applicant) return { ok: false as const, error: "Pending application not found. Refresh the queue." };
+      if (Number(applicant.age) < 18 || !applicant.consent_age || !applicant.consent_identity || !applicant.consent_terms) {
+        return { ok: false as const, error: "Approval blocked: applicant must be 18+ and all required identity, age and terms consents must be recorded." };
+      }
+    }
     const { data: row, error } = await admin.from("elite_host_applications")
       .update({
         status: data.decision,
