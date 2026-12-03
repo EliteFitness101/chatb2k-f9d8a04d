@@ -80,13 +80,13 @@ async function handleManagedBot(update: Record<string, unknown>) {
   if (!bot || !Number.isSafeInteger(Number(bot.id))) throw new Error("MANAGED_BOT_PAYLOAD_INVALID");
   const botId = Number(bot.id);
   const ownerId = Number(owner?.id ?? 0) || null;
-  const username = typeof bot.username === "string" ? bot.username.replace(/^@/, "") : null;
+  const username = typeof bot.username === "string" ? bot.username.replace(/^@/, "").toLowerCase() : null;
   let pendingRequest: { idempotency_key: string; client_name: string; niche: string | null } | null = null;
   if (ownerId && username) {
     const { data, error } = await db!.from("client_bot_provisioning_jobs")
       .select("idempotency_key, client_name, niche")
       .eq("requested_by_telegram_id", ownerId)
-      .ilike("proposed_bot_username", username)
+      .eq("proposed_bot_username", username)
       .in("status", ["requested", "confirmation_pending"])
       .order("created_at", { ascending: false })
       .limit(1)
