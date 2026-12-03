@@ -339,6 +339,8 @@ Deno.serve(async (req: Request) => {
         managed_bot_permission_field_present: Object.prototype.hasOwnProperty.call(me ?? {}, "can_manage_bots"),
         managed_bot_permission_state: me?.can_manage_bots === true ? "enabled" : me?.can_manage_bots === false ? "disabled" : "not_reported",
         webhook_registered: String(info?.url ?? "") === SUPABASE_URL + "/functions/v1/telegram-master-webhook",
+        message_updates_enabled: Array.isArray(info?.allowed_updates) && info.allowed_updates.includes("message"),
+        callback_query_updates_enabled: Array.isArray(info?.allowed_updates) && info.allowed_updates.includes("callback_query"),
         managed_bot_updates_enabled: Array.isArray(info?.allowed_updates) && info.allowed_updates.includes("managed_bot"),
         pending_update_count: Number(info?.pending_update_count ?? 0),
         checked_at: new Date().toISOString()
