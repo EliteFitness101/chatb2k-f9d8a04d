@@ -84,8 +84,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
   let pendingRequest: { idempotency_key: string; client_name: string; niche: string | null } | null = null;
   if (ownerId && username) {
     const { data, error } = await db!.from("client_bot_provisioning_jobs")
-      .select("idempotency_key, client_name, niche")
-      .eq("requested_by_telegram_id", ownerId)
+      .select("idempotency_key, client_name, niche, requested_by_telegram_id")
       .eq("proposed_bot_username", username)
       .eq("status", "requested")
       .order("created_at", { ascending: false })
@@ -139,7 +138,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
     webhook_secret_ref: webhookSecretName,
     lifecycle_status: "vault_stored",
     managed_by_master: true,
-    metadata: { telegram_managed_bot: true, telegram_bot_id: botId, vault_secret_id: vaultSecretId, niche: pendingRequest?.niche ?? null },
+    metadata: { telegram_managed_bot: true, telegram_bot_id: botId, vault_secret_id: vaultSecretId, niche: pendingRequest?.niche ?? null, requested_by_admin_telegram_id: pendingRequest?.requested_by_telegram_id ?? null, owner_telegram_id: ownerId },
     updated_at: new Date().toISOString(),
     last_verified_at: new Date().toISOString(),
   }, { onConflict: "bot_id" }).select("id").single();
@@ -150,7 +149,8 @@ async function handleManagedBot(update: Record<string, unknown>) {
         managed_bot_id: botId,
         status: "vault_stored",
         bot_registry_id: registryRow.id,
-        metadata: { source: "telegram_managed_bot_update", owner_telegram_id: ownerId, vault_secret_ref: secretName, niche: pendingRequest.niche },
+        requested_by_telegram_id: ownerId,
+        metadata: { source: "telegram_managed_bot_update", requested_by_admin_telegram_id: pendingRequest.requested_by_telegram_id, owner_telegram_id: ownerId, vault_secret_ref: secretName, niche: pendingRequest.niche },
         updated_at: jobTimestamp,
       }).eq("idempotency_key", jobIdempotencyKey)
     : await db!.from("client_bot_provisioning_jobs").upsert({
