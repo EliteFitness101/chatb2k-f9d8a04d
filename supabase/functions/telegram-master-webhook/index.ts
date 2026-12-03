@@ -507,7 +507,7 @@ Deno.serve(async (req: Request) => {
         await telegram("sendMessage", {
           chat_id: chatId,
           text: "To place an order, select your product in the ResoFit store and complete checkout. The command description advertises Pay on Delivery Nationwide; final payment and delivery options must be confirmed for your order at checkout. Opening the store does not place an order.",
-          reply_markup: { inline_keyboard: [[{ text: "Continue to Checkout", url: "https://shop.resofit.fit" }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Continue to Checkout", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=order" }]] },
           disable_web_page_preview: true,
         });
         result = { command, destination: "resofit_store_checkout" };
