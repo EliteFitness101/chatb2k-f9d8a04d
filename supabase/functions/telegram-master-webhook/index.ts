@@ -26,8 +26,14 @@ async function resolveMasterSecretsFromVault() {
     if (!error && typeof data === "string" && data.length >= 16) WEBHOOK_SECRET = data;
   }
 }
+const CORS_HEADERS = {
+  "access-control-allow-origin": "https://chatb2k.resofit.fit",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
+  "vary": "Origin",
+};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "content-type": "application/json", "cache-control": "no-store" } });
 
 function constantTimeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
@@ -154,13 +160,16 @@ async function handleNoCappnApprovalRequest(req: Request) {
   if (linkError) return json({ ok: false, error: "TELEGRAM_IDENTITY_LOOKUP_FAILED" }, 500);
   if (!link) return json({ ok: false, error: "LINK_TELEGRAM_IDENTITY_FIRST" }, 409);
   const { data: campaignAsset, error: campaignAssetError } = await db.from("no_cappn_campaign_assets")
-    .select("id, agency_id, asset_id, highlight_id, approval_status").eq("id", assetId).maybeSingle();
+    .select("id, agency_id, campaign_id, asset_id, highlight_id, approval_status").eq("id", assetId).maybeSingle();
   if (campaignAssetError || !campaignAsset) return json({ ok: false, error: "CAMPAIGN_ASSET_NOT_FOUND" }, 404);
   const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
     .select("role").eq("agency_id", campaignAsset.agency_id).eq("user_id", actor.id)
     .eq("status", "active").in("role", ["owner", "admin"]).maybeSingle();
   if (membershipError) return json({ ok: false, error: "AGENCY_AUTHORIZATION_LOOKUP_FAILED" }, 500);
   if (!membership) return json({ ok: false, error: "AGENCY_OWNER_OR_ADMIN_REQUIRED" }, 403);
+  const { data: campaign, error: campaignError } = await db.from("no_cappn_campaigns")
+    .select("id").eq("id", campaignAsset.campaign_id).eq("agency_id", campaignAsset.agency_id).maybeSingle();
+  if (campaignError || !campaign) return json({ ok: false, error: "CAMPAIGN_AGENCY_MISMATCH" }, 409);
   if (campaignAsset.approval_status !== "pending_review") return json({ ok: false, error: "ASSET_NOT_PENDING_REVIEW" }, 409);
   const { data: rights, error: rightsError } = await db.from("content_asset_registry")
     .select("rights_status, commercial_status, qa_status, origin_review_status, publish_blockers")
@@ -172,8 +181,8 @@ async function handleNoCappnApprovalRequest(req: Request) {
     return json({ ok: false, error: "ASSET_RIGHTS_OR_QA_GATE_NOT_PASSED" }, 409);
   }
   const { data: highlight, error: highlightError } = await db.from("resofit_live_highlights")
-    .select("title, caption, imagekit_url, original_url").eq("id", campaignAsset.highlight_id).maybeSingle();
-  if (highlightError || !highlight) return json({ ok: false, error: "HIGHLIGHT_PREVIEW_NOT_FOUND" }, 409);
+    .select("title, caption, imagekit_url, original_url, content_asset_id").eq("id", campaignAsset.highlight_id).maybeSingle();
+  if (highlightError || !highlight || highlight.content_asset_id !== campaignAsset.asset_id) return json({ ok: false, error: "HIGHLIGHT_ASSET_MISMATCH" }, 409);
   const preview = typeof highlight.imagekit_url === "string" && highlight.imagekit_url.startsWith("https://")
     ? highlight.imagekit_url
     : typeof highlight.original_url === "string" && highlight.original_url.startsWith("https://")
@@ -467,6 +476,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { status: 204, headers: CORS_HEADERS });
   await resolveMasterSecretsFromVault();
   const url = new URL(req.url);
   if (url.pathname.endsWith("/client-onboarding/enable-manager")) {
