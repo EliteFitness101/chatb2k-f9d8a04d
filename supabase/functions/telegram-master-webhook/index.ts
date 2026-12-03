@@ -87,7 +87,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
       .select("idempotency_key, client_name, niche")
       .eq("requested_by_telegram_id", ownerId)
       .eq("proposed_bot_username", username)
-      .in("status", ["requested", "confirmation_pending"])
+      .eq("status", "requested")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
