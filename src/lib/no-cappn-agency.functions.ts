@@ -96,7 +96,7 @@ export const createNoCappnCampaign = createServerFn({ method: "POST" })
     agencyId: z.string().uuid(),
     hostMappingId: z.string().uuid(),
     name: z.string().trim().min(2).max(160),
-    platform: z.enum(["tiktok", "instagram", "youtube", "facebook"]),
+    platform: z.enum(["tiktok", "youtube", "telegram"]),
     applicationUrl: z.string().url().refine((v) => v.startsWith("https://"), "HTTPS URL required"),
   }).parse(d))
   .handler(async ({ data, context }) => {
