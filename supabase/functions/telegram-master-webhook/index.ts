@@ -303,6 +303,29 @@ async function handleManagedBot(update: Record<string, unknown>) {
 Deno.serve(async (req: Request) => {
   await resolveMasterSecretsFromVault();
   const url = new URL(req.url);
+  if (url.pathname.endsWith("/client-onboarding/enable-manager")) {
+    if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
+    const supplied = req.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "";
+    if (!WEBHOOK_SECRET || !constantTimeEqual(supplied, WEBHOOK_SECRET)) {
+      return json({ ok: false, error: "UNAUTHORIZED_ADMIN_ACTION" }, 401);
+    }
+    try {
+      const changed = await telegram("setMySettings", { can_manage_bots: true });
+      if (changed !== true) return json({ ok: false, error: "TELEGRAM_SETTINGS_UPDATE_FAILED" }, 502);
+      const me = await telegram("getMe", {});
+      const enabled = me?.can_manage_bots === true;
+      return json({
+        ok: enabled,
+        service: "managed-client-onboarding",
+        master_bot_username: me?.username ?? "ChatB2K_bot",
+        managed_bot_creation_enabled: enabled,
+        updated_via: "telegram_bot_api_setMySettings",
+        checked_at: new Date().toISOString(),
+      }, enabled ? 200 : 502);
+    } catch {
+      return json({ ok: false, error: "TELEGRAM_SETTINGS_UPDATE_FAILED" }, 502);
+    }
+  }
   if (url.pathname.endsWith("/client-onboarding/health") && req.method === "GET") {
     if (!db || !MASTER_TOKEN || !WEBHOOK_SECRET) return json({ ok: false, service: "managed-client-onboarding", state: "configuration_incomplete" }, 503);
     try {
