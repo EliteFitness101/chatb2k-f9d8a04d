@@ -35,7 +35,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_STORAGE_ONLY: ${{ github.event_name == 'push' && github.event.head_commit.message != 'BIGO recovery full-inventory smoke test' }}
+  CAPTURE_STORAGE_ONLY: ${{ (github.event_name == 'push' && github.event.head_commit.message != 'BIGO recovery full-inventory smoke test') || github.event_name == 'workflow_dispatch' }}
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
