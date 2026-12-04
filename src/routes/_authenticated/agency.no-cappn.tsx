@@ -64,6 +64,7 @@ function NoCappnAgencyWorkspace() {
   const campaigns = workspace?.ok ? workspace.campaigns.filter((c) => c.agency_id === activeAgencyId) : [];
   const allHighlights = workspace?.ok ? workspace.eligibleHighlights.filter((h) => h.agency_id === activeAgencyId) : [];
   const activeCampaign = useMemo(() => campaigns.find((c) => c.id === campaignId) ?? campaigns[0], [campaigns, campaignId]);
+  const activeAgency = agencies.find((a) => a.id === activeAgencyId);
   const highlights = activeCampaign ? allHighlights.filter((h) => h.host_mapping_id === activeCampaign.host_mapping_id) : allHighlights;
 
   async function refresh() {
@@ -189,7 +190,7 @@ function NoCappnAgencyWorkspace() {
             </select>
           </section>
 
-          <AgencyLifecyclePanel agency={agencies.find((a) => a.id === activeAgencyId)!} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} />
+          {activeAgency ? <AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
 
           <section className="grid gap-4 md:grid-cols-3">
             <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Verified hosts</p><p className="mt-2 text-2xl font-semibold">{hosts.length}</p></div>
@@ -249,9 +250,9 @@ function NoCappnAgencyWorkspace() {
         </>
       )}
 
-      <aside className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-        <strong>Publishing is not enabled in this agency portal.</strong>
-        <p className="mt-1 text-xs text-muted-foreground">Campaigns are saved as drafts. Attached highlights enter operator review. Scheduling, Buffer dispatch and verified-post receipts remain disabled until the separate approval and publisher controls are connected.</p>
+      <aside className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-4 text-sm">
+        <strong>Campaign support</strong>
+        <p className="mt-1 text-xs text-muted-foreground">Your No Cappn team coordinates asset review, approvals and publishing workflows for your agency.</p>
       </aside>
     </main>
   );
