@@ -39,6 +39,7 @@ export const Route = createFileRoute("/api/buffer/publish")({
           .select("id,agency_id,host_mapping_id,name,primary_platform,creative_copy,hashtags,status")
           .eq("id", campaignAsset.campaign_id).eq("agency_id", approval.agency_id).maybeSingle();
         if (!campaign) return json({ ok: false, error: "CAMPAIGN_NOT_FOUND" }, 409);
+        if (campaign.status !== "approved") return json({ ok: false, error: "CAMPAIGN_OPERATOR_APPROVAL_REQUIRED" }, 409);
         const [{ data: highlight }, { data: asset }, { data: host }] = await Promise.all([
           db.from("resofit_live_highlights").select("id,host_id,content_asset_id,title,caption")
             .eq("id", campaignAsset.highlight_id).maybeSingle(),
@@ -76,6 +77,10 @@ export const Route = createFileRoute("/api/buffer/publish")({
         if (channelError || !channels?.length) return json({ ok: false, error: "NO_VERIFIED_BUFFER_CHANNEL_FOR_CAMPAIGN_PLATFORM" }, 409);
 
         const key = `no-cappn:${approval.id}:${platform}`;
+        const { data: priorDuplicate } = await db.from("buffer_publications").select("id,status,buffer_post_id")
+          .eq("asset_registry_id", asset.id).eq("platform", platform)
+          .in("status", ["scheduled", "sent", "published"]).limit(1).maybeSingle();
+        if (priorDuplicate) return json({ ok: false, error: "DUPLICATE_ASSET_ALREADY_QUEUED_OR_PUBLISHED" }, 409);
         const { data: prior } = await db.from("buffer_publications").select("id,status,buffer_post_id")
           .eq("idempotency_key", key).maybeSingle();
         if (prior && ["scheduled","sent","published","processing"].includes(prior.status)) {
