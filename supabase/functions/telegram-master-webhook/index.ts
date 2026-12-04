@@ -236,7 +236,7 @@ async function handleNoCappnApprovalRequest(req: Request) {
   }
 }
 
-async function handleNoCappnApprovalCallback(callback: Record<string, any>, updateId: number) {
+async function handleNoCappnApprovalCallback(callback: { id: string; data?: string; from?: { id?: number }; message?: { chat?: { id?: number }; message_id?: number } }, updateId: number) {
   const raw = typeof callback.data === "string" ? callback.data : "";
   const match = /^nca:([A-Za-z0-9_-]{32}):(approve|reject)$/.exec(raw);
   if (!match) return { ignored: "unknown_callback" };
