@@ -106,21 +106,44 @@ export const Route = createFileRoute("/api/buffer/publish")({
           let tokens = await decryptBufferTokens(connection);
           if (!tokens.access_token) throw new Error("BUFFER_ACCESS_TOKEN_MISSING");
           if (new Date(connection.expires_at).getTime() <= Date.now() + 60_000) {
-            if (!tokens.refresh_token) throw new Error("BUFFER_REAUTHORIZATION_REQUIRED");
-            const refreshedResponse = await fetch("https://auth.buffer.com/token", {
-              method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-              body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
-            });
-            const refreshed = await refreshedResponse.json().catch(() => ({}));
-            if (!refreshedResponse.ok || !refreshed.access_token) throw new Error("BUFFER_TOKEN_REFRESH_FAILED");
-            tokens = { access_token: refreshed.access_token, refresh_token: refreshed.refresh_token ?? null };
-            const encrypted = await encryptBufferTokens(tokens);
-            const { error: tokenUpdateError } = await db.from("buffer_oauth_connections").update({
-              ...encrypted, expires_at: new Date(Date.now() + Number(refreshed.expires_in ?? 3600) * 1000).toISOString(),
-              token_type: refreshed.token_type ?? "Bearer", scope: refreshed.scope ?? connection.scope,
-              refresh_lock_until: null, last_verified_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-            }).eq("id", connection.id);
-            if (tokenUpdateError) throw new Error("BUFFER_REFRESH_TOKEN_ROTATION_SAVE_FAILED");
+            if (!tokens.refresh_token) {
+              await db.from("buffer_oauth_connections").update({ status: "needs_reauth", updated_at: new Date().toISOString() }).eq("id", connection.id);
+              throw new Error("BUFFER_REAUTHORIZATION_REQUIRED");
+            }
+            const lockNow = new Date().toISOString();
+            const lockUntil = new Date(Date.now() + 90_000).toISOString();
+            const { data: refreshLock, error: lockError } = await db.from("buffer_oauth_connections")
+              .update({ refresh_lock_until: lockUntil, updated_at: lockNow })
+              .eq("id", connection.id)
+              .or(`refresh_lock_until.is.null,refresh_lock_until.lt.${lockNow}`)
+              .select("id").maybeSingle();
+            if (lockError || !refreshLock) throw new Error("BUFFER_TOKEN_REFRESH_IN_PROGRESS");
+            try {
+              const refreshedResponse = await fetch("https://auth.buffer.com/token", {
+                method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+              });
+              const refreshed = await refreshedResponse.json().catch(() => ({}));
+              if (!refreshedResponse.ok || !refreshed.access_token) {
+                await db.from("buffer_oauth_connections").update({
+                  status: "needs_reauth", refresh_lock_until: null, last_error: "Buffer refresh token was rejected.",
+                  updated_at: new Date().toISOString(),
+                }).eq("id", connection.id);
+                throw new Error("BUFFER_REAUTHORIZATION_REQUIRED");
+              }
+              tokens = { access_token: refreshed.access_token, refresh_token: refreshed.refresh_token ?? null };
+              const encrypted = await encryptBufferTokens(tokens);
+              const { error: tokenUpdateError } = await db.from("buffer_oauth_connections").update({
+                ...encrypted, expires_at: new Date(Date.now() + Number(refreshed.expires_in ?? 3600) * 1000).toISOString(),
+                token_type: refreshed.token_type ?? "Bearer", scope: refreshed.scope ?? connection.scope,
+                status: "connected", refresh_lock_until: null, last_error: null,
+                last_verified_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+              }).eq("id", connection.id);
+              if (tokenUpdateError) throw new Error("BUFFER_REFRESH_TOKEN_ROTATION_SAVE_FAILED");
+            } catch (refreshError) {
+              await db.from("buffer_oauth_connections").update({ refresh_lock_until: null, updated_at: new Date().toISOString() }).eq("id", connection.id);
+              throw refreshError;
+            }
           }
 
           const copy = String(campaign.creative_copy ?? "").trim() ||
