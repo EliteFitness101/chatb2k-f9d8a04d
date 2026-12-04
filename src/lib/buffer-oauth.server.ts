@@ -66,11 +66,11 @@ export async function encryptBufferTokens(tokens: unknown) {
   return { token_ciphertext: hex(ciphertext), token_iv: hex(iv), token_tag: hex(tag) };
 }
 
-export async function bufferGraphQL<T = any>(accessToken: string, query: string): Promise<T> {
+export async function bufferGraphQL<T = any>(accessToken: string, query: string, variables?: Record<string, unknown>): Promise<T> {
   const response = await fetch("https://api.buffer.com", {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, ...(variables ? { variables } : {}) }),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.errors?.length) {
