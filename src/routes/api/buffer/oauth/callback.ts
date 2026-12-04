@@ -15,7 +15,7 @@ function redirect(status: string) {
   return new Response(null, { status: 302, headers: { Location: `https://chatb2k.resofit.fit/agency/no-cappn?buffer=${encodeURIComponent(status)}`, "Set-Cookie": clearCookie(), "Cache-Control": "no-store" } });
 }
 type AccountData = { account: { id: string; email?: string | null; name?: string | null; organizations: Array<{ id: string; name: string }> } };
-type ChannelData = { channels: Array<{ id: string; name: string; service: string }> };
+type ChannelData = { channels: Array<{ id: string; name: string; service: string; type: string; isDisconnected: boolean; isLocked: boolean; isQueuePaused: boolean }> };
 
 export const Route = createFileRoute("/api/buffer/oauth/callback")({
   server: {
@@ -69,25 +69,25 @@ export const Route = createFileRoute("/api/buffer/oauth/callback")({
           const supported = new Set(["tiktok", "youtube"]);
           for (const organization of account.account.organizations ?? []) {
             const channels = await bufferGraphQL<ChannelData>(tokens.access_token,
-              `query { channels(input: { organizationId: "${organization.id}" }) { id name service } }`);
+              `query { channels(input: { organizationId: "${organization.id}" }) { id name service type isDisconnected isLocked isQueuePaused } }`);
             for (const channel of channels.channels ?? []) {
               const service = String(channel.service ?? "").toLowerCase();
-              const enabled = supported.has(service);
+              const enabled = supported.has(service) && channel.isDisconnected !== true && channel.isLocked !== true && channel.isQueuePaused !== true;
               const { error } = await (supabaseAdmin as any).from("buffer_channels").upsert({
                 organization_id: organization.id,
                 channel_id: channel.id,
                 platform: service,
                 name: channel.name,
                 handle: channel.name,
-                channel_type: service,
+                channel_type: channel.type ?? service,
                 connection_id: connection.id,
                 owner_user_id: auth.userId,
-                active: true,
+                active: channel.isDisconnected !== true && channel.isLocked !== true,
                 is_verified: true,
                 verified_at: now,
                 publishing_enabled: enabled,
-                provider_disconnected: false,
-                provider_locked: false,
+                provider_disconnected: channel.isDisconnected === true,
+                provider_locked: channel.isLocked === true,
                 last_synced_at: now,
                 updated_at: now,
               }, { onConflict: "connection_id,channel_id" });
