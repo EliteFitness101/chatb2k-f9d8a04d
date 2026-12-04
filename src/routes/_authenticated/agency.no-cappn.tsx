@@ -180,6 +180,40 @@ function NoCappnAgencyWorkspace() {
         <p className="max-w-3xl text-sm text-muted-foreground">Build host-recruitment campaigns from highlights belonging to hosts that have been verified for your agency. Every asset passes rights, commercial-use and technical QA checks before it can be attached.</p>
       </header>
 
+      <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/35 p-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
+            <h2 className="mt-2 text-xl font-semibold">Choose your service level</h2>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Payments are handled through the existing Elite checkout and Paystack flow. Agency plans begin with a consultation and written proposal; no agency charge is taken before the scope and fee are accepted.</p>
+          </div>
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">One-time</p>
+            <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
+            <p className="mt-2 text-2xl font-semibold">$49</p>
+            <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
+            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Continue to Paystack</a>
+          </article>
+          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
+            <h3 className="mt-2 font-semibold">Agency Workspace</h3>
+            <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
+            <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
+            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+          </article>
+          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
+            <h3 className="mt-2 font-semibold">Agency Production</h3>
+            <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
+            <p className="mt-1 text-xs text-muted-foreground">Managed content production and operations</p>
+            <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+          </article>
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground">The final NGN amount for direct checkout is calculated by the secure checkout using its current FX quote. Agency fees are confirmed in the written proposal before payment.</p>
+      </section>
+
       {!agencies.length ? (
         <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
           <h2 className="text-lg font-semibold">Register your agency</h2>
