@@ -208,7 +208,7 @@ function NoCappnAgencyWorkspace() {
                   {hosts.map((h) => <option key={h.id} value={h.id}>Verified source · {h.source_id.slice(0, 8)}</option>)}
                 </select>
                 <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
-                  <option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option><option value="facebook">Facebook</option>
+                  <option value="tiktok">TikTok</option><option value="youtube">YouTube</option>
                 </select>
                 <input required type="url" value={applicationUrl} onChange={(e) => setApplicationUrl(e.target.value)} placeholder="HTTPS application URL" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
                 <button disabled={busy || !hosts.length} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Saving…" : "Save campaign draft"}</button>
