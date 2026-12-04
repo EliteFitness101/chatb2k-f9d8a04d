@@ -89,7 +89,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
     setBusy(true);
     try {
       const result = await callApprovalEndpoint("request", { assetId });
-      toast.success("Telegram review request sent. Approval does not publish the clip.");
+      toast.success("Telegram approval request sent.");
       await qc.invalidateQueries({ queryKey: ["no-cappn-agency-workspace"] });
       return result;
     } catch (error) {
@@ -188,7 +188,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
       {canManage && <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-5 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold">Telegram asset approval</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Link the agency owner/admin Telegram identity, then send cleared highlights to Telegram for an auditable approve/reject decision. Approval never publishes automatically.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Link the agency owner/admin Telegram identity, then send cleared highlights to Telegram for an auditable approve/reject decision.</p>
           </div>
           <button type="button" disabled={busy} onClick={linkTelegram} className="rounded-full border border-[var(--glass-border)] px-4 py-2 text-xs font-semibold disabled:opacity-50">
             {busy ? "Working…" : telegramLinked ? "Refresh Telegram link" : "Link Telegram identity"}
