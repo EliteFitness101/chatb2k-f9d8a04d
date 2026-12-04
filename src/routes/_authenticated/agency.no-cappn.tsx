@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -56,6 +56,15 @@ function NoCappnAgencyWorkspace() {
   const [highlightId, setHighlightId] = useState("");
   const [creativeCopy, setCreativeCopy] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get("buffer");
+    if (!status) return;
+    if (status === "connected") toast.success("Buffer connected. TikTok and YouTube channel status has been synchronized.");
+    else if (status === "cancelled") toast.message("Buffer connection was cancelled.");
+    else toast.error("Buffer could not be connected. Reopen Connect your Buffer account and try again.");
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   const workspace = data as Workspace | undefined;
   const agencies = workspace?.ok ? workspace.agencies : [];
