@@ -190,6 +190,17 @@ function NoCappnAgencyWorkspace() {
             </select>
           </section>
 
+          {activeAgency ? (
+            <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold">Connect your Buffer account</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Authorize your own Buffer workspace. No Cappn will sync your TikTok and YouTube channels for campaign publishing.</p>
+                </div>
+                <a href={`/api/buffer/oauth/start?agency_id=${encodeURIComponent(activeAgencyId)}`} className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Connect Buffer</a>
+              </div>
+            </section>
+          ) : null}
           {activeAgency ? <AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
 
           <section className="grid gap-4 md:grid-cols-3">
