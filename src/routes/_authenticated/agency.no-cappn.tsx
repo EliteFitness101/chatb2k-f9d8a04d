@@ -197,7 +197,7 @@ function NoCappnAgencyWorkspace() {
                   <h2 className="text-lg font-semibold">Connect your Buffer account</h2>
                   <p className="mt-1 text-sm text-muted-foreground">Authorize your own Buffer workspace. No Cappn will sync your TikTok and YouTube channels for campaign publishing.</p>
                 </div>
-                <a href={`/api/buffer/oauth/start?agency_id=${encodeURIComponent(activeAgencyId)}`} className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Connect Buffer</a>
+                <a href={`/api/buffer/oauth/start?agency_id=${encodeURIComponent(activeAgencyId)}`} aria-label="Connect this agency to its own Buffer account" className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Connect your Buffer account</a>
               </div>
             </section>
           ) : null}
