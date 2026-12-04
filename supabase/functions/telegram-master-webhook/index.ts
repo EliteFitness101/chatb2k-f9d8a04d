@@ -194,6 +194,14 @@ async function handleNoCappnApprovalRequest(req: Request) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   const tokenHash = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
   const chatId = Number(link.telegram_user_id);
+  const nowIso = new Date().toISOString();
+  const { error: expiryCleanupError } = await db.from("no_cappn_telegram_approval_requests")
+    .update({ status: "expired" })
+    .eq("asset_id", campaignAsset.id)
+    .eq("telegram_user_id", chatId)
+    .eq("status", "pending")
+    .lte("expires_at", nowIso);
+  if (expiryCleanupError) return json({ ok: false, error: "EXPIRED_APPROVAL_CLEANUP_FAILED" }, 500);
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const { data: requestRow, error: requestError } = await db.from("no_cappn_telegram_approval_requests").insert({
     asset_id: campaignAsset.id,
@@ -257,7 +265,7 @@ async function handleNoCappnApprovalCallback(callback: { id: string; data?: stri
     p_telegram_user_id: telegramUserId,
     p_chat_id: chatId,
     p_message_id: messageId,
-    p_decision: decision,
+    p_decision: decision === "approve" ? "approved" : "rejected",
     p_update_id: updateId
   });
   if (error) throw new Error("APPROVAL_DECISION_WRITE_FAILED");
