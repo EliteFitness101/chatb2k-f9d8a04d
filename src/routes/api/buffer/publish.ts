@@ -35,18 +35,20 @@ export const Route = createFileRoute("/api/buffer/publish")({
           .eq("id", approval.asset_id).eq("agency_id", approval.agency_id).maybeSingle();
         if (caError || !campaignAsset || campaignAsset.approval_status !== "approved") return json({ ok: false, error: "APPROVED_CAMPAIGN_ASSET_REQUIRED" }, 409);
 
-        const [{ data: campaign }, { data: highlight }, { data: asset }, { data: host }] = await Promise.all([
-          db.from("no_cappn_campaigns").select("id,agency_id,host_mapping_id,name,primary_platform,creative_copy,hashtags,status")
-            .eq("id", campaignAsset.campaign_id).eq("agency_id", approval.agency_id).maybeSingle(),
+        const { data: campaign } = await db.from("no_cappn_campaigns")
+          .select("id,agency_id,host_mapping_id,name,primary_platform,creative_copy,hashtags,status")
+          .eq("id", campaignAsset.campaign_id).eq("agency_id", approval.agency_id).maybeSingle();
+        if (!campaign) return json({ ok: false, error: "CAMPAIGN_NOT_FOUND" }, 409);
+        const [{ data: highlight }, { data: asset }, { data: host }] = await Promise.all([
           db.from("resofit_live_highlights").select("id,host_id,content_asset_id,title,caption")
             .eq("id", campaignAsset.highlight_id).maybeSingle(),
           db.from("content_asset_registry").select("id,canonical_url,mime_type,asset_type,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,publish_blockers,tiktok_eligible,youtube_eligible")
             .eq("id", campaignAsset.asset_id).maybeSingle(),
           db.from("no_cappn_agency_hosts").select("id,source_id,status")
-            .eq("agency_id", approval.agency_id).eq("status", "verified").maybeSingle(),
+            .eq("id", campaign.host_mapping_id).eq("agency_id", approval.agency_id).eq("status", "verified").maybeSingle(),
         ]);
-        if (!campaign || !highlight || !asset || !host || campaign.host_mapping_id !== host.id ||
-            highlight.content_asset_id !== asset.id) return json({ ok: false, error: "CAMPAIGN_HOST_ASSET_PROVENANCE_FAILED" }, 409);
+        if (!highlight || !asset || !host || highlight.content_asset_id !== asset.id)
+          return json({ ok: false, error: "CAMPAIGN_HOST_ASSET_PROVENANCE_FAILED" }, 409);
         const { data: source } = await db.from("bigo_sources").select("bigo_id,active,capture_enabled")
           .eq("id", host.source_id).maybeSingle();
         if (!source?.active || !source?.capture_enabled || highlight.host_id !== source.bigo_id) return json({ ok: false, error: "VERIFIED_ACTIVE_HOST_REQUIRED" }, 409);
