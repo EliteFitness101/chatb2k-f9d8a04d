@@ -139,7 +139,13 @@ export const Route = createFileRoute("/api/buffer/publish")({
                 status: "connected", refresh_lock_until: null, last_error: null,
                 last_verified_at: new Date().toISOString(), updated_at: new Date().toISOString(),
               }).eq("id", connection.id);
-              if (tokenUpdateError) throw new Error("BUFFER_REFRESH_TOKEN_ROTATION_SAVE_FAILED");
+              if (tokenUpdateError) {
+                await db.from("buffer_oauth_connections").update({
+                  status: "needs_reauth", refresh_lock_until: null,
+                  last_error: "Refresh token rotation could not be persisted.", updated_at: new Date().toISOString(),
+                }).eq("id", connection.id);
+                throw new Error("BUFFER_REFRESH_TOKEN_ROTATION_SAVE_FAILED");
+              }
             } catch (refreshError) {
               await db.from("buffer_oauth_connections").update({ refresh_lock_until: null, updated_at: new Date().toISOString() }).eq("id", connection.id);
               throw refreshError;
