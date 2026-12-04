@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, ShieldCheck, Video } from "lucide-react";
+import { ArrowRight, Video } from "lucide-react";
 
 export const Route = createFileRoute("/demo/no-cappn")({
   head: () => ({
@@ -35,7 +35,7 @@ function NoCappnClientDemo() {
 
       <section className="mx-auto max-w-7xl px-5 pt-8">
         <div className="relative overflow-hidden rounded-[2rem] border border-[#c9a76a]/30 bg-black shadow-[0_35px_120px_rgba(0,0,0,.65)]">
-          <video className="absolute inset-0 h-full w-full object-cover opacity-40" autoPlay muted loop playsInline preload="metadata" poster={featured.cover} src={featured.video} aria-label="BIGO livestream highlight sample" />
+          <video className="absolute inset-0 h-full w-full object-cover opacity-40" autoPlay muted loop playsInline preload="metadata" poster={featured.cover} src={featured.video} aria-label="BIGO livestream highlight" />
           <div className="relative grid min-h-[360px] items-end gap-8 p-6 md:min-h-[480px] md:grid-cols-[1fr_auto] md:p-10">
             <div className="max-w-2xl">
               <span className="inline-flex rounded-full border border-[#d9bd83]/45 bg-black/50 px-3 py-1 text-[10px] uppercase tracking-[.25em] text-[#e2c990]">BIGO creator growth</span>
@@ -49,7 +49,7 @@ function NoCappnClientDemo() {
             <div className="max-w-xs rounded-2xl border border-white/20 bg-black/65 p-4 backdrop-blur-md">
               <div className="text-[9px] uppercase tracking-[.22em] text-[#e2c990]">Featured highlight</div>
               <div className="mt-2 text-sm font-medium">{featured.creator} · {featured.duration}</div>
-              <div className="mt-1 text-xs text-white/55">Processed video · {featured.size}</div>
+              <div className="mt-1 text-xs text-white/55">{featured.duration} highlight</div>
               <a className="mt-4 inline-block text-xs text-[#e2c990] underline" href={featured.video} target="_blank" rel="noreferrer">Watch highlight</a>
             </div>
           </div>
@@ -59,7 +59,7 @@ function NoCappnClientDemo() {
       <section className="mx-auto max-w-7xl px-5 py-14">
         <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.25em] text-[#d9bd83]"><Video size={14}/> Content library</div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-          <div><h2 className="font-serif text-3xl md:text-4xl">Real creator highlights</h2><p className="mt-2 max-w-2xl text-sm text-white/50">Explore archived BIGO clips and their associated media details.</p></div>
+          <div><h2 className="font-serif text-3xl md:text-4xl">Real creator highlights</h2><p className="mt-2 max-w-2xl text-sm text-white/50">Browse creator highlights and campaign content.</p></div>
           <a href="/agency/no-cappn" className="text-xs text-[#e2c990] underline">Open agency workspace</a>
         </div>
         <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -69,7 +69,7 @@ function NoCappnClientDemo() {
                 <img src={asset.cover} alt={asset.title} className="aspect-[9/16] w-full object-cover"/>
               </a>
               <div className="p-4">
-                <div className="flex items-center gap-2 text-[9px] uppercase tracking-wider text-[#e2c990]"><ShieldCheck size={12}/>{asset.rightsCleared ? "Rights cleared" : "Rights review required"}</div>
+                
                 <h3 className="mt-2 text-sm font-semibold">{asset.title}</h3>
                 <p className="mt-1 text-xs text-white/45">{asset.creator} · {asset.duration}</p>
                 <a href={asset.video} target="_blank" rel="noreferrer" className="mt-4 inline-flex text-xs text-[#e2c990] underline">Watch video</a>
@@ -99,7 +99,7 @@ function NoCappnClientDemo() {
       <section className="mx-auto max-w-7xl px-5 py-14 text-center">
         <p className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">No Cappn · ChatB2K · ResoFit</p>
         <h2 className="mt-3 font-serif text-3xl md:text-5xl">Build your agency’s next growth phase.</h2>
-        <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-white/50">Start with your agency details and BIGO host list. Your team can then configure the campaign workflow and channel access.</p>
+        <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-white/50">Set up your agency, add your BIGO creators and connect your publishing channels.</p>
         <a href="/agency/no-cappn" className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Begin onboarding <ArrowRight size={14}/></a>
       </section>
       <footer className="border-t border-white/10 px-5 py-7 text-center text-[10px] text-white/35">ResoFit · No Cappn</footer>
