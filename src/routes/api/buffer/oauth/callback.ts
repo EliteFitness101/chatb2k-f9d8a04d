@@ -44,7 +44,7 @@ export const Route = createFileRoute("/api/buffer/oauth/callback")({
           });
           const tokens = await tokenResponse.json();
           if (!tokenResponse.ok || !tokens.access_token) throw new Error(tokens.error_description || tokens.error || "Buffer token exchange failed.");
-          const account = await bufferGraphQL<AccountData>(tokens.access_token, "query { account { id email name organizations { id name } } }");
+          const account = await bufferGraphQL<AccountData>(tokens.access_token, "query { account { id email organizations { id name } } }");
           if (!account.account?.id) throw new Error("Buffer did not return an account identity.");
           const encrypted = await encryptBufferTokens({ access_token: tokens.access_token, refresh_token: tokens.refresh_token ?? null });
           const now = new Date().toISOString();
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/buffer/oauth/callback")({
             label: "No Cappn Buffer",
             account_id: account.account.id,
             account_email: account.account.email ?? null,
-            account_name: account.account.name ?? null,
+            account_name: account.account.email ?? null,
             ...encrypted,
             token_type: tokens.token_type ?? "Bearer",
             scope: tokens.scope ?? "posts:read posts:write account:read offline_access",
