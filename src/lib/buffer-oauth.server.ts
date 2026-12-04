@@ -79,3 +79,17 @@ export async function bufferGraphQL<T = any>(accessToken: string, query: string)
   }
   return body.data as T;
 }
+
+export async function decryptBufferTokens(row: { token_ciphertext: string; token_iv: string; token_tag: string }) {
+  const secret = process.env.BUFFER_TOKEN_ENCRYPTION_KEY;
+  if (!secret) throw new Error("Buffer token encryption is not configured.");
+  const key = await crypto.subtle.importKey("raw", fromHex(secret), "AES-GCM", false, ["decrypt"]);
+  const ciphertext = new Uint8Array(row.token_ciphertext.match(/.{2}/g)?.map((b) => parseInt(b, 16)) ?? []);
+  const iv = new Uint8Array(row.token_iv.match(/.{2}/g)?.map((b) => parseInt(b, 16)) ?? []);
+  const tag = new Uint8Array(row.token_tag.match(/.{2}/g)?.map((b) => parseInt(b, 16)) ?? []);
+  if (iv.length !== 12 || tag.length !== 16 || !ciphertext.length) throw new Error("Stored Buffer token is malformed.");
+  const combined = new Uint8Array(ciphertext.length + tag.length);
+  combined.set(ciphertext); combined.set(tag, ciphertext.length);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, combined);
+  return JSON.parse(new TextDecoder().decode(plaintext)) as { access_token: string; refresh_token: string | null };
+}
