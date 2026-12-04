@@ -194,7 +194,7 @@ function NoCappnAgencyWorkspace() {
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Continue to Paystack</a>
+            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Open secure checkout</a>
           </article>
           <article className="rounded-lg border border-[var(--glass-border)] p-4">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
