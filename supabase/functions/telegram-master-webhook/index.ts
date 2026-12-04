@@ -26,8 +26,14 @@ async function resolveMasterSecretsFromVault() {
     if (!error && typeof data === "string" && data.length >= 16) WEBHOOK_SECRET = data;
   }
 }
+const CORS_HEADERS = {
+  "access-control-allow-origin": "https://chatb2k.resofit.fit",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
+  "vary": "Origin",
+};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "content-type": "application/json", "cache-control": "no-store" } });
 
 function constantTimeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
@@ -96,6 +102,175 @@ async function verifyTelegramInitData(initData: string, botToken: string): Promi
   try { user = JSON.parse(userRaw); } catch { throw new Error("Telegram identity payload is invalid."); }
   if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new Error("Telegram user identity is invalid.");
   return { user, authDate };
+}
+
+
+async function authenticatedUser(req: Request): Promise<{ id: string; email?: string } | null> {
+  if (!db) return null;
+  const auth = req.headers.get("authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  if (!token || token.length > 8192) return null;
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user?.id) return null;
+  return { id: data.user.id, email: data.user.email ?? undefined };
+}
+
+async function handleNoCappnTelegramLink(req: Request) {
+  if (!db || !MASTER_TOKEN) return json({ ok: false, error: "APPROVAL_SERVICE_NOT_CONFIGURED" }, 503);
+  const actor = await authenticatedUser(req);
+  if (!actor) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
+  const body = await req.json().catch(() => null);
+  const initData = typeof body?.initData === "string" ? body.initData : "";
+  try {
+    const { user: tgUser } = await verifyTelegramInitData(initData, MASTER_TOKEN);
+    const { data: memberships, error: membershipError } = await db.from("no_cappn_agency_memberships")
+      .select("agency_id").eq("user_id", actor.id).eq("status", "active").in("role", ["owner", "admin"]).limit(50);
+    if (membershipError) throw new Error("AGENCY_MEMBERSHIP_LOOKUP_FAILED");
+    if (!memberships?.length) return json({ ok: false, error: "ACTIVE_AGENCY_OWNER_OR_ADMIN_REQUIRED" }, 403);
+    const { data: existing, error: existingError } = await db.from("no_cappn_telegram_identities")
+      .select("user_id").eq("telegram_user_id", tgUser.id).maybeSingle();
+    if (existingError) throw new Error("TELEGRAM_IDENTITY_LOOKUP_FAILED");
+    if (existing && existing.user_id !== actor.id) return json({ ok: false, error: "TELEGRAM_ACCOUNT_ALREADY_LINKED" }, 409);
+    const { error: linkError } = await db.from("no_cappn_telegram_identities").upsert({
+      user_id: actor.id,
+      telegram_user_id: tgUser.id,
+      telegram_username: tgUser.username ?? null,
+      linked_at: new Date().toISOString(),
+      last_verified_at: new Date().toISOString()
+    }, { onConflict: "user_id" });
+    if (linkError) throw new Error("TELEGRAM_IDENTITY_LINK_FAILED");
+    return json({ ok: true, linked: true, telegram_user_id: tgUser.id, agencies: memberships.length });
+  } catch (error) {
+    return json({ ok: false, error: error instanceof Error ? error.message : "TELEGRAM_IDENTITY_LINK_FAILED" }, 400);
+  }
+}
+
+async function handleNoCappnApprovalRequest(req: Request) {
+  if (!db || !MASTER_TOKEN) return json({ ok: false, error: "APPROVAL_SERVICE_NOT_CONFIGURED" }, 503);
+  const actor = await authenticatedUser(req);
+  if (!actor) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
+  const body = await req.json().catch(() => null);
+  const assetId = typeof body?.assetId === "string" ? body.assetId : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assetId)) {
+    return json({ ok: false, error: "VALID_ASSET_ID_REQUIRED" }, 400);
+  }
+  const { data: link, error: linkError } = await db.from("no_cappn_telegram_identities")
+    .select("telegram_user_id").eq("user_id", actor.id).maybeSingle();
+  if (linkError) return json({ ok: false, error: "TELEGRAM_IDENTITY_LOOKUP_FAILED" }, 500);
+  if (!link) return json({ ok: false, error: "LINK_TELEGRAM_IDENTITY_FIRST" }, 409);
+  const { data: campaignAsset, error: campaignAssetError } = await db.from("no_cappn_campaign_assets")
+    .select("id, agency_id, campaign_id, asset_id, highlight_id, approval_status").eq("id", assetId).maybeSingle();
+  if (campaignAssetError || !campaignAsset) return json({ ok: false, error: "CAMPAIGN_ASSET_NOT_FOUND" }, 404);
+  const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
+    .select("role").eq("agency_id", campaignAsset.agency_id).eq("user_id", actor.id)
+    .eq("status", "active").in("role", ["owner", "admin"]).maybeSingle();
+  if (membershipError) return json({ ok: false, error: "AGENCY_AUTHORIZATION_LOOKUP_FAILED" }, 500);
+  if (!membership) return json({ ok: false, error: "AGENCY_OWNER_OR_ADMIN_REQUIRED" }, 403);
+  const { data: campaign, error: campaignError } = await db.from("no_cappn_campaigns")
+    .select("id").eq("id", campaignAsset.campaign_id).eq("agency_id", campaignAsset.agency_id).maybeSingle();
+  if (campaignError || !campaign) return json({ ok: false, error: "CAMPAIGN_AGENCY_MISMATCH" }, 409);
+  if (campaignAsset.approval_status !== "pending_review") return json({ ok: false, error: "ASSET_NOT_PENDING_REVIEW" }, 409);
+  const { data: rights, error: rightsError } = await db.from("content_asset_registry")
+    .select("rights_status, commercial_status, qa_status, origin_review_status, publish_blockers")
+    .eq("id", campaignAsset.asset_id).maybeSingle();
+  if (rightsError || !rights) return json({ ok: false, error: "ASSET_RIGHTS_RECORD_NOT_FOUND" }, 409);
+  const noBlockers = Array.isArray(rights.publish_blockers) && rights.publish_blockers.length === 0;
+  if (rights.rights_status !== "verified" || rights.commercial_status !== "authorized" ||
+      rights.qa_status !== "approved" || rights.origin_review_status !== "approved" || !noBlockers) {
+    return json({ ok: false, error: "ASSET_RIGHTS_OR_QA_GATE_NOT_PASSED" }, 409);
+  }
+  const { data: highlight, error: highlightError } = await db.from("resofit_live_highlights")
+    .select("title, caption, imagekit_url, original_url, content_asset_id").eq("id", campaignAsset.highlight_id).maybeSingle();
+  if (highlightError || !highlight || highlight.content_asset_id !== campaignAsset.asset_id) return json({ ok: false, error: "HIGHLIGHT_ASSET_MISMATCH" }, 409);
+  const preview = typeof highlight.imagekit_url === "string" && highlight.imagekit_url.startsWith("https://")
+    ? highlight.imagekit_url
+    : typeof highlight.original_url === "string" && highlight.original_url.startsWith("https://")
+      ? highlight.original_url : "";
+  if (!preview) return json({ ok: false, error: "HTTPS_PREVIEW_REQUIRED" }, 409);
+
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(24));
+  const token = btoa(String.fromCharCode(...tokenBytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  const tokenHash = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+  const chatId = Number(link.telegram_user_id);
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const { data: requestRow, error: requestError } = await db.from("no_cappn_telegram_approval_requests").insert({
+    asset_id: campaignAsset.id,
+    agency_id: campaignAsset.agency_id,
+    telegram_user_id: chatId,
+    chat_id: chatId,
+    callback_token_hash: tokenHash,
+    status: "pending",
+    expires_at: expiresAt
+  }).select("id").single();
+  if (requestError || !requestRow) {
+    if (String(requestError?.code) === "23505") return json({ ok: false, error: "APPROVAL_ALREADY_PENDING" }, 409);
+    return json({ ok: false, error: "APPROVAL_REQUEST_CREATE_FAILED" }, 500);
+  }
+  const title = typeof highlight.title === "string" && highlight.title.trim() ? highlight.title.trim().slice(0, 180) : "BIGO highlight";
+  const caption = typeof highlight.caption === "string" ? highlight.caption.trim().slice(0, 600) : "";
+  try {
+    const message = await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "No Cappn review request\n" + title + (caption ? "\n" + caption : "") + "\nPreview: " + preview +
+        "\n\nApprove only if this asset is suitable for your agency campaign. Approval does not publish it.",
+      reply_markup: { inline_keyboard: [[
+        { text: "Approve", callback_data: "nca:" + token + ":approve" },
+        { text: "Reject", callback_data: "nca:" + token + ":reject" }
+      ]] },
+      disable_web_page_preview: false
+    });
+    const messageId = Number(message?.message_id);
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new Error("TELEGRAM_MESSAGE_ID_MISSING");
+    const { error: messageWriteError } = await db.from("no_cappn_telegram_approval_requests")
+      .update({ message_id: messageId }).eq("id", requestRow.id).eq("status", "pending");
+    if (messageWriteError) {
+      await telegram("deleteMessage", { chat_id: chatId, message_id: messageId }).catch(() => null);
+      throw new Error("APPROVAL_MESSAGE_BINDING_FAILED");
+    }
+    return json({ ok: true, requestId: requestRow.id, status: "pending", expiresAt });
+  } catch {
+    await db.from("no_cappn_telegram_approval_requests").update({ status: "delivery_failed" }).eq("id", requestRow.id);
+    return json({ ok: false, error: "TELEGRAM_APPROVAL_DELIVERY_FAILED" }, 502);
+  }
+}
+
+async function handleNoCappnApprovalCallback(callback: { id: string; data?: string; from?: { id?: number }; message?: { chat?: { id?: number }; message_id?: number } }, updateId: number) {
+  const raw = typeof callback.data === "string" ? callback.data : "";
+  const match = /^nca:([A-Za-z0-9_-]{32}):(approve|reject)$/.exec(raw);
+  if (!match) return { ignored: "unknown_callback" };
+  const token = match[1];
+  const decision = match[2];
+  const chatId = Number(callback.message?.chat?.id);
+  const messageId = Number(callback.message?.message_id);
+  const telegramUserId = Number(callback.from?.id);
+  if (![chatId, messageId, telegramUserId, updateId].every(Number.isSafeInteger) ||
+      chatId === 0 || messageId <= 0 || telegramUserId <= 0) {
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Invalid approval request.", show_alert: true });
+    return { status: "invalid_callback" };
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  const tokenHash = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+  const { data, error } = await db!.rpc("resolve_no_cappn_telegram_approval", {
+    p_callback_token_hash: tokenHash,
+    p_telegram_user_id: telegramUserId,
+    p_chat_id: chatId,
+    p_message_id: messageId,
+    p_decision: decision,
+    p_update_id: updateId
+  });
+  if (error) throw new Error("APPROVAL_DECISION_WRITE_FAILED");
+  const result = String(data ?? "unknown");
+  const answer = result === "approved" ? "Approval recorded. Nothing has been published."
+    : result === "rejected" ? "Rejection recorded."
+    : result === "unauthorized" ? "This Telegram account is not authorized for this agency."
+    : result === "expired" ? "This approval request has expired."
+    : result === "already_resolved" ? "This item has already been reviewed."
+    : result === "message_mismatch" ? "This approval button is not valid for this message."
+    : "Approval request could not be validated.";
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: answer, show_alert: result !== "approved" && result !== "rejected" });
+  return { status: result };
 }
 
 async function handleClientOnboardingRegister(req: Request) {
@@ -301,6 +476,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { status: 204, headers: CORS_HEADERS });
   await resolveMasterSecretsFromVault();
   const url = new URL(req.url);
   if (url.pathname.endsWith("/client-onboarding/enable-manager")) {
@@ -348,6 +524,14 @@ Deno.serve(async (req: Request) => {
     } catch {
       return json({ ok: false, service: "managed-client-onboarding", state: "telegram_api_check_failed" }, 502);
     }
+  }
+  if (url.pathname.endsWith("/client-approval/link")) {
+    if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
+    return await handleNoCappnTelegramLink(req);
+  }
+  if (url.pathname.endsWith("/client-approval/request")) {
+    if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
+    return await handleNoCappnApprovalRequest(req);
   }
   if (url.pathname.endsWith("/client-onboarding/register")) {
     if (req.method !== "POST") return json({ ok: false, error: "POST_REQUIRED" }, 405);
@@ -571,10 +755,14 @@ Deno.serve(async (req: Request) => {
       }
     } else if (update.callback_query?.id) {
       const callback = update.callback_query;
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Opening ChatB2K client provisioning." });
-      const chatId = callback.message?.chat?.id;
-      if (chatId && callback.data === "provision_new") {
-        await telegram("sendMessage", { chat_id: Number(chatId), text: "Open the ChatB2K dashboard to register the client and begin the managed-bot confirmation flow: https://chatb2k.resofit.fit/telegram" });
+      if (typeof callback.data === "string" && callback.data.startsWith("nca:")) {
+        result = await handleNoCappnApprovalCallback(callback, updateId);
+      } else {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Opening ChatB2K client provisioning." });
+        const chatId = callback.message?.chat?.id;
+        if (chatId && callback.data === "provision_new") {
+          await telegram("sendMessage", { chat_id: Number(chatId), text: "Open the ChatB2K dashboard to register the client and begin the managed-bot confirmation flow: https://chatb2k.resofit.fit/telegram" });
+        }
       }
     }
     await db.from("telegram_master_webhook_updates").update({ processing_status: "processed", processed_at: new Date().toISOString() }).eq("update_id", updateId);
