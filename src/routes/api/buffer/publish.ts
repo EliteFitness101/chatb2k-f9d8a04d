@@ -84,7 +84,7 @@ export const Route = createFileRoute("/api/buffer/publish")({
         const channel = channels[0];
         const now = new Date().toISOString();
         const publicationRow = {
-          content_id: campaignAsset.id, channel_id: channel.channel_id, platform,
+          content_id: null, channel_id: channel.channel_id, platform,
           idempotency_key: key, status: "processing", connection_id: connection.id,
           organization_id: channel.organization_id, asset_registry_id: asset.id,
           client_key: String(approval.agency_id), host_id: String(source.bigo_id),
