@@ -17,7 +17,7 @@ const cors = {
   "Mcp-Protocol-Version": PROTOCOL_VERSION,
 };
 
-type Actor = { id: string; email: string; roles: string[] };
+type Actor = { id: string; email: string; roles: string[]; agentId?: string; delegated: boolean };
 const tools = [
   { name: "ecosystem_status", description: "Read the current ChatB2K ecosystem status snapshot. Reports registered state separately from verified runtime state.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "ecosystem_inventory", description: "Read registered ecosystem sources, provider routes, agent registry and live deployed-function inventory where provider access is configured.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
@@ -26,7 +26,7 @@ const tools = [
   { name: "ecosystem_secret_inventory", description: "Check approved secret-reference presence only. Secret values are never returned.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "ecosystem_sync_snapshot", description: "Persist a timestamped registry/control-plane snapshot. This does not mutate external providers or prove that all integrations are synchronized.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "ecosystem_propose_function", description: "Create an audited function-scaffold proposal. This records a proposal only; it does not generate code, deploy or execute a function.", inputSchema: { type: "object", properties: { slug: { type: "string", minLength: 3, maxLength: 63 }, purpose: { type: "string", minLength: 1, maxLength: 2000 }, integrations: { type: "array", items: { type: "string" }, maxItems: 30 } }, required: ["slug", "purpose"], additionalProperties: false } },
-  { name: "agent_tool_list", description: "List all read and governed execution tools authorized to a specific enabled ChatB2K agent identity; root-only operations are exposed only to the CEO super-admin node.", inputSchema: { type: "object", properties: { agent_id: { type: "string", minLength: 1, maxLength: 100 } }, required: ["agent_id"], additionalProperties: false } },
+  { name: "agent_tool_list", description: "List all read and governed execution tools authorized to a specific enabled ChatB2K agent identity; ChatB2K Omni is the delegated system super-admin; CEO root controls and emergency kill-switch operations remain CEO-only.", inputSchema: { type: "object", properties: { agent_id: { type: "string", minLength: 1, maxLength: 100 } }, required: ["agent_id"], additionalProperties: false } },
   { name: "agent_tool_invoke", description: "Invoke a tool authorized to an enabled ChatB2K agent. The gateway enforces root-only repository writes, workflow dispatch and runtime-verified binding orchestration; payment and email mutations remain separately gated.", inputSchema: { type: "object", properties: { agent_id: { type: "string", minLength: 1, maxLength: 100 }, tool: { type: "string", minLength: 1, maxLength: 120 }, input: { type: "object", additionalProperties: true } }, required: ["agent_id", "tool"], additionalProperties: false } },
 
 ];
@@ -63,14 +63,18 @@ async function authenticate(req: Request): Promise<Actor | null> {
   } catch { return null; }
   const id = String(claims.sub ?? "");
   const email = String(claims.email ?? "").toLowerCase();
-  if (!id || !email) return null;
+  const scope = String(claims.scope ?? "");
+  const agentId = String(claims.agent_id ?? "");
+  const delegatedBy = String(claims.delegated_by ?? "").toLowerCase();
+  if (!id || !email || !["chatb2k:mcp", "chatb2k:mcp:omni"].includes(scope)) return null;
+  if (scope === "chatb2k:mcp:omni" && (agentId !== "chatb2k110" || delegatedBy !== "ceo@resofit.fit" || email !== "ceo@resofit.fit")) return null;
   const { data: roleRows, error } = await db.from("user_roles").select("role").eq("user_id", id);
   if (error) return null;
   const roles = (roleRows ?? []).map((r: { role: string }) => String(r.role ?? "").toLowerCase());
   const isPrivileged = email === "ceo@resofit.fit" ||
     email === "resonancefitnesswork@gmail.com" ||
     roles.some((r: string) => ["admin", "super_admin"].includes(r));
-  return isPrivileged ? { id, email, roles } : null;
+  return isPrivileged ? { id, email, roles, ...(scope === "chatb2k:mcp:omni" ? { agentId } : {}), delegated: scope === "chatb2k:mcp:omni" } : null;
 }
 async function auditTool(actor: Actor, toolName: string, requestId: string, outcome: string, httpStatus: number) {
   try {
@@ -135,11 +139,11 @@ async function runTool(name: string, args: Record<string, unknown>, actor: Actor
     });
     return { ok: true, persisted: true, proposal: report, run, audit_recorded: !auditError, note: "Proposal only; no code generation, deployment or execution occurred." };
   }
-  if (name === "agent_tool_list") {
-    return await gateway({ action: "list_tools", agent_id: args.agent_id });
-  }
-  if (name === "agent_tool_invoke") {
-    return await gateway({ action: "invoke", agent_id: args.agent_id, tool: args.tool, input: args.input ?? {} });
+  if (name === "agent_tool_list" || name === "agent_tool_invoke") {
+    const requestedAgentId = String(args.agent_id ?? "");
+    if (actor.agentId && requestedAgentId !== actor.agentId) throw new Error("DELEGATED_AGENT_SCOPE_VIOLATION");
+    if (name === "agent_tool_list") return await gateway({ action: "list_tools", agent_id: requestedAgentId });
+    return await gateway({ action: "invoke", agent_id: requestedAgentId, tool: args.tool, input: args.input ?? {} });
   }
   throw new Error("TOOL_NOT_FOUND");
 }
@@ -169,7 +173,7 @@ Deno.serve(async (req: Request) => {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "chatb2k_mcp", version: "1.0.0" },
-        instructions: "ChatB2K governed MCP. Read operations are available to authorized administrators. Function proposals are persisted only. The ecosystem read gateway remains read-only. The separate GitHub App bridge exposes CEO-root repository operations only inside the configured installation allowlist; all actions are audited and provider responses are returned as evidence.",
+        instructions: "ChatB2K governed MCP. Read operations are available to authorized administrators. Function proposals are persisted only. The Omni gateway exposes scoped ecosystem administration only to the delegated ChatB2K Omni agent. CEO root controls and emergency kill-switch operations remain CEO-only. Project, repository and provider allowlists are enforced server-side; all actions are audited and provider responses are returned as evidence.",
       }});
       continue;
     }
