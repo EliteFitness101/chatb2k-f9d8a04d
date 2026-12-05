@@ -50,7 +50,7 @@ jobs:
       - name: Deploy authenticated Omni gateway
         shell: bash
         run: |
-          supabase functions deploy chatb2k-ecosystem-tool-gateway --project-ref vbqjvmnhdtdhmeeudqnn
+          supabase functions deploy chatb2k-ecosystem-tool-gateway --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
 
       - name: Deploy HMAC-authenticated MCP server
         shell: bash
