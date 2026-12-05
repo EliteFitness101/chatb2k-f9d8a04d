@@ -53,3 +53,18 @@ Source: `.github/workflows/coach-buchi-story-automation.yml`
 ## Change boundary
 
 This branch is an audit artifact only. It does not modify `main`, deploy an Edge Function, apply a database migration, change Supabase configuration, or dispatch content. Production integration requires a separate explicit approval.
+
+## Isolated corrective patch — 2026-12-05
+
+Branch: `audit/telegram-fanout-story-20261205`
+
+- Updated `supabase/functions/buffer-publisher/index.ts` so Telegram child queue rows and idempotency attempts are persisted after source QA/rights gates but **before** Buffer-specific channel discovery, rate-limit checks, and `createPost`.
+- Telegram fan-out is therefore no longer dependent on Buffer accepting the source post. The existing `resofit-social-publisher` cron binding is registered in `config/omni-credential-registry.json` on a one-minute schedule and remains the intended delivery worker; this patch does not invoke it inline.
+- Added recovery lookup for a child queue row created by a prior partial write but missing its `social_publish_attempts` row. A concurrent idempotency insert is accepted only when read-back points to the same child queue ID.
+- The patch preserves the existing `fanout_to_telegram === true` opt-in and only selects already-active Telegram destinations. It does not change destinations, credentials, schedules, or the existing production configuration.
+- Static GitHub read-back verified the fan-out block appears before the Buffer GraphQL `createPost` call, child and attempt inserts precede that call, orphan recovery is present, and no direct `social-publisher` request remains in the fan-out block.
+- This is source-level verification only. No Deno typecheck, isolated database test, CI run, deployment, or Telegram delivery test has been performed. The branch is not production.
+
+## Telegram Story API capability boundary
+
+The current Telegram Bot API exposes `postStory` for a managed business account and requires the connected business bot's `can_manage_stories` right. The API returns a Story on success. A regular bot channel message is not a Story. Until a real business connection is supplied and its rights are read back, Story publishing must remain blocked; this repository contains no verified connection or Story publisher implementation.
