@@ -2,21 +2,26 @@ import { createClient } from "@supabase/supabase-js";
 import { createFileRoute } from "@tanstack/react-router";
 
 const SUPABASE_URL = process.env.SUPABASE_URL ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY ?? "";
+const MCP_SIGNING_SECRET = process.env.CHATB2K_MCP_SIGNING_SECRET ?? "";
 const MCP_URL = `${SUPABASE_URL}/functions/v1/chatb2k-mcp`;
 const AGENT = "antigravity-preview-09-2026";
-const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
+// Auth and role reads run with the caller's JWT and the publishable key; no service-role key is exposed to Vercel.
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 async function authorize(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
-  if (!token || !SUPABASE_URL || !SERVICE_KEY) return null;
-  const { data, error } = await db.auth.getUser(token);
+  if (!token || !SUPABASE_URL || !PUBLISHABLE_KEY) return null;
+  const userDb = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const { data, error } = await userDb.auth.getUser(token);
   if (error || !data.user) return null;
   const email = String(data.user.email ?? "").toLowerCase();
-  const { data: roleRows, error: roleError } = await db.from("user_roles").select("role").eq("user_id", data.user.id);
+  const { data: roleRows, error: roleError } = await userDb.from("user_roles").select("role").eq("user_id", data.user.id);
   if (roleError) return null;
   const roles = (roleRows ?? []).map((r: { role: string }) => String(r.role ?? "").toLowerCase());
   const ceoRoot = ["ceo@resofit.fit", "resonancefitnesswork@gmail.com"].includes(email);
@@ -39,7 +44,8 @@ async function createScopedMcpToken(userId: string, email: string, roles: string
     iat: now, exp: now + 300, jti: crypto.randomUUID(),
   })));
   const unsigned = header + "." + payload;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  if (!MCP_SIGNING_SECRET) throw new Error("CHATB2K_MCP_SIGNING_SECRET_NOT_CONFIGURED");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(MCP_SIGNING_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(unsigned));
   return unsigned + "." + b64url(new Uint8Array(signature));
 }
@@ -64,6 +70,7 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
         // This is the automation model credential. GEMINI_API_KEY remains reserved for internal
         // media generation/enrichment and is deliberately never used by this orchestrator.
         const provider = body.provider === "openai" ? "openai" : "gemini";
+        if (!MCP_SIGNING_SECRET) return json({ ok: false, error: "CHATB2K_MCP_SIGNING_SECRET_NOT_CONFIGURED" }, 503);
         const mcpToken = await createScopedMcpToken(actor.user_id, actor.email, actor.roles, "chatb2k110");
         if (provider === "openai") {
           const openaiKey = process.env.OPENAI_API_KEY?.trim();
