@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { createFileRoute } from "@tanstack/react-router";
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? "";
-const PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY ?? "";
+const SUPABASE_URL = process.env.CHATB2K_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.CHATB2K_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY ?? "";
 const MCP_SIGNING_SECRET = process.env.CHATB2K_MCP_SIGNING_SECRET ?? "";
 const MCP_URL = `${SUPABASE_URL}/functions/v1/chatb2k-mcp`;
 const AGENT = "antigravity-preview-09-2026";
