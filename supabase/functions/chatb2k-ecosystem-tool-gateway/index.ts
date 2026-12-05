@@ -1,26 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const ALLOWED_VERCEL_PROJECT_IDS = new Set([
- "prj_Ts9QF7ahMFOCzeKGflikM5G0FNLA",
- "prj_fmHnZvuSxFELERlCqJB27tNcNqyR",
- "prj_QeiXB0eBuRCiFBCL0gpIpckFxwWG",
- "prj_7raCDyL4cxB5PDvhlBnCssRI3r3r",
- "prj_nz9AhSvI5nOA5OWHq8SDU7QRtsiI",
- "prj_jXe6H7GfE9b9SOlnGbcpAfZUXRjF",
- "prj_RuyLXcFEyAt90tnsfqmXk8KQ1FlS",
- "prj_LzfampNcawtO1GINHiAxq14HhAKM",
- "prj_37mDt3Cb1zgaFHPxwtgxkfRcvM3X",
- "prj_oP6hbhU0v6KUTWWNZcGXk8V3hvxQ",
- "prj_mUnYg6xCjlsv4tv5JY9eSdtTercv",
- "prj_UJ5RBEgcCSsqCVmwpn9Yn6Oq8sKt",
- "prj_x6bXD6kHO8RITNyDXVHHWmPHcm2w"
-]);
-const ALLOWED_VERCEL_PROJECT_NAMES = new Set([
- "chatb2k","reso-dash","shop-resoflex","reso-web","energix-multi-solution",
- "elite101","v0-commander-x","nownowgym","resoflex-elite-content-generator",
- "resocatalog","redzone-recruit","resofit-platform","reso-flex"
-]);
+const ALLOWED_VERCEL_PROJECT_IDS = new Set(["prj_Ts9QF7ahMFOCzeKGflikM5G0FNLA","prj_fmHnZvuSxFELERlCqJB27tNcNqyR","prj_QeiXB0eBuRCiFBCL0gpIpckFxwWG","prj_7raCDyL4cxB5PDvhlBnCssRI3r3r","prj_nz9AhSvI5nOA5OWHq8SDU7QRtsiI","prj_jXe6H7GfE9b9SOlnGbcpAfZUXRjF","prj_RuyLXcFEyAt90tnsfqmXk8KQ1FlS","prj_LzfampNcawtO1GINHiAxq14HhAKM","prj_37mDt3Cb1zgaFHPxwtgxkfRcvM3X","prj_oP6hbhU0v6KUTWWNZcGXk8V3hvxQ","prj_mUnYg6xCjlsv4tv5JY9eSdtTercv","prj_UJ5RBEgcCSsqCVmwpn9Yn6Oq8sKt","prj_x6bXD6kHO8RITNyDXVHHWmPHcm2w"]);
+const ALLOWED_VERCEL_PROJECT_NAMES = new Set(["chatb2k","reso-dash","shop-resoflex","reso-web","energix-multi-solution","elite101","v0-commander-x","nownowgym","resoflex-elite-content-generator","resocatalog","redzone-recruit","resofit-platform","reso-flex"]);
 const cors = {"Access-Control-Allow-Origin":"https://www.resofit.fit","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-request-id","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers:cors});
 const INTERNAL_READ_TOOLS: Record<string,{slug:string;description:string}> = {
@@ -143,9 +125,7 @@ Deno.serve(async(req:Request)=>{
   const agent=await loadAgent(agentId);
   if(!agent||agent.enabled!==true||agent.status!=="ENABLED"||agent.kill_switch_enabled===true||agent.health_status==="FAILED"){await audit(role,actor,agentId,action,null,rid,"agent_denied",403,started);return json({error:"AGENT_NOT_AUTHORIZED_OR_DISABLED",request_id:rid},403);}
   const allowed=Array.isArray(agent.allowed_tools)?agent.allowed_tools.map(String):[];
-  const rootAdmin=agent.agent_id==="chatb2k101"&&String(agent.permission_level)==="ROOT";
-  const omniAdmin=agent.agent_id==="chatb2k110"&&String(agent.permission_level)==="SYSTEM_SUPER_ADMIN"&&agent.enabled===true&&agent.status==="ENABLED"&&agent.health_status==="HEALTHY";
-  const elevated=rootAdmin||omniAdmin;
+  const rootAdmin=agent.agent_id==="chatb2k101"&&String(agent.permission_level)==="ROOT"; const omniAdmin=agent.agent_id==="chatb2k110"&&String(agent.permission_level)==="SYSTEM_SUPER_ADMIN"&&agent.enabled===true&&agent.status==="ENABLED"&&agent.health_status==="HEALTHY"; const elevated=rootAdmin||omniAdmin;
   const list=Object.entries(INTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,endpoint:v.slug,description:v.description,permission:"read_only"}));
   const ext=Object.entries(EXTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,category:v.category,permission:"read_only",configured:Boolean(Deno.env.get(v.env))}));
   const rootTools=elevated?Object.entries(ROOT_WRITE_TOOLS).map(([name,v])=>({name,permission:v.permission,description:v.description,configured:name.startsWith("vercel.")?Boolean(Deno.env.get("VERCEL_API_TOKEN")):name==="resend.email.send"?Boolean(Deno.env.get("RESEND_API_KEY")):true})):[];
@@ -185,20 +165,11 @@ Deno.serve(async(req:Request)=>{
    }else if(tool==="vercel.project.write"){
     const method=String(input.method??"POST").toUpperCase();const path=String(input.path??"/v10/projects");
     if(!["POST","PATCH"].includes(method))throw new Error("VERCEL_PROJECT_WRITE_METHOD_NOT_ALLOWED");
-    if(method==="PATCH"){
-     const projectId=path.split("/")[3]??"";
-     if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectId))throw new Error("VERCEL_PROJECT_OUTSIDE_OMNI_SCOPE");
-    }else if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_NEW_PROJECT_CREATION");
-    result=await callVercelApi(method as "POST"|"PATCH",path,input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
+    if(method==="PATCH"){const projectId=path.split("/")[3]??"";if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectId))throw new Error("VERCEL_PROJECT_OUTSIDE_OMNI_SCOPE");}else if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_NEW_PROJECT_CREATION"); result=await callVercelApi(method as "POST"|"PATCH",path,input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
    }else if(tool==="vercel.deployment.create"){
-    const deploymentBody=input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{};
-    const projectRef=String(deploymentBody.projectId??deploymentBody.project??"");
-    if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectRef)&&!ALLOWED_VERCEL_PROJECT_NAMES.has(projectRef))throw new Error("VERCEL_DEPLOYMENT_PROJECT_OUTSIDE_OMNI_SCOPE");
-    if(String(deploymentBody.target??"").toLowerCase()==="production"&&!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_DEPLOYMENT");
-    result=await callVercelApi("POST","/v13/deployments",deploymentBody);
+    const deploymentBody=input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{};const projectRef=String(deploymentBody.projectId??deploymentBody.project??"");if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectRef)&&!ALLOWED_VERCEL_PROJECT_NAMES.has(projectRef))throw new Error("VERCEL_DEPLOYMENT_PROJECT_OUTSIDE_OMNI_SCOPE");if(String(deploymentBody.target??"").toLowerCase()==="production"&&!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_DEPLOYMENT");result=await callVercelApi("POST","/v13/deployments",deploymentBody);
    }else if(tool==="vercel.deployment.promote"){
-    if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_PROMOTION");
-    const id=String(input.deployment_id??"");if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error("VERCEL_DEPLOYMENT_ID_REQUIRED");
+    if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_PROMOTION");const id=String(input.deployment_id??"");if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error("VERCEL_DEPLOYMENT_ID_REQUIRED");
     result=await callVercelApi("POST","/v13/deployments/"+id+"/promote",input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
    }else if(tool==="resend.email.send"){
     const resendKey=Deno.env.get("RESEND_API_KEY")??"";
