@@ -131,7 +131,8 @@ Deno.serve(async(req:Request)=>{
   const list=Object.entries(INTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,endpoint:v.slug,description:v.description,permission:"read_only"}));
   const ext=Object.entries(EXTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,category:v.category,permission:"read_only",configured:name==="resend.domains.read"?resendConfigured:Boolean(Deno.env.get(v.env))}));
   const resendConfigured=Boolean(Deno.env.get("RESEND_API_KEY")?.trim()||await getRuntimeSecret("RESEND_API_KEY"));
-  const configuredForTool=(name:string)=>name.startsWith("vercel.")?Boolean(Deno.env.get("VERCEL_API_TOKEN")):name.startsWith("github.")?Boolean(Deno.env.get("CHATB2K_GITHUB_APP_ID")&&Deno.env.get("CHATB2K_GITHUB_PRIVATE_KEY")):name==="resend.email.send"?resendConfigured:true;
+  const githubBridgeConfigured=Boolean(await getRuntimeSecret("CHATB2K_GITHUB_BRIDGE_SECRET"));
+  const configuredForTool=(name:string)=>name.startsWith("vercel.")?Boolean(Deno.env.get("VERCEL_API_TOKEN")):name.startsWith("github.")?githubBridgeConfigured:name==="resend.email.send"?resendConfigured:true;
   const rootTools=rootAdmin?Object.entries(ROOT_WRITE_TOOLS).map(([name,v])=>({name,permission:v.permission,description:v.description,configured:configuredForTool(name)})):[];
   const omniTools=omniAdmin?Object.entries(ROOT_WRITE_TOOLS).filter(([name])=>OMNI_SCOPED_TOOLS.has(name)).map(([name,v])=>({name,permission:v.permission,description:v.description,configured:configuredForTool(name)})):[];
   if(action==="list_tools"){
