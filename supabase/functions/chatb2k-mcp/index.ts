@@ -17,7 +17,7 @@ const cors = {
   "Mcp-Protocol-Version": PROTOCOL_VERSION,
 };
 
-type Actor = { id: string; email: string; roles: string[]; agentId?: string; delegated: boolean };
+type Actor = { id: string; email: string; roles: string[]; agentId?: string; delegated: boolean; ceoApproval: boolean };
 const tools = [
   { name: "ecosystem_status", description: "Read the current ChatB2K ecosystem status snapshot. Reports registered state separately from verified runtime state.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "ecosystem_inventory", description: "Read registered ecosystem sources, provider routes, agent registry and live deployed-function inventory where provider access is configured.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
@@ -64,7 +64,7 @@ async function authenticate(req: Request): Promise<Actor | null> {
   try { claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1]))); } catch { return null; }
   const now = Math.floor(Date.now() / 1000);
   const iat = Number(claims.iat ?? 0), exp = Number(claims.exp ?? 0);
-  if (claims.aud !== "chatb2k-mcp" || claims.scope !== "chatb2k:mcp" ||
+  if (claims.aud !== "chatb2k-mcp" || !["chatb2k:mcp","chatb2k:mcp:omni"].includes(String(claims.scope ?? "")) ||
       !iat || exp <= now || exp - iat > 300 || iat > now + 30) return null;
   try {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(signingSecret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
@@ -84,7 +84,7 @@ async function authenticate(req: Request): Promise<Actor | null> {
   const isPrivileged = email === "ceo@resofit.fit" ||
     email === "resonancefitnesswork@gmail.com" ||
     roles.some((r: string) => ["admin", "super_admin"].includes(r));
-  return isPrivileged ? { id, email, roles, ...(scope === "chatb2k:mcp:omni" ? { agentId } : {}), delegated: scope === "chatb2k:mcp:omni" } : null;
+  return isPrivileged ? { id, email, roles, ...(scope === "chatb2k:mcp:omni" ? { agentId } : {}), delegated: scope === "chatb2k:mcp:omni", ceoApproval: claims.ceo_approval === true } : null;
 }
 async function auditTool(actor: Actor, toolName: string, requestId: string, outcome: string, httpStatus: number) {
   try {
@@ -152,8 +152,8 @@ async function runTool(name: string, args: Record<string, unknown>, actor: Actor
   if (name === "agent_tool_list" || name === "agent_tool_invoke") {
     const requestedAgentId = String(args.agent_id ?? "");
     if (actor.agentId && requestedAgentId !== actor.agentId) throw new Error("DELEGATED_AGENT_SCOPE_VIOLATION");
-    if (name === "agent_tool_list") return await gateway({ action: "list_tools", agent_id: requestedAgentId });
-    return await gateway({ action: "invoke", agent_id: requestedAgentId, tool: args.tool, input: args.input ?? {} });
+    if (name === "agent_tool_list") return await gateway({ action: "list_tools", agent_id: requestedAgentId, ceo_approval: actor.ceoApproval });
+    return await gateway({ action: "invoke", agent_id: requestedAgentId, tool: args.tool, input: args.input ?? {}, ceo_approval: actor.ceoApproval });
   }
   throw new Error("TOOL_NOT_FOUND");
 }
