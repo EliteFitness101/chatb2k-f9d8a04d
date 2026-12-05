@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/functions/chatb2k-ecosystem-tool-gateway/**"
       - "supabase/functions/chatb2k-mcp/**"
+      - "supabase/functions/buffer-publisher/**"
       - ".github/workflows/deploy-chatb2k-ecosystem-tool-gateway.yml"
   workflow_dispatch:
 
@@ -43,7 +44,8 @@ jobs:
         run: |
           test -s supabase/functions/chatb2k-ecosystem-tool-gateway/index.ts
           test -s supabase/functions/chatb2k-mcp/index.ts
-          echo "Both function entrypoints exist."
+          test -s supabase/functions/buffer-publisher/index.ts
+          echo "All function entrypoints exist."
 
       - name: Deploy authenticated Omni gateway
         shell: bash
@@ -54,3 +56,8 @@ jobs:
         shell: bash
         run: |
           supabase functions deploy chatb2k-mcp --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
+
+      - name: Deploy Buffer publisher with cron-secret authentication
+        shell: bash
+        run: |
+          supabase functions deploy buffer-publisher --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
