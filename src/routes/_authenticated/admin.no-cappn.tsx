@@ -9,6 +9,7 @@ import { AdminGate, AdminLoading, Panel, StatCard, StatusPill } from "@/componen
 import { getNoCappnOverview } from "@/lib/no-cappn.functions";
 import { getNoCappnAgencyReviewQueue, reviewNoCappnCampaignAsset, setNoCappnHostAuthorization } from "@/lib/no-cappn-agency.functions";
 import { NoCappnCampaignReviewPanel } from "@/components/no-cappn/NoCappnCampaignReviewPanel";
+import { NoCappnHostApplicationReviewPanel } from "@/components/no-cappn/NoCappnHostApplicationReviewPanel";
 
 export const Route = createFileRoute("/_authenticated/admin/no-cappn")({
   head: () => ({
@@ -142,7 +143,7 @@ function NoCappnCommandCenter() {
     staleTime: 20_000,
   });
   const [campaignName, setCampaignName] = useState("BIGO Host Recruitment");
-  const [platform, setPlatform] = useState("tiktok_recruit");
+  const [platform, setPlatform] = useState("tiktok");
   const [highlightId, setHighlightId] = useState("");
   const [applicationUrl, setApplicationUrl] = useState("https://elite.resofit.fit");
   const [draft, setDraft] = useState("");
@@ -233,6 +234,7 @@ function NoCappnCommandCenter() {
         <StatCard label="QA + rights eligible" value={eligible} hint={`of ${data.assets.total} total asset records · latest 30 checked`} tone={eligible ? "good" : "default"} />
       </section>
 
+      <NoCappnHostApplicationReviewPanel />
       <AgencyOpsPanel agencies={data.agencies ?? []} sources={data.sources.source_rows ?? []} />
       <NoCappnCampaignReviewPanel />
 
@@ -301,10 +303,9 @@ function NoCappnCommandCenter() {
           <label className="block">
             <span className={labelClass}>Distribution target</span>
             <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="mt-2 w-full rounded-sm border border-[var(--glass-border)] bg-[var(--ink)] px-3 py-3 text-sm">
-              <option value="tiktok_recruit">TikTok recruitment</option>
-              <option value="instagram">Instagram</option>
-              <option value="youtube">YouTube</option>
-              <option value="multi_channel">Multi-channel (approval required)</option>
+              <option value="tiktok">TikTok recruitment</option>
+              <option value="youtube">YouTube Shorts</option>
+              <option value="telegram">Telegram community</option>
             </select>
           </label>
           <label className="block">
