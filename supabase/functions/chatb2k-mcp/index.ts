@@ -45,9 +45,19 @@ function decodeBase64Url(value: string): Uint8Array {
   const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
   return Uint8Array.from(binary, c => c.charCodeAt(0));
 }
+async function getMcpSigningSecret(): Promise<string> {
+  const envSecret = Deno.env.get("CHATB2K_MCP_SIGNING_SECRET")?.trim();
+  if (envSecret) return envSecret;
+  const { data, error } = await db.rpc("chatb2k_get_runtime_secret", { p_name: "CHATB2K_MCP_SIGNING_SECRET" });
+  if (error || !data) return "";
+  return String(data);
+}
+
 async function authenticate(req: Request): Promise<Actor | null> {
   const token = req.headers.get("authorization")?.match(/^Bearer[ \t]+(.+)$/i)?.[1] ?? "";
   if (!token || !SERVICE_KEY) return null;
+  const signingSecret = await getMcpSigningSecret();
+  if (!signingSecret) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   let claims: Record<string, unknown>;
@@ -57,7 +67,7 @@ async function authenticate(req: Request): Promise<Actor | null> {
   if (claims.aud !== "chatb2k-mcp" || claims.scope !== "chatb2k:mcp" ||
       !iat || exp <= now || exp - iat > 300 || iat > now + 30) return null;
   try {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(signingSecret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
     const valid = await crypto.subtle.verify("HMAC", key, decodeBase64Url(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
     if (!valid) return null;
   } catch { return null; }
