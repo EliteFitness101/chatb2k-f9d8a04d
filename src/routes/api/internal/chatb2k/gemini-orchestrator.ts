@@ -30,11 +30,12 @@ function b64url(value: Uint8Array) {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
-async function createScopedMcpToken(userId: string, email: string, roles: string[]) {
+async function createScopedMcpToken(userId: string, email: string, roles: string[], agentId: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payload = b64url(new TextEncoder().encode(JSON.stringify({
-    sub: userId, email, roles, aud: "chatb2k-mcp", scope: "chatb2k:mcp",
+    sub: userId, email, roles, agent_id: agentId, delegated_by: "ceo@resofit.fit",
+    aud: "chatb2k-mcp", scope: "chatb2k:mcp:omni",
     iat: now, exp: now + 300, jti: crypto.randomUUID(),
   })));
   const unsigned = header + "." + payload;
@@ -62,12 +63,8 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
 
         // This is the automation model credential. GEMINI_API_KEY remains reserved for internal
         // media generation/enrichment and is deliberately never used by this orchestrator.
-        const automationKey = process.env.GEMINI_AUTOMATION_API_KEY?.trim();
-        if (!automationKey || automationKey.length < 20) {
-          return json({ ok: false, error: "GEMINI_AUTOMATION_API_KEY_NOT_CONFIGURED_IN_VERCEL_RUNTIME" }, 503);
-        }
-        const mcpToken = await createScopedMcpToken(actor.user_id, actor.email, actor.roles);
         const provider = body.provider === "openai" ? "openai" : "gemini";
+        const mcpToken = await createScopedMcpToken(actor.user_id, actor.email, actor.roles, "chatb2k110");
         if (provider === "openai") {
           const openaiKey = process.env.OPENAI_API_KEY?.trim();
           if (!openaiKey || openaiKey.length < 20) return json({ ok: false, error: "OPENAI_API_KEY_NOT_CONFIGURED_IN_VERCEL_RUNTIME" }, 503);
@@ -79,12 +76,12 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
               body: JSON.stringify({
                 model: openaiModel,
                 input: prompt,
-                instructions: "You are the OpenAI secondary reasoning provider for ChatB2K101. Use the chatb2k_mcp remote MCP server for all ecosystem state and actions. ChatB2K101 is the CEO root controller. Preserve governance and kill switches. Never claim execution without provider evidence. Keep registered, configured, deployed, reachable, integrated, executing and verified distinct.",
+                instructions: "You are the OpenAI reasoning provider for ChatB2K Omni (agent_id chatb2k110), delegated by the CEO. Use chatb2k_mcp for ecosystem state and actions, always using agent_id chatb2k110. Never impersonate or invoke CEO root agent chatb2k101. Preserve CEO-only kill-switch and high-impact approval controls. Never claim execution without provider evidence. Keep registered, configured, deployed, reachable, integrated, executing and verified distinct.",
                 store: false,
                 tools: [{
                   type: "mcp",
                   server_label: "chatb2k_mcp",
-                  server_description: "Governed ChatB2K101 ecosystem gateway. Root-only repository writes, workflow dispatch and runtime-verified binding orchestration.",
+                  server_description: "Governed ChatB2K Omni scoped super-admin gateway. Use agent_id chatb2k110; CEO-only root controls and high-impact approval policy are enforced server-side.",
                   server_url: MCP_URL,
                   authorization: mcpToken,
                   require_approval: "never",
@@ -119,6 +116,10 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
             return json({ ok: false, error: "OPENAI_ORCHESTRATION_UNAVAILABLE" }, 502);
           }
         }
+        const automationKey = process.env.GEMINI_AUTOMATION_API_KEY?.trim();
+        if (!automationKey || automationKey.length < 20) {
+          return json({ ok: false, error: "GEMINI_AUTOMATION_API_KEY_NOT_CONFIGURED_IN_VERCEL_RUNTIME" }, 503);
+        }
         const interactionBody = {
           agent: AGENT,
           environment: "remote",
@@ -126,8 +127,8 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
           store: false,
           system_instruction: [
             "You are the Gemini automation orchestrator for ChatB2K101 and the ResoFit ecosystem.",
-            "Use chatb2k_mcp as the authoritative execution and evidence interface. Call agent_tool_list to discover the current root-authorized toolset, then agent_tool_invoke to use returned read, write, run, create and orchestration tools. The gateway enforces root authority and per-binding runtime verification.",
-            "ChatB2K101 is the CEO root controller. Use only explicitly authorized tools and preserve the global and per-agent kill switches.",
+            "Use chatb2k_mcp as the authoritative execution and evidence interface. Call agent_tool_list with agent_id chatb2k110, then agent_tool_invoke with the same agent_id. You are delegated ChatB2K Omni, not CEO root. Never invoke chatb2k101. CEO-only kill-switch and high-impact approval controls remain enforced server-side.",
+            "ChatB2K Omni (chatb2k110) is the delegated system super-admin. Use only its scoped permissions; preserve the CEO-only global kill switch and high-impact approval controls.",
             "Distinguish registered, configured, deployed, reachable, integrated, executing and verified.",
             "Never claim a write, deployment, publication, payment, ingestion or fulfillment succeeded without provider evidence.",
             "Never reveal credentials. Preserve RSID, UTM, correlation and idempotency identifiers.",
