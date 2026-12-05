@@ -36,6 +36,10 @@ jobs:
           fanout = publisher.index("// Persist Telegram fan-out independently")
           buffer_submit = publisher.index("const r=await gql(m,{input})")
           assert fanout < buffer_submit, "Telegram fan-out must persist before Buffer submission"
+          assert publisher.index("const qa=platformQa(item,platform);") < fanout, "platform QA must pass before Telegram fan-out"
+          assert publisher.index("if(isBigoHighlight){") < fanout, "BIGO rights and asset eligibility must pass before Telegram fan-out"
+          assert fanout < publisher.index("credentialSource=await bufferCredentialSource();"), "Telegram fan-out must not depend on Buffer credential lookup"
+          assert fanout < publisher.index("const resolved=await resolveChannel"), "Telegram fan-out must persist before Buffer channel discovery"
           fanout_block = publisher[fanout:buffer_submit]
           assert '.from("content_queue").insert({' in fanout_block
           assert '.from("social_publish_attempts").insert({' in fanout_block
