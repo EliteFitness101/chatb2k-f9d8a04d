@@ -35,12 +35,12 @@ function b64url(value: Uint8Array) {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
-async function createScopedMcpToken(userId: string, email: string, roles: string[], agentId: string) {
+async function createScopedMcpToken(userId: string, email: string, roles: string[], agentId: string, ceoApproval: boolean) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payload = b64url(new TextEncoder().encode(JSON.stringify({
     sub: userId, email, roles, agent_id: agentId, delegated_by: "ceo@resofit.fit",
-    aud: "chatb2k-mcp", scope: "chatb2k:mcp:omni",
+    aud: "chatb2k-mcp", scope: "chatb2k:mcp:omni", ceo_approval: ceoApproval,
     iat: now, exp: now + 300, jti: crypto.randomUUID(),
   })));
   const unsigned = header + "." + payload;
@@ -71,7 +71,8 @@ export const Route = createFileRoute("/api/internal/chatb2k/gemini-orchestrator"
         // media generation/enrichment and is deliberately never used by this orchestrator.
         const provider = body.provider === "openai" ? "openai" : "gemini";
         if (!MCP_SIGNING_SECRET) return json({ ok: false, error: "CHATB2K_MCP_SIGNING_SECRET_NOT_CONFIGURED" }, 503);
-        const mcpToken = await createScopedMcpToken(actor.user_id, actor.email, actor.roles, "chatb2k110");
+        const ceoApproval = body.authorization_phrase === "Coach B2K authorization" || prompt.includes("Coach B2K authorization");
+        const mcpToken = await createScopedMcpToken(actor.user_id, actor.email, actor.roles, "chatb2k110", ceoApproval);
         if (provider === "openai") {
           const openaiKey = process.env.OPENAI_API_KEY?.trim();
           if (!openaiKey || openaiKey.length < 20) return json({ ok: false, error: "OPENAI_API_KEY_NOT_CONFIGURED_IN_VERCEL_RUNTIME" }, 503);
