@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/chatb2k-ecosystem-tool-gateway/**"
+      - "supabase/functions/chatb2k-mcp/**"
       - ".github/workflows/deploy-chatb2k-ecosystem-tool-gateway.yml"
   workflow_dispatch:
 
@@ -37,13 +38,19 @@ jobs:
         with:
           version: latest
 
-      - name: Validate gateway source
+      - name: Validate function sources
         shell: bash
         run: |
           test -s supabase/functions/chatb2k-ecosystem-tool-gateway/index.ts
-          echo "Gateway entrypoint exists."
+          test -s supabase/functions/chatb2k-mcp/index.ts
+          echo "Both function entrypoints exist."
 
-      - name: Deploy to canonical production Supabase project
+      - name: Deploy authenticated Omni gateway
         shell: bash
         run: |
           supabase functions deploy chatb2k-ecosystem-tool-gateway --project-ref vbqjvmnhdtdhmeeudqnn
+
+      - name: Deploy HMAC-authenticated MCP server
+        shell: bash
+        run: |
+          supabase functions deploy chatb2k-mcp --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
