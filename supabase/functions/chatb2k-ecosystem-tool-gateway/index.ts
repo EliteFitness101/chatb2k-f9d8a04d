@@ -1,6 +1,26 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const ALLOWED_VERCEL_PROJECT_IDS = new Set([
+ "prj_Ts9QF7ahMFOCzeKGflikM5G0FNLA",
+ "prj_fmHnZvuSxFELERlCqJB27tNcNqyR",
+ "prj_QeiXB0eBuRCiFBCL0gpIpckFxwWG",
+ "prj_7raCDyL4cxB5PDvhlBnCssRI3r3r",
+ "prj_nz9AhSvI5nOA5OWHq8SDU7QRtsiI",
+ "prj_jXe6H7GfE9b9SOlnGbcpAfZUXRjF",
+ "prj_RuyLXcFEyAt90tnsfqmXk8KQ1FlS",
+ "prj_LzfampNcawtO1GINHiAxq14HhAKM",
+ "prj_37mDt3Cb1zgaFHPxwtgxkfRcvM3X",
+ "prj_oP6hbhU0v6KUTWWNZcGXk8V3hvxQ",
+ "prj_mUnYg6xCjlsv4tv5JY9eSdtTercv",
+ "prj_UJ5RBEgcCSsqCVmwpn9Yn6Oq8sKt",
+ "prj_x6bXD6kHO8RITNyDXVHHWmPHcm2w"
+]);
+const ALLOWED_VERCEL_PROJECT_NAMES = new Set([
+ "chatb2k","reso-dash","shop-resoflex","reso-web","energix-multi-solution",
+ "elite101","v0-commander-x","nownowgym","resoflex-elite-content-generator",
+ "resocatalog","redzone-recruit","resofit-platform","reso-flex"
+]);
 const cors = {"Access-Control-Allow-Origin":"https://www.resofit.fit","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-request-id","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers:cors});
 const INTERNAL_READ_TOOLS: Record<string,{slug:string;description:string}> = {
@@ -27,20 +47,27 @@ const ROOT_WRITE_TOOLS: Record<string,{permission:string;description:string}> = 
  "ecosystem.dispatch":{permission:"orchestrate",description:"Plan or execute batches across all 72 non-governance bindings; only runtime-verified executors run."},
  "vercel.project.write":{permission:"write",description:"Create or update Vercel projects through the configured Vercel API token."},
  "vercel.deployment.create":{permission:"create",description:"Create a Vercel deployment for an authorized project."},
- "vercel.deployment.promote":{permission:"run",description:"Promote a verified Vercel deployment."}
+ "vercel.deployment.promote":{permission:"run",description:"Promote a verified Vercel deployment."},
+ "ecosystem.kill_switch":{permission:"admin",description:"Set or clear the canonical global RED kill switch as chatb2k101; gateway-mediated mutations and execution are blocked while RED is active."},
+ "resend.email.send":{permission:"write",description:"Send authenticated ResoFit transactional email through Resend; server-side and audited."},
+ "cloudflare.r2.health":{permission:"read",description:"Probe the existing Cloudflare R2 worker, upload worker and bucket binding."},
+ "cloudflare.r2.route":{permission:"read",description:"Resolve an allowed public object route through the existing R2 media control plane."},
+ "cloudflare.r2.get":{permission:"read",description:"Read an authorized object from the existing Cloudflare R2 media control plane."},
+ "cloudflare.r2.put":{permission:"write",description:"Write an object through the existing Cloudflare R2 media control plane; requires explicit confirmation and idempotency key."},
+ "cloudflare.r2.delete":{permission:"write",description:"Delete an object through the existing Cloudflare R2 media control plane; requires explicit confirmation and idempotency key."}
 };
 function b64url(bytes:Uint8Array){let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replaceAll("=","").replaceAll("+","-").replaceAll("/","_");}
-async function githubBridgeToken(){
+async function githubBridgeToken(agentId:string){
  const now=Math.floor(Date.now()/1000);
  const header=b64url(new TextEncoder().encode(JSON.stringify({alg:"HS256",typ:"JWT"})));
- const payload=b64url(new TextEncoder().encode(JSON.stringify({sub:"chatb2k101",email:"ceo@resofit.fit",aud:"chatb2k-github-app-bridge",scope:"chatb2k:github-app:admin",iat:now,exp:now+300,jti:crypto.randomUUID()})));
+ const payload=b64url(new TextEncoder().encode(JSON.stringify({sub:agentId,email:"ceo@resofit.fit",agent_id:agentId,aud:"chatb2k-github-app-bridge",scope:"chatb2k:github-app:admin",iat:now,exp:now+300,jti:crypto.randomUUID()})));
  const unsigned=header+"."+payload;
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(SERVICE_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(unsigned));
  return unsigned+"."+b64url(new Uint8Array(sig));
 }
-async function githubBridge(method:"GET"|"POST",payload?:Record<string,unknown>){
- const token=await githubBridgeToken();
+async function githubBridge(method:"GET"|"POST",payload:Record<string,unknown>|undefined,agentId:string){
+ const token=await githubBridgeToken(agentId);
  const r=await fetch("https://chatb2k.resofit.fit/api/internal/chatb2k/github-app",{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},...(payload?{body:JSON.stringify(payload)}:{}),signal:AbortSignal.timeout(30000),cache:"no-store"});
  const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_excerpt:raw.slice(0,1500)};}
  return {status:r.status,ok:r.ok,data};
@@ -66,6 +93,7 @@ async function dispatchBindings(bindingIds:string[],mode:string,action:string,pa
  if(bindingIds.length<1||bindingIds.length>(mode==="plan"?72:25))throw new Error("PLAN_LIMIT_72_EXECUTE_BATCH_LIMIT_25");
  const results:Record<string,unknown>[]=[];
  for(const bindingId of [...new Set(bindingIds)]){
+  if(mode==="execute"){const control=await globalKillState();if(control.kill_switch_enabled===true){results.push({binding_id:bindingId,ok:false,status:"GLOBAL_RED_KILL_SWITCH_ACTIVE"});break;}}
   const q=new URLSearchParams({select:"binding_id,system,repository,function_slug,cron_job_name,workflow_path,node_id,purpose,sync_mode,status",binding_id:"eq."+bindingId,limit:"1"});
   const r=await fetch(SUPABASE_URL+"/rest/v1/chatb2k_infrastructure_bindings?"+q.toString(),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
   if(!r.ok){results.push({binding_id:bindingId,ok:false,status:"registry_read_failed"});continue;}
@@ -82,7 +110,7 @@ async function dispatchBindings(bindingIds:string[],mode:string,action:string,pa
   }
   if(binding.repository&&binding.workflow_path){
    const path="/repos/"+String(binding.repository)+"/actions/workflows/"+String(binding.workflow_path)+"/dispatches";
-   const bridge=await githubBridge("POST",{method:"POST",path,body:{ref:String(payload.ref??"main"),inputs:payload.inputs&&typeof payload.inputs==="object"?payload.inputs:{}}});
+   const bridge=await githubBridge("POST",{method:"POST",path,body:{ref:String(payload.ref??"main"),inputs:payload.inputs&&typeof payload.inputs==="object"?payload.inputs:{}}},agentId);
    results.push({binding_id:bindingId,ok:bridge.ok,status:bridge.ok?"workflow_dispatched":"workflow_dispatch_failed",http_status:bridge.status,result:bridge.data});continue;
   }
   if(binding.cron_job_name){
@@ -97,6 +125,7 @@ async function dispatchBindings(bindingIds:string[],mode:string,action:string,pa
 }
 function claimsFromJwt(token:string):Record<string,unknown>|null{try{const p=token.split(".");if(p.length!==3)return null;const b=p[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(b.padEnd(Math.ceil(b.length/4)*4,"=")));}catch{return null;}}
 async function audit(role:string,actor:string,agent:string,action:string,tool:string|null,rid:string,outcome:string,status:number,started:number,metadata:Record<string,unknown>={}){try{await fetch(SUPABASE_URL+"/rest/v1/chatb2k_tool_gateway_audit",{method:"POST",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({actor_role:role,actor_id:actor,action,tool_name:tool,request_id:rid,outcome,http_status:status,latency_ms:Date.now()-started,metadata:{agent_id:agent,...metadata}})});}catch(e){console.error("audit_failed",String(e));}}
+async function globalKillState(){const r=await fetch(SUPABASE_URL+"/rest/v1/chatb2k_control_plane?select=kill_switch_enabled,kill_switch_reason,kill_switched_at&id=eq.true&limit=1",{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});if(!r.ok)throw new Error("GLOBAL_KILL_SWITCH_STATE_UNAVAILABLE");const rows=await r.json();if(!rows.length)throw new Error("GLOBAL_KILL_SWITCH_ROW_MISSING");return rows[0];}
 async function loadAgent(agentId:string){const u=SUPABASE_URL+"/rest/v1/chatb2k_agent_registry?select=agent_id,name,permission_level,enabled,status,health_status,allowed_tools,allowed_routes,allowed_actions,kill_switch_enabled&agent_id=eq."+encodeURIComponent(agentId)+"&limit=1";const r=await fetch(u,{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});if(!r.ok)throw new Error("AGENT_REGISTRY_UNAVAILABLE");const rows=await r.json();return rows[0]??null;}
 async function callInternal(tool:string,input:Record<string,unknown>){const t=INTERNAL_READ_TOOLS[tool];if(!t)throw new Error("TOOL_NOT_ALLOWLISTED");const r=await fetch(SUPABASE_URL+"/functions/v1/"+t.slug,{method:"POST",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"application/json"},body:JSON.stringify(input)});const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_text:raw.slice(0,2000)};}return {tool,endpoint:t.slug,status:r.status,ok:r.ok,data};}
 async function callExternal(tool:string){const t=EXTERNAL_READ_TOOLS[tool];if(!t)return null;const token=Deno.env.get(t.env);if(!token)return {tool,configured:false,reason:t.env+"_missing"};const r=await fetch(t.url,{headers:t.headers(token)});return {tool,status:r.status,ok:r.ok,data:await r.json().catch(()=>({}))};}
@@ -114,34 +143,39 @@ Deno.serve(async(req:Request)=>{
   const agent=await loadAgent(agentId);
   if(!agent||agent.enabled!==true||agent.status!=="ENABLED"||agent.kill_switch_enabled===true||agent.health_status==="FAILED"){await audit(role,actor,agentId,action,null,rid,"agent_denied",403,started);return json({error:"AGENT_NOT_AUTHORIZED_OR_DISABLED",request_id:rid},403);}
   const allowed=Array.isArray(agent.allowed_tools)?agent.allowed_tools.map(String):[];
-  const elevated=["ROOT","GLOBAL_ADMIN"].includes(String(agent.permission_level));
+  const rootAdmin=agent.agent_id==="chatb2k101"&&String(agent.permission_level)==="ROOT";
+  const omniAdmin=agent.agent_id==="chatb2k110"&&String(agent.permission_level)==="SYSTEM_SUPER_ADMIN"&&agent.enabled===true&&agent.status==="ENABLED"&&agent.health_status==="HEALTHY";
+  const elevated=rootAdmin||omniAdmin;
   const list=Object.entries(INTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,endpoint:v.slug,description:v.description,permission:"read_only"}));
   const ext=Object.entries(EXTERNAL_READ_TOOLS).filter(([name])=>elevated||allowed.includes(name)).map(([name,v])=>({name,category:v.category,permission:"read_only",configured:Boolean(Deno.env.get(v.env))}));
-  const rootTools=elevated?Object.entries(ROOT_WRITE_TOOLS).map(([name,v])=>({name,permission:v.permission,description:v.description,configured:name.startsWith("vercel.")?Boolean(Deno.env.get("VERCEL_API_TOKEN")):true})):[];
+  const rootTools=elevated?Object.entries(ROOT_WRITE_TOOLS).map(([name,v])=>({name,permission:v.permission,description:v.description,configured:name.startsWith("vercel.")?Boolean(Deno.env.get("VERCEL_API_TOKEN")):name==="resend.email.send"?Boolean(Deno.env.get("RESEND_API_KEY")):true})):[];
   if(action==="list_tools"){
+   const globalControl=await globalKillState();
    await audit(role,actor,agentId,action,null,rid,"success",200,started,{tool_count:list.length+ext.length});
-   return json({ok:true,gateway:"ChatB2K Ecosystem Tool Gateway",version:3,project:"resonance-fitness",agent:{agent_id:agent.agent_id,name:agent.name,permission_level:agent.permission_level},request_id:rid,policy:{service_role_runtime_only:true,per_agent_registry_allowlist:true,root_super_admin_enabled:elevated,read_operations_enabled:true,repository_writes_enabled:elevated,workflow_dispatch_enabled:elevated,verified_edge_function_dispatch_enabled:elevated,batch_orchestration_enabled:elevated,dynamic_page_generation_via_repo_writes:elevated,external_ingest_growth_and_product_enrichment_via_verified_bindings:elevated,vercel_project_management_enabled:Boolean(Deno.env.get("VERCEL_API_TOKEN")),payment_mutations_enabled:false,email_sending_enabled:false},tools:[...list,...ext,...rootTools]});
+   return json({ok:true,gateway:"ChatB2K Ecosystem Tool Gateway",version:3,project:"resonance-fitness",agent:{agent_id:agent.agent_id,name:agent.name,permission_level:agent.permission_level},request_id:rid,policy:{service_role_runtime_only:true,per_agent_registry_allowlist:true,root_super_admin_enabled:rootAdmin,omni_super_admin_enabled:omniAdmin,scoped_project_admin_enabled:elevated,read_operations_enabled:true,repository_writes_enabled:elevated,workflow_dispatch_enabled:elevated,verified_edge_function_dispatch_enabled:elevated,batch_orchestration_enabled:elevated,dynamic_page_generation_via_repo_writes:elevated,external_ingest_growth_and_product_enrichment_via_verified_bindings:elevated,vercel_project_management_enabled:Boolean(Deno.env.get("VERCEL_API_TOKEN")),payment_mutations_enabled:false,email_sending_enabled:Boolean(Deno.env.get("RESEND_API_KEY")),global_kill_switch:globalControl,root_principal:"chatb2k101"},tools:[...list,...ext,...rootTools]});
   }
   if(action!=="invoke")return json({error:"UNKNOWN_ACTION",allowed_actions:["list_tools","invoke"],request_id:rid},400);
   const tool=String(body.tool??"");
   if(!elevated&&!allowed.includes(tool)){await audit(role,actor,agentId,action,tool,rid,"tool_denied",403,started);return json({error:"TOOL_NOT_AUTHORIZED_FOR_AGENT",tool,request_id:rid},403);}
   let result:unknown;
   const input=body.input&&typeof body.input==="object"&&!Array.isArray(body.input)?body.input as Record<string,unknown>:{};
+  const permission=ROOT_WRITE_TOOLS[tool]?.permission;
+  if(permission&&permission!=="read"&&tool!=="ecosystem.kill_switch"){const control=await globalKillState();if(control.kill_switch_enabled===true){await audit(role,actor,agentId,action,tool,rid,"global_kill_switch_block",423,started,{kill_switch_reason:control.kill_switch_reason??null});return json({error:"GLOBAL_RED_KILL_SWITCH_ACTIVE",blocked:true,reason:control.kill_switch_reason??null,request_id:rid},423);}}
   if(Object.hasOwn(INTERNAL_READ_TOOLS,tool)){result=await callInternal(tool,input);}
   else if(Object.hasOwn(ROOT_WRITE_TOOLS,tool)){
    if(!elevated){await audit(role,actor,agentId,action,tool,rid,"root_privilege_required",403,started);return json({error:"ROOT_SUPER_ADMIN_REQUIRED",tool,request_id:rid},403);}
-   if(tool==="github.app.status")result=await githubBridge("GET");
+   if(tool==="github.app.status")result=await githubBridge("GET",undefined,agentId);
    else if(tool==="github.repo.read"){
     const path=String(input.path??"");if(!path.startsWith("/repos/"))throw new Error("ALLOWLISTED_REPOSITORY_PATH_REQUIRED");
-    result=await githubBridge("POST",{method:"GET",path});
+    result=await githubBridge("POST",{method:"GET",path},agentId);
    }else if(tool==="github.repo.write"){
     const method=String(input.method??"PUT").toUpperCase();const path=String(input.path??"");
     if(!["POST","PUT","PATCH"].includes(method)||!path.startsWith("/repos/"))throw new Error("REPOSITORY_WRITE_METHOD_OR_PATH_NOT_ALLOWED");
-    result=await githubBridge("POST",{method,path,body:input.body&&typeof input.body==="object"?input.body:{}});
+    result=await githubBridge("POST",{method,path,body:input.body&&typeof input.body==="object"?input.body:{}},agentId);
    }else if(tool==="github.workflow.dispatch"){
     const path=String(input.path??"");const parts=path.split("/");
     if(parts.length!==8||parts[1]!=="repos"||!parts[2]||!parts[3]||parts[4]!=="actions"||parts[5]!=="workflows"||!parts[6]||parts[7]!=="dispatches")throw new Error("WORKFLOW_DISPATCH_PATH_REQUIRED");
-    result=await githubBridge("POST",{method:"POST",path,body:input.body&&typeof input.body==="object"?input.body:{ref:"main"}});
+    result=await githubBridge("POST",{method:"POST",path,body:input.body&&typeof input.body==="object"?input.body:{ref:"main"}},agentId);
    }else if(tool==="ecosystem.dispatch"){
     const ids=Array.isArray(input.binding_ids)?input.binding_ids.map(String):[];
     const mode=String(input.mode??"plan");if(!["plan","execute"].includes(mode))throw new Error("DISPATCH_MODE_MUST_BE_PLAN_OR_EXECUTE");
@@ -151,12 +185,62 @@ Deno.serve(async(req:Request)=>{
    }else if(tool==="vercel.project.write"){
     const method=String(input.method??"POST").toUpperCase();const path=String(input.path??"/v10/projects");
     if(!["POST","PATCH"].includes(method))throw new Error("VERCEL_PROJECT_WRITE_METHOD_NOT_ALLOWED");
+    if(method==="PATCH"){
+     const projectId=path.split("/")[3]??"";
+     if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectId))throw new Error("VERCEL_PROJECT_OUTSIDE_OMNI_SCOPE");
+    }else if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_NEW_PROJECT_CREATION");
     result=await callVercelApi(method as "POST"|"PATCH",path,input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
    }else if(tool==="vercel.deployment.create"){
-    result=await callVercelApi("POST","/v13/deployments",input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
+    const deploymentBody=input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{};
+    const projectRef=String(deploymentBody.projectId??deploymentBody.project??"");
+    if(!ALLOWED_VERCEL_PROJECT_IDS.has(projectRef)&&!ALLOWED_VERCEL_PROJECT_NAMES.has(projectRef))throw new Error("VERCEL_DEPLOYMENT_PROJECT_OUTSIDE_OMNI_SCOPE");
+    if(String(deploymentBody.target??"").toLowerCase()==="production"&&!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_DEPLOYMENT");
+    result=await callVercelApi("POST","/v13/deployments",deploymentBody);
    }else if(tool==="vercel.deployment.promote"){
+    if(!rootAdmin)throw new Error("CEO_ROOT_REQUIRED_FOR_PRODUCTION_PROMOTION");
     const id=String(input.deployment_id??"");if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error("VERCEL_DEPLOYMENT_ID_REQUIRED");
     result=await callVercelApi("POST","/v13/deployments/"+id+"/promote",input.body&&typeof input.body==="object"?input.body as Record<string,unknown>:{});
+   }else if(tool==="resend.email.send"){
+    const resendKey=Deno.env.get("RESEND_API_KEY")??"";
+    if(!resendKey)throw new Error("RESEND_API_KEY_NOT_CONFIGURED");
+    const recipients=Array.isArray(input.to)?input.to.map(String):[String(input.to??"")];
+    if(recipients.length<1||recipients.length>5||recipients.some(x=>!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x)))throw new Error("VALID_RECIPIENTS_REQUIRED_MAX_5");
+    const subject=String(input.subject??"").trim(), textBody=String(input.text??""), htmlBody=String(input.html??"");
+    if(!subject||subject.length>180||(!textBody&&!htmlBody)||textBody.length>20000||htmlBody.length>50000)throw new Error("VALID_SUBJECT_AND_MESSAGE_REQUIRED");
+    const payload={from:"ResoFit Account Security <no-reply@resofit.fit>",to:recipients,subject,text:textBody||undefined,html:htmlBody||undefined};
+    const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resendKey,"Content-Type":"application/json","Idempotency-Key":String(input.idempotency_key??rid)},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000),cache:"no-store"});
+    const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_excerpt:raw.slice(0,1200)};}
+    result={tool,status:r.status,ok:r.ok,data};
+   }else if(tool.startsWith("cloudflare.r2.")){
+    const action=tool.slice("cloudflare.r2.".length);
+    const endpoint=SUPABASE_URL+"/functions/v1/resofit-media-control-plane";
+    if(action==="health"){
+     const r=await fetch(endpoint,{method:"GET",signal:AbortSignal.timeout(20000),cache:"no-store"});
+     const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_excerpt:raw.slice(0,1200)};}
+     result={ok:r.ok,status:r.status,data};
+    }else{
+     const body={...input,action};
+     if(action==="put"){
+      if(input.confirm_write!==true)throw new Error("EXPLICIT_CONFIRM_WRITE_REQUIRED");
+      if(String(input.idempotency_key??"").length<8)throw new Error("IDEMPOTENCY_KEY_REQUIRED");
+      if(typeof input.body_base64!=="string"||input.body_base64.length>18000000)throw new Error("R2_BODY_BASE64_REQUIRED_OR_TOO_LARGE");
+     }
+     if(action==="delete"){
+      if(input.confirm_delete!==true)throw new Error("EXPLICIT_CONFIRM_DELETE_REQUIRED");
+      if(String(input.idempotency_key??"").length<8)throw new Error("IDEMPOTENCY_KEY_REQUIRED");
+     }
+     if(action==="route"&&typeof input.channel!=="string")throw new Error("R2_CHANNEL_REQUIRED");
+     if((action==="get"||action==="put"||action==="delete")&&typeof input.key!=="string")throw new Error("R2_OBJECT_KEY_REQUIRED");
+     if(!["route","get","put","delete"].includes(action))throw new Error("R2_ACTION_NOT_ALLOWED");
+     const r=await fetch(endpoint,{method:"POST",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"application/json","x-request-id":rid},body:JSON.stringify(body),signal:AbortSignal.timeout(65000),cache:"no-store"});
+     const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_excerpt:raw.slice(0,1500)};}
+     result={ok:r.ok,status:r.status,data,idempotency_key:input.idempotency_key??null};
+    }
+   }else if(tool==="ecosystem.kill_switch"){
+    if(!rootAdmin||agentId!=="chatb2k101")throw new Error("CHATB2K101_ROOT_ONLY");
+    const enabled=input.enabled===true;const reason=String(input.reason??"");if(enabled&&!reason.trim())throw new Error("KILL_SWITCH_REASON_REQUIRED");
+    const r=await fetch(SUPABASE_URL+"/functions/v1/chatb2k-omnidimensional-control-plane",{method:"POST",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"application/json"},body:JSON.stringify({action:"kill_switch",agent_id:agentId,enabled,reason}),signal:AbortSignal.timeout(30000)});
+    const raw=await r.text();let data:unknown;try{data=JSON.parse(raw);}catch{data={response_excerpt:raw.slice(0,1000)};}result={ok:r.ok,status:r.status,data};
    }
   }else{result=await callExternal(tool);if(result===null){await audit(role,actor,agentId,action,tool,rid,"tool_denied",403,started);return json({error:"TOOL_NOT_ALLOWLISTED",tool,request_id:rid},403);}}
   const item=result as Record<string,unknown>;const status=Number(item.status??200);const ok=item.configured===false?false:(item.ok!==false&&status<400);
