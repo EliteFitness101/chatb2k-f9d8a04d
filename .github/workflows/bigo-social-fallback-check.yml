@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'supabase/functions/buffer-publisher/index.ts'
       - '.github/workflows/bigo-social-fallback-check.yml'
 
 permissions:
@@ -32,13 +33,16 @@ jobs:
           assert 'functions/v1/social-publisher' not in source, "BIGO pipeline must not send Buffer queue IDs to destination-specific social publisher"
           print("PASS: Buffer failures are recorded and deferred to the existing social fanout cron; invalid destination-less calls are removed.")
           publisher = Path("supabase/functions/buffer-publisher/index.ts").read_text()
-          fanout = publisher.index("// Independent Telegram fan-out:")
+          fanout = publisher.index("// Persist Telegram fan-out independently")
           buffer_submit = publisher.index("const r=await gql(m,{input})")
           assert fanout < buffer_submit, "Telegram fan-out must persist before Buffer submission"
           fanout_block = publisher[fanout:buffer_submit]
           assert '.from("content_queue").insert({' in fanout_block
           assert '.from("social_publish_attempts").insert({' in fanout_block
           assert '.contains("metadata",{source_queue_id:item.id,social_destination_id:d.id})' in fanout_block
+          assert 'd.metadata?.verification_state==="verified"&&d.capabilities?.image===true' in fanout_block, "fan-out must retain verified Telegram destination and media capability gates"
+          assert 'String(recovered?.queue_id||"")!==String(childId)' in fanout_block, "concurrent idempotency insert must verify the recovered queue id"
           assert "/functions/v1/social-publisher" not in fanout_block, "fan-out must persist to the queue; the existing cron owns dispatch"
-          print("PASS: Telegram fan-out is persisted idempotently before Buffer submission and recovers orphan child rows.")
+          assert "bufferCredentialSource" in publisher, "production Buffer credential-source safeguards must remain"
+          print("PASS: Telegram fan-out is persisted idempotently before Buffer submission, retains verified-destination gates, and recovers orphan child rows.")
           PY
