@@ -51,14 +51,37 @@ function appJwt() {
 }
 
 function installationConfig() {
-  const ids = (process.env.GITHUB_ALLOWED_INSTALLATION_IDS ?? "").split(",").map(v => v.trim()).filter(v => /^\\d+$/.test(v));
-  const repos = (process.env.GITHUB_ALLOWED_REPOSITORIES ?? "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
-  if (!ids.length || !repos.length) throw new Error("GITHUB_APP_INSTALLATION_OR_REPOSITORY_ALLOWLIST_MISSING");
-  return { installationId: ids[0], repositories: repos };
+  const repositories = (process.env.GITHUB_ALLOWED_REPOSITORIES ?? "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+  if (!repositories.length) throw new Error("GITHUB_APP_REPOSITORY_ALLOWLIST_MISSING");
+  return { repositories };
+}
+
+async function resolveInstallation() {
+  const appId = process.env.CHATB2K_GITHUB_APP_ID?.trim() ?? "";
+  const jwt = appJwt();
+  const response = await fetch("https://api.github.com/app/installations?per_page=100", {
+    headers: {
+      Authorization: `Bearer ${jwt}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => []);
+  if (!response.ok || !Array.isArray(data)) throw new Error(`GITHUB_APP_INSTALLATIONS_READ_FAILED_${response.status}`);
+  const matches = data.filter((item: any) =>
+    String(item.app_id ?? "") === appId &&
+    String(item.account?.login ?? "").toLowerCase() === "elitefitness101" &&
+    !item.suspended_at
+  );
+  if (matches.length !== 1) throw new Error(matches.length ? "CHATB2K_APP_INSTALLATION_NOT_UNIQUE" : "CHATB2K_APP_NOT_INSTALLED_ON_ELITEFITNESS101");
+  return matches[0];
 }
 
 async function installationToken() {
-  const { installationId, repositories } = installationConfig();
+  const { repositories } = installationConfig();
+  const installation = await resolveInstallation();
+  const installationId = String(installation.id);
   const jwt = appJwt();
   const response = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
     method: "POST",
@@ -75,7 +98,16 @@ async function installationToken() {
   if (!response.ok || typeof data.token !== "string") {
     throw new Error(`GITHUB_INSTALLATION_TOKEN_FAILED_${response.status}`);
   }
-  return { token: data.token as string, installationId, repositories };
+  return {
+    token: data.token as string,
+    installationId,
+    repositories,
+    installationPermissions: installation.permissions ?? {},
+    repositorySelection: installation.repository_selection ?? null,
+    installationAccount: installation.account?.login ?? null,
+    appSlug: installation.app_slug ?? null,
+    appEvents: installation.events ?? [],
+  };
 }
 
 function validateRepoPath(path: string, allowed: string[]) {
@@ -92,7 +124,7 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
         const actor = verifyBridgeToken(request);
         if (!actor) return json({ ok: false, error: "CHATB2K_GITHUB_BRIDGE_AUTH_REQUIRED" }, 401);
         try {
-          const { token, installationId, repositories } = await installationToken();
+          const { token, installationId, repositories, installationPermissions, repositorySelection, installationAccount, appSlug, appEvents } = await installationToken();
           const response = await fetch("https://api.github.com/installation/repositories?per_page=100", {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -114,6 +146,12 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
             installation_id: installationId,
             configured_repository_allowlist: repositories,
             installed_repositories: installed,
+            installation_account: installationAccount,
+            repository_selection: repositorySelection,
+            installation_permissions: installationPermissions,
+            app_slug: appSlug,
+            app_events: appEvents,
+            missing_allowlisted_repositories: repositories.filter(name => !installed.some((item: any) => String(item.full_name).toLowerCase() === name)),
             actor: actor.email,
             actor_agent_id: actor.sub,
             credential_values_exposed: false,
@@ -132,8 +170,15 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
         const payload = body.body && typeof body.body === "object" && !Array.isArray(body.body) ? body.body : undefined;
         if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
         try {
-          const { token, repositories } = await installationToken();
+          const { token, repositories, installationPermissions } = await installationToken();
           if (!validateRepoPath(path, repositories)) return json({ ok: false, error: "REPOSITORY_OR_PATH_NOT_ALLOWLISTED" }, 403);
+          const requiredPermission = method === "GET"
+            ? (path.includes("/actions/") ? "actions" : "contents")
+            : (path.includes("/actions/workflows/") ? "actions" : path.includes("/contents/.github/workflows") ? "workflows" : "contents");
+          const grantedPermission = String(installationPermissions?.[requiredPermission] ?? "none");
+          if (method !== "GET" && grantedPermission !== "write") {
+            return json({ ok: false, error: "GITHUB_APP_PERMISSION_MISSING", required_permission: requiredPermission, granted_permission: grantedPermission }, 403);
+          }
           const target = new URL(path, "https://api.github.com");
           if (target.origin !== "https://api.github.com") return json({ ok: false, error: "INVALID_GITHUB_API_PATH" }, 400);
           const upstream = await fetch(target, {
