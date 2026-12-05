@@ -60,28 +60,17 @@ if(isBigoHighlight){
  const {data:asset,error:assetError}=await supabase.from("content_asset_registry").select("rights_status,commercial_status,qa_status,origin_review_status,rights_evidence,publish_blockers,intelligence").eq("id",assetId).maybeSingle();
  if(assetError) throw assetError;
  const assetEvidence=asset?.rights_evidence&&typeof asset.rights_evidence==="object"?asset.rights_evidence:{};const assetEligibility=asset?.intelligence?.publication_eligibility||{};const assetAttested=asset?.rights_status==="attested"&&assetEvidence.status==="user_attested"&&typeof assetEvidence.statement==="string"&&assetEvidence.statement.trim().length>0&&Boolean(assetEvidence.attested_at)&&assetEvidence.allowlist_member===true&&assetEvidence.source_registry_active===true&&assetEvidence.source_registry_capture_enabled===true&&assetEvidence.ownership_verified===false&&assetEvidence.independent_rights_verified===false&&assetEligibility.eligible===true&&assetEligibility.verified_host===true&&assetEligibility.rights_allowlisted===true&&assetEligibility.source_registry_active===true&&assetEligibility.source_capture_enabled===true&&assetEligibility.source_identity_matches===true&&assetEligibility.technical_qa_passed===true&&assetEligibility.commercial_republication_attested===true;const assetIndependentlyVerified=asset?.rights_status==="verified"&&item.metadata?.originality_verified===true;if(!asset||(!assetIndependentlyVerified&&!assetAttested)||asset.commercial_status!=="authorized"||asset.qa_status!=="approved"||asset.origin_review_status!=="approved"||!asset.rights_evidence||Object.keys(asset.rights_evidence).length===0||(Array.isArray(asset.publish_blockers)&&asset.publish_blockers.length>0)) return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"content_asset_registry_rights_origin_or_qa_not_approved"});
-}const {data:channelConfig,error:channelConfigError}=await supabase.from("buffer_channels").select("daily_limit,active").eq("channel_id",channel).maybeSingle();if(channelConfigError)throw channelConfigError;if(channelConfig?.active===false)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"channel_disabled"});const startOfDay=new Date();startOfDay.setHours(0,0,0,0);const {count:dailyCount,error:dailyCountError}=await supabase.from("content_publish_log").select("id",{count:"exact",head:true}).eq("provider","buffer").eq("platform",platform).eq("channel_id",channel).gte("created_at",startOfDay.toISOString());if(dailyCountError)throw dailyCountError;if(channelConfig?.daily_limit!=null&&Number(dailyCount||0)>=Number(channelConfig.daily_limit))return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"daily_limit_reached",daily_count:Number(dailyCount||0),daily_limit:Number(channelConfig.daily_limit)});
-const {data:lastRateLimit}=await supabase.from("content_publish_log").select("created_at,error_message").eq("provider","buffer").eq("platform",platform).eq("channel_id",channel).eq("status","rate_limited").ilike("error_message","%RATE_LIMIT_EXCEEDED%").order("created_at",{ascending:false}).limit(1).maybeSingle();
-if(lastRateLimit?.created_at){
- const lockAge=Date.now()-new Date(lastRateLimit.created_at).getTime();
- const lockWindowMs=String(lastRateLimit.error_message||"").includes("RATE_LIMIT_EXCEEDED")?30*24*60*60*1000:24*60*60*1000;
- if(lockAge<lockWindowMs)return Response.json({
-   ok:true,queue_id:item.id,platform,status:"held",reason:"buffer_rate_limit_backoff",
-   retry_after_seconds:Math.ceil((lockWindowMs-lockAge)/1000)
- });
-}
-const text=String(item.caption??item.title??"").trim();if(!text)throw Error("Queue item has no caption/title");const u=String(item.asset_url??"").trim().replace(/^https:\/\/www\.dropbox\.com\//i,"https://dl.dropboxusercontent.com/");if(!isPublicMedia(u))throw Error("Public allowlisted media URL required (Vercel Blob or Dropbox shared link)");const input:any={channelId:channel,text,schedulingType:"automatic",mode:"addToQueue",source:"resofit-content-engine",aiAssisted:true};if(platform==="google_business"){input.metadata={google:{type:"whats_new",detailsWhatsNew:{button:"learn_more",link:String(item.destination||"https://www.resofit.fit")}}};if(isVideo(u))input.assets=[{video:{url:u}}];else if(isImage(u))input.assets=[{image:{url:u}}];}else if(isVideo(u)){input.assets=[{video:{url:u}}];input.metadata=platform==="youtube"?{youtube:{title:String(item.title??text).trim(),categoryId:"17",privacy:"public",notifySubscribers:true,embeddable:true,isAiGenerated:true}}:{tiktok:{isAiGenerated:true}};}else if(platform==="tiktok_recruit"&&isImage(u))return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"tiktok_video_required"});else throw Error(platform==="youtube"?"Queue item needs a public video URL":"Queue item needs public video or image media");const m=`mutation CreatePost($input: CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id dueAt status channelId}} ... on MutationError{message}}}`;const r=await gql(m,{input}),p=r?.createPost?.post;if(!p?.id)throw Error(typeof r?.createPost?.message==="string"?r.createPost.message:JSON.stringify(r?.createPost||r));const{data:up,error:ue}=await supabase.from("content_queue").update({status:"scheduled",buffer_post_ids:{[platform]:p.id},error_message:null}).eq("id",item.id).eq("status","approved").select("id,status,buffer_post_ids").single();if(ue)throw ue;await supabase.from("content_publish_log").insert({queue_id:item.id,platform,channel_id:channel,provider:"buffer",provider_post_id:p.id,status:"scheduled"});
-// Additive revenue-campaign fan-out: once Buffer accepts the campaign, create idempotent Telegram child jobs and immediately hand them to the existing social publisher.
+}// Independent Telegram fan-out: persist child jobs before any Buffer API call.
 let telegramFanout:any[]=[];let telegramFanoutErrors:any[]=[];
 if(item?.metadata?.fanout_to_telegram===true){
   const{data:tds,error:te}=await supabase.from("social_destinations").select("id,provider,platform,external_channel_id,active").eq("provider","telegram").eq("active",true);
   if(te) throw te;
   for(const d of (tds||[])){
     const idem=`fanout:${item.id}:${d.id}`;
-    const{data:existing}=await supabase.from("social_publish_attempts").select("id,queue_id,status").eq("idempotency_key",idem).maybeSingle();
+    const{data:existing,error:ee}=await supabase.from("social_publish_attempts").select("id,queue_id,status").eq("idempotency_key",idem).maybeSingle();
+    if(ee){telegramFanoutErrors.push({destination_id:d.id,error:String(ee.message||ee)});continue;}
     let childId=existing?.queue_id;
-    // Recover an orphan child row before inserting: the previous execution may have
-    // created the queue row but failed before writing social_publish_attempts.
+    // Recover a queue row left behind by a partial prior write.
     if(!childId){
       const{data:orphan,error:oe}=await supabase.from("content_queue").select("id")
         .contains("metadata",{source_queue_id:item.id,social_destination_id:d.id})
@@ -101,36 +90,30 @@ if(item?.metadata?.fanout_to_telegram===true){
     if(!existing){
       const{error:ae}=await supabase.from("social_publish_attempts").insert({
         queue_id:childId,provider:"telegram",platform:d.platform||"telegram",destination_id:d.id,
-        idempotency_key:idem,status:"queued",attempt_count:0,response_metadata:{source_queue_id:item.id,buffer_post_id:p.id}
+        idempotency_key:idem,status:"queued",attempt_count:0,response_metadata:{source_queue_id:item.id}
       });
       if(ae){
-        // A concurrent retry may have inserted the idempotency record. Continue only
-        // when read-back proves that it points at this exact child queue row.
-        const{data:recovered}=await supabase.from("social_publish_attempts").select("id,queue_id,status")
-          .eq("idempotency_key",idem).maybeSingle();
+        const{data:recovered}=await supabase.from("social_publish_attempts").select("id,queue_id,status").eq("idempotency_key",idem).maybeSingle();
         if(String(recovered?.queue_id||"")!==String(childId)){
           telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,error:String(ae.message||ae)});
           continue;
         }
       }
     }
-    try{
-      const secret=await cronSecret();
-      const sr=await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/social-publisher`,{
-        method:"POST",headers:{"content-type":"application/json","x-social-cron-secret":secret},
-        body:JSON.stringify({id:childId})
-      });
-      const responseText=await sr.text();
-      let sj:any;
-      try{sj=JSON.parse(responseText)}catch{sj={raw:responseText.slice(0,500)}}
-      if(!sr.ok){
-        telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,http_status:sr.status,error:String(sj?.error||sj?.message||sj?.raw||"social-publisher returned a non-2xx response")});
-        continue;
-      }
-      telegramFanout.push({destination_id:d.id,queue_id:childId,status:sj?.status||"accepted",message_id:sj?.message_id||null,http_status:sr.status});
-    }catch(e){telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,error:e instanceof Error?e.message:String(e)});}
+    telegramFanout.push({destination_id:d.id,queue_id:childId,status:"persisted_for_social_publisher"});
   }
+}const {data:channelConfig,error:channelConfigError}=await supabase.from("buffer_channels").select("daily_limit,active").eq("channel_id",channel).maybeSingle();if(channelConfigError)throw channelConfigError;if(channelConfig?.active===false)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"channel_disabled"});const startOfDay=new Date();startOfDay.setHours(0,0,0,0);const {count:dailyCount,error:dailyCountError}=await supabase.from("content_publish_log").select("id",{count:"exact",head:true}).eq("provider","buffer").eq("platform",platform).eq("channel_id",channel).gte("created_at",startOfDay.toISOString());if(dailyCountError)throw dailyCountError;if(channelConfig?.daily_limit!=null&&Number(dailyCount||0)>=Number(channelConfig.daily_limit))return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"daily_limit_reached",daily_count:Number(dailyCount||0),daily_limit:Number(channelConfig.daily_limit)});
+const {data:lastRateLimit}=await supabase.from("content_publish_log").select("created_at,error_message").eq("provider","buffer").eq("platform",platform).eq("channel_id",channel).eq("status","rate_limited").ilike("error_message","%RATE_LIMIT_EXCEEDED%").order("created_at",{ascending:false}).limit(1).maybeSingle();
+if(lastRateLimit?.created_at){
+ const lockAge=Date.now()-new Date(lastRateLimit.created_at).getTime();
+ const lockWindowMs=String(lastRateLimit.error_message||"").includes("RATE_LIMIT_EXCEEDED")?30*24*60*60*1000:24*60*60*1000;
+ if(lockAge<lockWindowMs)return Response.json({
+   ok:true,queue_id:item.id,platform,status:"held",reason:"buffer_rate_limit_backoff",
+   retry_after_seconds:Math.ceil((lockWindowMs-lockAge)/1000)
+ });
 }
+const text=String(item.caption??item.title??"").trim();if(!text)throw Error("Queue item has no caption/title");const u=String(item.asset_url??"").trim().replace(/^https:\/\/www\.dropbox\.com\//i,"https://dl.dropboxusercontent.com/");if(!isPublicMedia(u))throw Error("Public allowlisted media URL required (Vercel Blob or Dropbox shared link)");const input:any={channelId:channel,text,schedulingType:"automatic",mode:"addToQueue",source:"resofit-content-engine",aiAssisted:true};if(platform==="google_business"){input.metadata={google:{type:"whats_new",detailsWhatsNew:{button:"learn_more",link:String(item.destination||"https://www.resofit.fit")}}};if(isVideo(u))input.assets=[{video:{url:u}}];else if(isImage(u))input.assets=[{image:{url:u}}];}else if(isVideo(u)){input.assets=[{video:{url:u}}];input.metadata=platform==="youtube"?{youtube:{title:String(item.title??text).trim(),categoryId:"17",privacy:"public",notifySubscribers:true,embeddable:true,isAiGenerated:true}}:{tiktok:{isAiGenerated:true}};}else if(platform==="tiktok_recruit"&&isImage(u))return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"tiktok_video_required"});else throw Error(platform==="youtube"?"Queue item needs a public video URL":"Queue item needs public video or image media");const m=`mutation CreatePost($input: CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id dueAt status channelId}} ... on MutationError{message}}}`;const r=await gql(m,{input}),p=r?.createPost?.post;if(!p?.id)throw Error(typeof r?.createPost?.message==="string"?r.createPost.message:JSON.stringify(r?.createPost||r));const{data:up,error:ue}=await supabase.from("content_queue").update({status:"scheduled",buffer_post_ids:{[platform]:p.id},error_message:null}).eq("id",item.id).eq("status","approved").select("id,status,buffer_post_ids").single();if(ue)throw ue;await supabase.from("content_publish_log").insert({queue_id:item.id,platform,channel_id:channel,provider:"buffer",provider_post_id:p.id,status:"scheduled"});
+
 return Response.json({ok:true,queue_id:item.id,platform,buffer_post_id:p.id,status:up?.status,dueAt:p.dueAt,telegramFanout,telegramFanoutErrors})}catch(e){
  const message=e instanceof Error?e.message:String(e);
  const scheduledPostsCap=/scheduled posts limit reached/i.test(message);
