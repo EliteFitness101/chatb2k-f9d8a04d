@@ -11,7 +11,7 @@ function decodePart(value: string) {
 function verifyBridgeToken(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
   const parts = token.split(".");
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const secret = process.env.CHATB2K_GITHUB_BRIDGE_SECRET ?? "";
   if (parts.length !== 3 || !secret) return null;
   const unsigned = parts[0] + "." + parts[1];
   const expected = createHmac("sha256", secret).update(unsigned).digest();
@@ -28,7 +28,7 @@ function verifyBridgeToken(request: Request) {
         !["chatb2k101", "chatb2k110"].includes(sub) ||
         email !== "ceo@resofit.fit" ||
         Number(claims.exp) <= now || Number(claims.exp) - Number(claims.iat) > 300) return null;
-    return { sub, email };
+    return { sub, email, ceoApproval: claims.ceo_approval === true };
   } catch { return null; }
 }
 
@@ -167,8 +167,19 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
         try { body = await request.json(); } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
         const method = String(body.method ?? "GET").toUpperCase();
         const path = String(body.path ?? "");
-        const payload = body.body && typeof body.body === "object" && !Array.isArray(body.body) ? body.body : undefined;
+        const payload = body.body && typeof body.body === "object" && !Array.isArray(body.body) ? body.body as Record<string, unknown> : undefined;
         if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+        const branch = String(payload?.branch ?? "main");
+        if (method !== "GET" && path.includes("/contents/") && branch === "main" && !actor.ceoApproval) {
+          return json({ ok: false, error: "CEO_APPROVAL_REQUIRED_FOR_MAIN_BRANCH_WRITE" }, 403);
+        }
+        const workflowDispatch = path.includes("/actions/workflows/") && path.endsWith("/dispatches");
+        if (workflowDispatch) {
+          const workflowName = path.split("/").slice(-2)[0] ?? "";
+          const production = /deploy|production/i.test(workflowName) || JSON.stringify(payload?.inputs ?? {}).toLowerCase().includes("production");
+          if (production && !actor.ceoApproval) return json({ ok: false, error: "CEO_APPROVAL_REQUIRED_FOR_PRODUCTION_WORKFLOW" }, 403);
+        }
+        if (method === "DELETE" && !actor.ceoApproval) return json({ ok: false, error: "CEO_APPROVAL_REQUIRED_FOR_DELETE" }, 403);
         try {
           const { token, repositories, installationPermissions } = await installationToken();
           if (!validateRepoPath(path, repositories)) return json({ ok: false, error: "REPOSITORY_OR_PATH_NOT_ALLOWLISTED" }, 403);
