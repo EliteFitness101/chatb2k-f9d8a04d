@@ -21,12 +21,14 @@ function verifyBridgeToken(request: Request) {
   try {
     const claims = decodePart(parts[1]);
     const now = Math.floor(Date.now() / 1000);
+    const sub = String(claims.sub ?? "");
+    const email = String(claims.email ?? "").toLowerCase();
     if (claims.aud !== "chatb2k-github-app-bridge" ||
         claims.scope !== "chatb2k:github-app:admin" ||
-        !claims.sub || !claims.email ||
-        Number(claims.exp) <= now || Number(claims.exp) - Number(claims.iat) > 300 ||
-        !["ceo@resofit.fit", "resonancefitnesswork@gmail.com"].includes(String(claims.email).toLowerCase())) return null;
-    return { sub: String(claims.sub), email: String(claims.email).toLowerCase() };
+        !["chatb2k101", "chatb2k110"].includes(sub) ||
+        email !== "ceo@resofit.fit" ||
+        Number(claims.exp) <= now || Number(claims.exp) - Number(claims.iat) > 300) return null;
+    return { sub, email };
   } catch { return null; }
 }
 
@@ -113,6 +115,7 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
             configured_repository_allowlist: repositories,
             installed_repositories: installed,
             actor: actor.email,
+            actor_agent_id: actor.sub,
             credential_values_exposed: false,
           });
         } catch (error) {
@@ -154,6 +157,7 @@ export const Route = createFileRoute("/api/internal/chatb2k/github-app")({
             path,
             upstream_status: upstream.status,
             actor: actor.email,
+            actor_agent_id: actor.sub,
             result,
           }, upstream.ok ? 200 : 502);
         } catch (error) {
