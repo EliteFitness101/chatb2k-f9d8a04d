@@ -80,6 +80,15 @@ if(item?.metadata?.fanout_to_telegram===true){
     const idem=`fanout:${item.id}:${d.id}`;
     const{data:existing}=await supabase.from("social_publish_attempts").select("id,queue_id,status").eq("idempotency_key",idem).maybeSingle();
     let childId=existing?.queue_id;
+    // Recover an orphan child row before inserting: the previous execution may have
+    // created the queue row but failed before writing social_publish_attempts.
+    if(!childId){
+      const{data:orphan,error:oe}=await supabase.from("content_queue").select("id")
+        .contains("metadata",{source_queue_id:item.id,social_destination_id:d.id})
+        .eq("metadata->>distribution_fanout","true").maybeSingle();
+      if(oe){telegramFanoutErrors.push({destination_id:d.id,error:String(oe.message||oe)});continue;}
+      childId=orphan?.id;
+    }
     if(!childId){
       const{data:child,error:ce}=await supabase.from("content_queue").insert({
         sku:item.sku,title:item.title,asset_url:item.asset_url,public_id:item.public_id,caption:item.caption,
@@ -88,11 +97,22 @@ if(item?.metadata?.fanout_to_telegram===true){
       }).select("id").single();
       if(ce){telegramFanoutErrors.push({destination_id:d.id,error:String(ce.message||ce)});continue;}
       childId=child.id;
+    }
+    if(!existing){
       const{error:ae}=await supabase.from("social_publish_attempts").insert({
         queue_id:childId,provider:"telegram",platform:d.platform||"telegram",destination_id:d.id,
         idempotency_key:idem,status:"queued",attempt_count:0,response_metadata:{source_queue_id:item.id,buffer_post_id:p.id}
       });
-      if(ae){telegramFanoutErrors.push({destination_id:d.id,error:String(ae.message||ae)});continue;}
+      if(ae){
+        // A concurrent retry may have inserted the idempotency record. Continue only
+        // when read-back proves that it points at this exact child queue row.
+        const{data:recovered}=await supabase.from("social_publish_attempts").select("id,queue_id,status")
+          .eq("idempotency_key",idem).maybeSingle();
+        if(String(recovered?.queue_id||"")!==String(childId)){
+          telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,error:String(ae.message||ae)});
+          continue;
+        }
+      }
     }
     try{
       const secret=await cronSecret();
@@ -100,8 +120,14 @@ if(item?.metadata?.fanout_to_telegram===true){
         method:"POST",headers:{"content-type":"application/json","x-social-cron-secret":secret},
         body:JSON.stringify({id:childId})
       });
-      const sj=await sr.json().catch(()=>({}));
-      telegramFanout.push({destination_id:d.id,queue_id:childId,status:sj?.status||"queued",message_id:sj?.message_id||null});
+      const responseText=await sr.text();
+      let sj:any;
+      try{sj=JSON.parse(responseText)}catch{sj={raw:responseText.slice(0,500)}}
+      if(!sr.ok){
+        telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,http_status:sr.status,error:String(sj?.error||sj?.message||sj?.raw||"social-publisher returned a non-2xx response")});
+        continue;
+      }
+      telegramFanout.push({destination_id:d.id,queue_id:childId,status:sj?.status||"accepted",message_id:sj?.message_id||null,http_status:sr.status});
     }catch(e){telegramFanoutErrors.push({destination_id:d.id,queue_id:childId,error:e instanceof Error?e.message:String(e)});}
   }
 }
