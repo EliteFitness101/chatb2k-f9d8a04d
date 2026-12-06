@@ -258,7 +258,7 @@ function NoCappnAgencyWorkspace() {
       </section>
 
       {!agencies.length ? (
-        <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
+        <section id="register-agency" className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
           <h2 className="text-lg font-semibold">Register your agency</h2>
           <p className="mt-1 text-sm text-muted-foreground">Create the agency workspace. A ResoFit operator must verify host ownership before campaign creation is enabled.</p>
           <form onSubmit={onCreateAgency} className="mt-4 grid gap-3 sm:grid-cols-2">
