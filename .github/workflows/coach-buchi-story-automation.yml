@@ -1,10 +1,6 @@
 name: Coach Buchi Story -> ChatB2K -> FFmpeg -> Buffer
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/coach-buchi-story-automation.yml"
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
