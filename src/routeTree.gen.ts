@@ -53,6 +53,9 @@ import { Route as ApiPublicWebhooksFlutterwaveRouteImport } from './routes/api/p
 import { Route as ApiPublicWebhooksCryptoRouteImport } from './routes/api/public/webhooks/crypto'
 import { Route as ApiPublicHooksOpsAutomationRouteImport } from './routes/api/public/hooks/ops-automation'
 import { Route as ApiPublicHooksCheckoutAbandonmentRouteImport } from './routes/api/public/hooks/checkout-abandonment'
+import { Route as ApiBufferPublishRouteImport } from './routes/api/buffer/publish'
+import { Route as ApiBufferOauthStartRouteImport } from './routes/api/buffer/oauth/start'
+import { Route as ApiBufferOauthCallbackRouteImport } from './routes/api/buffer/oauth/callback'
 
 const SuccessRoute = SuccessRouteImport.update({
   id: '/success',
@@ -193,6 +196,21 @@ const ApiPublicPaystackWebhookRoute =
 const ApiPublicFunnelEventRoute = ApiPublicFunnelEventRouteImport.update({
   id: '/api/public/funnel-event',
   path: '/api/public/funnel-event',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBufferPublishRoute = ApiBufferPublishRouteImport.update({
+  id: '/api/buffer/publish',
+  path: '/api/buffer/publish',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBufferOauthStartRoute = ApiBufferOauthStartRouteImport.update({
+  id: '/api/buffer/oauth/start',
+  path: '/api/buffer/oauth/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBufferOauthCallbackRoute = ApiBufferOauthCallbackRouteImport.update({
+  id: '/api/buffer/oauth/callback',
+  path: '/api/buffer/oauth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAdminRevenueAiRoute =
@@ -584,6 +602,9 @@ export interface RootRouteChildren {
   ShopifyRoute: typeof ShopifyRoute
   SuccessRoute: typeof SuccessRoute
   ApiPublicFunnelEventRoute: typeof ApiPublicFunnelEventRoute
+  ApiBufferPublishRoute: typeof ApiBufferPublishRoute
+  ApiBufferOauthStartRoute: typeof ApiBufferOauthStartRoute
+  ApiBufferOauthCallbackRoute: typeof ApiBufferOauthCallbackRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
   ApiPublicHooksCheckoutAbandonmentRoute: typeof ApiPublicHooksCheckoutAbandonmentRoute
   ApiPublicHooksOpsAutomationRoute: typeof ApiPublicHooksOpsAutomationRoute
@@ -791,6 +812,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFunnelEventRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/buffer/publish': {
+      id: '/api/buffer/publish'
+      path: '/api/buffer/publish'
+      fullPath: '/api/buffer/publish'
+      preLoaderRoute: typeof ApiBufferPublishRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/buffer/oauth/start': {
+      id: '/api/buffer/oauth/start'
+      path: '/api/buffer/oauth/start'
+      fullPath: '/api/buffer/oauth/start'
+      preLoaderRoute: typeof ApiBufferOauthStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/buffer/oauth/callback': {
+      id: '/api/buffer/oauth/callback'
+      path: '/api/buffer/oauth/callback'
+      fullPath: '/api/buffer/oauth/callback'
+      preLoaderRoute: typeof ApiBufferOauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/admin/revenue-ai': {
       id: '/_authenticated/admin/revenue-ai'
       path: '/revenue-ai'
@@ -990,6 +1032,9 @@ const rootRouteChildren: RootRouteChildren = {
   ShopifyRoute: ShopifyRoute,
   SuccessRoute: SuccessRoute,
   ApiPublicFunnelEventRoute: ApiPublicFunnelEventRoute,
+  ApiBufferPublishRoute: ApiBufferPublishRoute,
+  ApiBufferOauthStartRoute: ApiBufferOauthStartRoute,
+  ApiBufferOauthCallbackRoute: ApiBufferOauthCallbackRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
   ApiPublicHooksCheckoutAbandonmentRoute:
     ApiPublicHooksCheckoutAbandonmentRoute,
