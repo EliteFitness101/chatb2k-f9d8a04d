@@ -28,7 +28,7 @@ const response = await fetch(endpoint, {
   method: "POST",
   headers: { authorization: `Bearer ${oidc.value}`, "content-type": "application/json" },
   body: JSON.stringify({ version: manifest.version, nodes: manifest.nodes, bindings: [...manifest.nodes, ...manifest.integrations, ...manifest.crons] }),
-  signal: AbortSignal.timeout(45000)
+  signal: AbortSignal.timeout(120000)
 });
 const body = await response.json().catch(() => ({}));
 if (!response.ok || body.ok !== true) throw new Error(`Registry sync failed: HTTP ${response.status}; outcome=${body.outcome || body.error || "unknown"}`);
