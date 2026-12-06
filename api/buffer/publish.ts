@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "../../src/integrations/supabase/client.server.ts";
-import { decryptBufferTokens, encryptBufferTokens, bufferGraphQL } from "../../src/lib/buffer-oauth.server";
+import { decryptBufferTokens, encryptBufferTokens, bufferGraphQL } from "../../src/lib/buffer-oauth.server.ts";
 
 type PublishResult = { createPost: { __typename: string; message?: string; post?: { id: string; dueAt?: string | null; status?: string } } };
 
