@@ -121,8 +121,9 @@ jobs:
           set -euo pipefail
           EPISODE="$(cat /tmp/episode-id)"
           jq --arg episode_id "${EPISODE}"              --arg asset_url "$(jq -r '.mp4' /tmp/blob.json)"              --arg thumbnail_url "$(jq -r '.jpg' /tmp/blob.json)"              --arg subtitle_url "$(jq -r '.srt' /tmp/blob.json)"              '{episode_id:$episode_id,asset_url:$asset_url,thumbnail_url:$thumbnail_url,subtitle_url:$subtitle_url,ffmpeg_version:"7.x",metadata:{workflow:"coach-buchi-story-autopilot",target:"1080x1920",fps:30}}' > /tmp/render.json
-          curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_RENDER_COMPLETE}"             -H "Authorization: Bearer ${OIDC_TOKEN}"             -H "content-type: application/json"             --data-binary @/tmp/render.json > /tmp/render-result.json
+          HTTP_STATUS="$(curl -sS -o /tmp/render-result.json -w '%{http_code}' -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_RENDER_COMPLETE}"             -H "Authorization: Bearer ${OIDC_TOKEN}"             -H "content-type: application/json"             --data-binary @/tmp/render.json)"
           cat /tmp/render-result.json
+          if [ "${HTTP_STATUS}" != "200" ]; then echo "::error::Render completion returned HTTP ${HTTP_STATUS}"; exit 1; fi
           jq -r '.queued[]?.id' /tmp/render-result.json > /tmp/queue-ids
 
       - name: Hand queued story posts to existing Buffer publisher
