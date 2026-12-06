@@ -1,12 +1,17 @@
 name: Coach Buchi Story -> ChatB2K -> FFmpeg -> Buffer
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/coach-buchi-story-automation.yml"
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   SUPABASE_FUNCTION_BASE: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1
@@ -27,14 +32,21 @@ jobs:
           sudo apt-get install -y -qq ffmpeg fonts-noto-core jq python3
           npm install --no-save --no-package-lock @vercel/blob
 
-      - name: Generate next canonical story episode with ChatB2K + Gemini
-        id: generate
+      - name: Validate existing Vercel Blob upload credential
         env:
-          CONTENT_CRON_SECRET: ${{ secrets.CONTENT_CRON_SECRET }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "${CONTENT_CRON_SECRET}" || { echo "::error::CONTENT_CRON_SECRET is missing"; exit 1; }
-          curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_GENERATOR}"             -H "x-content-cron-secret: ${CONTENT_CRON_SECRET}"             -H "content-type: application/json"             -d '{}' > /tmp/story.json
+          test -n "${BLOB_READ_WRITE_TOKEN}" || { echo "::error::BLOB_READ_WRITE_TOKEN is missing"; exit 1; }
+
+      - name: Generate next canonical story episode with ChatB2K + Gemini
+        id: generate
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-story-automation" | jq -r '.value')"
+          test -n "${OIDC_TOKEN}" || { echo "::error::GitHub OIDC token was not issued"; exit 1; }
+          echo "OIDC_TOKEN=${OIDC_TOKEN}" >> "$GITHUB_ENV"
+          curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_GENERATOR}"             -H "Authorization: Bearer ${OIDC_TOKEN}"             -H "content-type: application/json"             -d '{}' > /tmp/story.json
           cat /tmp/story.json
           CREATED="$(jq -r '.created // 0' /tmp/story.json)"
           if [ "${CREATED}" != "1" ]; then
@@ -105,24 +117,20 @@ jobs:
 
       - name: Complete render and enqueue existing Buffer publisher
         if: steps.generate.outputs.created == 'true'
-        env:
-          CONTENT_CRON_SECRET: ${{ secrets.CONTENT_CRON_SECRET }}
         run: |
           set -euo pipefail
           EPISODE="$(cat /tmp/episode-id)"
           jq --arg episode_id "${EPISODE}"              --arg asset_url "$(jq -r '.mp4' /tmp/blob.json)"              --arg thumbnail_url "$(jq -r '.jpg' /tmp/blob.json)"              --arg subtitle_url "$(jq -r '.srt' /tmp/blob.json)"              '{episode_id:$episode_id,asset_url:$asset_url,thumbnail_url:$thumbnail_url,subtitle_url:$subtitle_url,ffmpeg_version:"7.x",metadata:{workflow:"coach-buchi-story-autopilot",target:"1080x1920",fps:30}}' > /tmp/render.json
-          curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_RENDER_COMPLETE}"             -H "x-content-cron-secret: ${CONTENT_CRON_SECRET}"             -H "content-type: application/json"             --data-binary @/tmp/render.json > /tmp/render-result.json
+          curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${STORY_RENDER_COMPLETE}"             -H "Authorization: Bearer ${OIDC_TOKEN}"             -H "content-type: application/json"             --data-binary @/tmp/render.json > /tmp/render-result.json
           cat /tmp/render-result.json
           jq -r '.queued[]?.id' /tmp/render-result.json > /tmp/queue-ids
 
       - name: Hand queued story posts to existing Buffer publisher
         if: steps.generate.outputs.created == 'true'
-        env:
-          CONTENT_CRON_SECRET: ${{ secrets.CONTENT_CRON_SECRET }}
         run: |
           set -euo pipefail
           while IFS= read -r ID; do
             [ -z "${ID}" ] && continue
-            curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${BUFFER_PUBLISHER}"               -H "x-buffer-cron-secret: ${CONTENT_CRON_SECRET}"               -H "content-type: application/json"               -d "{\"id\":\"${ID}\"}"
+            curl -fsS -X POST "${SUPABASE_FUNCTION_BASE}/${BUFFER_PUBLISHER}"               -H "Authorization: Bearer ${OIDC_TOKEN}"               -H "content-type: application/json"               -d "{\"id\":\"${ID}\"}"
             echo
           done < /tmp/queue-ids
