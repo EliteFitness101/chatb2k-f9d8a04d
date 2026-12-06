@@ -20,6 +20,10 @@ API_ROOT = "https://api.firecrawl.dev/v2"
 OUTPUT = os.environ.get("FIRECRAWL_REPORT_PATH", "/tmp/bigo-firecrawl-report.json")
 VALID_OPS = {"scrape", "crawl", "map", "search", "extract"}
 
+# Keep all Firecrawl API calls below the observed provider rate-limit window.
+MIN_API_REQUEST_INTERVAL_SECONDS = 7.0
+_last_api_request_at = 0.0
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -63,7 +67,12 @@ def api_request(method, path, payload=None):
         return error.code, body
 
 def request_with_backoff(method, path, payload=None):
+    global _last_api_request_at
     for attempt in range(3):
+        wait = MIN_API_REQUEST_INTERVAL_SECONDS - (time.monotonic() - _last_api_request_at)
+        if wait > 0:
+            time.sleep(wait)
+        _last_api_request_at = time.monotonic()
         status, body = api_request(method, path, payload)
         if status != 429 and status < 500:
             return status, body
