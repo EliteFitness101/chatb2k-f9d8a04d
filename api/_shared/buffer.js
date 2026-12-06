@@ -29,8 +29,8 @@ function sessionAccessToken(header) {
 }
 export async function authenticatedUser(cookieHeader) {
   const accessToken = sessionAccessToken(cookieHeader);
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.CHATB2K_SUPABASE_URL ?? process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+  const key = process.env.CHATB2K_SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (!accessToken || !url || !key) return null;
   const supabase = createClient(url, key, {
     global: { headers: { Authorization: "Bearer " + accessToken } },
