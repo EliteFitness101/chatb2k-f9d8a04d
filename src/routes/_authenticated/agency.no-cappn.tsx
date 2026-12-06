@@ -198,7 +198,7 @@ function NoCappnAgencyWorkspace() {
               <li>• Draft campaign setup</li>
               <li>• Host verification required for activation</li>
             </ul>
-            <a href="#register-agency" className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Start free</a>
+            {!agencies.length ? <a href="#register-agency" className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Start free</a> : <span className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm text-muted-foreground">Workspace access available</span>}
           </article>
 
           <article className="min-w-[min(82vw,260px)] flex-1 snap-start rounded-lg border border-gold/60 bg-gold/5 p-4">
