@@ -188,7 +188,7 @@ function NoCappnAgencyWorkspace() {
         </div>
 
         <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3" aria-label="Membership tiers">
-          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+          <article className="min-w-[min(82vw,260px)] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
             <p className="text-xs text-muted-foreground">Free · no card required</p>
             <h3 className="mt-2 font-semibold">Free Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$0</p>
@@ -201,7 +201,7 @@ function NoCappnAgencyWorkspace() {
             <a href="#register-agency" className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Start free</a>
           </article>
 
-          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-gold/60 bg-gold/5 p-4">
+          <article className="min-w-[min(82vw,260px)] flex-1 snap-start rounded-lg border border-gold/60 bg-gold/5 p-4">
             <p className="text-xs text-gold">7-day trial · planned onboarding</p>
             <h3 className="mt-2 font-semibold">Agency Workspace Trial</h3>
             <p className="mt-2 text-2xl font-semibold">$0 <span className="text-xs font-normal text-muted-foreground">for 7 days</span></p>
@@ -214,7 +214,7 @@ function NoCappnAgencyWorkspace() {
             <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full border border-gold/60 px-4 py-2 text-sm font-semibold">Request trial review</a>
           </article>
 
-          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+          <article className="min-w-[min(82vw,260px)] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
             <p className="text-xs text-muted-foreground">Monthly · direct checkout</p>
             <h3 className="mt-2 font-semibold">Creator Pro</h3>
             <p className="mt-2 text-2xl font-semibold">$19<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
@@ -227,7 +227,7 @@ function NoCappnAgencyWorkspace() {
             <a href="https://elite.resofit.fit/checkout?offer=creator-pro" target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Continue to checkout</a>
           </article>
 
-          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+          <article className="min-w-[min(82vw,260px)] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
             <p className="text-xs text-muted-foreground">Consultation · written proposal</p>
             <h3 className="mt-2 font-semibold">Enterprise Production</h3>
             <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
