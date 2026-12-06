@@ -181,37 +181,80 @@ function NoCappnAgencyWorkspace() {
       </header>
 
       <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/35 p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
-            <h2 className="mt-2 text-xl font-semibold">Choose your service level</h2>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Payments are handled through the existing Elite checkout and Paystack flow. Agency plans begin with a consultation and written proposal; no agency charge is taken before the scope and fee are accepted.</p>
-          </div>
+        <div className="space-y-2">
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
+          <h2 className="text-xl font-semibold">Choose your service level</h2>
+          <p className="max-w-3xl text-sm text-muted-foreground">Compare access before you commit. Direct monthly checkout uses the existing Paystack flow. Agency plans remain consultation-first until their dedicated subscription onboarding is verified.</p>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-3">
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
-            <p className="text-xs text-muted-foreground">One-time</p>
-            <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
-            <p className="mt-2 text-2xl font-semibold">$49</p>
-            <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Open secure checkout</a>
+
+        <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3" aria-label="Membership tiers">
+          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">Free · no card required</p>
+            <h3 className="mt-2 font-semibold">Free Workspace</h3>
+            <p className="mt-2 text-2xl font-semibold">$0</p>
+            <p className="mt-1 min-h-10 text-xs text-muted-foreground">Register an agency workspace and prepare draft campaigns.</p>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>• Agency workspace registration</li>
+              <li>• Draft campaign setup</li>
+              <li>• Host verification required for activation</li>
+            </ul>
+            <a href="#register-agency" className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Start free</a>
           </article>
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
-            <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
-            <h3 className="mt-2 font-semibold">Agency Workspace</h3>
-            <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
-            <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+
+          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-gold/60 bg-gold/5 p-4">
+            <p className="text-xs text-gold">7-day trial · planned onboarding</p>
+            <h3 className="mt-2 font-semibold">Agency Workspace Trial</h3>
+            <p className="mt-2 text-2xl font-semibold">$0 <span className="text-xs font-normal text-muted-foreground">for 7 days</span></p>
+            <p className="mt-1 min-h-10 text-xs text-muted-foreground">Proposed renewal: $99/month, only after trial billing is approved.</p>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>• Agency workspace and creator operations</li>
+              <li>• 7-day evaluation period</li>
+              <li>• Card verification and auto-renewal are not yet enabled</li>
+            </ul>
+            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full border border-gold/60 px-4 py-2 text-sm font-semibold">Request trial review</a>
           </article>
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
-            <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
-            <h3 className="mt-2 font-semibold">Agency Production</h3>
+
+          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">Monthly · direct checkout</p>
+            <h3 className="mt-2 font-semibold">Creator Pro</h3>
+            <p className="mt-2 text-2xl font-semibold">$19<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
+            <p className="mt-1 min-h-10 text-xs text-muted-foreground">Existing Creator Pro subscription offer.</p>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>• Monthly recurring checkout</li>
+              <li>• Paystack-hosted payment authorization</li>
+              <li>• NGN amount calculated using the live FX quote</li>
+            </ul>
+            <a href="https://elite.resofit.fit/checkout?offer=creator-pro" target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Continue to checkout</a>
+          </article>
+
+          <article className="min-w-[ min(82vw, 260px) ] flex-1 snap-start rounded-lg border border-[var(--glass-border)] p-4">
+            <p className="text-xs text-muted-foreground">Consultation · written proposal</p>
+            <h3 className="mt-2 font-semibold">Enterprise Production</h3>
             <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
-            <p className="mt-1 text-xs text-muted-foreground">Managed content production and operations</p>
-            <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+            <p className="mt-1 min-h-10 text-xs text-muted-foreground">Managed content production and operations, scoped before billing.</p>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>• Production retainer proposal</li>
+              <li>• Scope and deliverables confirmed in writing</li>
+              <li>• No direct charge before acceptance</li>
+            </ul>
+            <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
           </article>
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">The final NGN amount for direct checkout is calculated by the secure checkout using its current FX quote. Agency fees are confirmed in the written proposal before payment.</p>
+
+        <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--glass-border)]">
+          <table className="w-full min-w-[620px] text-left text-xs">
+            <thead className="bg-[var(--ink-soft)] text-muted-foreground">
+              <tr><th className="p-3 font-medium">Feature</th><th className="p-3 font-medium">Free</th><th className="p-3 font-medium">7-day trial</th><th className="p-3 font-medium">Creator Pro</th><th className="p-3 font-medium">Enterprise</th></tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--glass-border)]">
+              <tr><th className="p-3 font-medium">Workspace access</th><td className="p-3">Yes</td><td className="p-3">On approval</td><td className="p-3">Existing offer</td><td className="p-3">Scoped</td></tr>
+              <tr><th className="p-3 font-medium">Campaign drafts</th><td className="p-3">Yes</td><td className="p-3">Yes</td><td className="p-3">Offer dependent</td><td className="p-3">Scoped</td></tr>
+              <tr><th className="p-3 font-medium">Recurring billing</th><td className="p-3">No</td><td className="p-3">Not enabled</td><td className="p-3">Paystack checkout</td><td className="p-3">After proposal</td></tr>
+              <tr><th className="p-3 font-medium">Price</th><td className="p-3">$0</td><td className="p-3">$99/mo after approval</td><td className="p-3">$19/mo</td><td className="p-3">$300/mo proposal</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground">The trial card above is a clearly labelled request-only preview, not an active subscription. Zero-charge card verification, recurring consent capture, renewal scheduling and cancellation handling must pass verification before it can be enabled. The existing $99 and $300 agency checkout restrictions remain unchanged. All direct-checkout NGN totals continue to be calculated by the secure checkout using its current FX quote.</p>
       </section>
 
       {!agencies.length ? (
