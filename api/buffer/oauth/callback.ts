@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../../../src/integrations/supabase/client.server.ts";
+import { supabaseAdmin } from "../../../_shared/supabase.ts";
 import { authenticatedUser, bufferGraphQL, encryptBufferTokens } from "../../../src/lib/buffer-oauth.server.ts";
 
 function readCookie(header: string, name: string) {
