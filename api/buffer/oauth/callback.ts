@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "../../../src/integrations/supabase/client.server.ts";
-import { authenticatedUser, bufferGraphQL, encryptBufferTokens } from "../../../src/lib/buffer-oauth.server";
+import { authenticatedUser, bufferGraphQL, encryptBufferTokens } from "../../../src/lib/buffer-oauth.server.ts";
 
 function readCookie(header: string, name: string) {
   const entry = header.split(";").map((v) => v.trim()).find((v) => v.startsWith(name + "="));
