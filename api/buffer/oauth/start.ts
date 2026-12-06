@@ -1,4 +1,4 @@
-import { authenticatedUser } from "../../../src/lib/buffer-oauth.server.ts";
+import { authenticatedUser } from "../../../_shared/buffer.ts";
 
 const CALLBACK = "https://chatb2k.resofit.fit/api/buffer/oauth/callback";
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
