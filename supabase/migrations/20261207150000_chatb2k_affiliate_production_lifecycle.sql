@@ -667,8 +667,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $
-declare
+as $body$1declare
   v_admin uuid := auth.uid();
   v_id uuid;
 begin
@@ -688,7 +687,7 @@ begin
   if v_id is null then raise exception 'affiliate_recovery_not_found'; end if;
   return v_id;
 end;
-$;
+$body$;
 
 create or replace function public.chatb2k_record_affiliate_refund(
   p_transaction_reference text,
@@ -819,8 +818,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
-declare
+as $body$1declare
   v_payment public.payments%rowtype;
   v_attribution public.chatb2k_referral_attributions%rowtype;
   v_event_id uuid;
@@ -888,7 +886,7 @@ begin
 
   return jsonb_build_object('received',true,'commission_status','disputed','resolution',p_resolution);
 end;
-$;
+$body$;
 
 revoke all on function public.chatb2k_record_affiliate_refund(text,text,text,text,text,numeric,numeric,boolean) from public,anon,authenticated;
 grant execute on function public.chatb2k_record_affiliate_refund(text,text,text,text,text,numeric,numeric,boolean) to service_role;
