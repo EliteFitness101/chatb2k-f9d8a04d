@@ -299,6 +299,27 @@ const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
 if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
  const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
+ if(typeof event.event==="string"&&event.event.startsWith("refund.")&&agencyResult.body?.ignored===true){
+  const transactionReference=String(eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
+  if(!transactionReference)return json({received:true,ignored:true,reason:"refund_transaction_reference_missing"});
+  const refundStatus=String(eliteData?.status??event.event.slice("refund.".length)).toLowerCase();
+  const providerEventId=String(eliteData?.id??eliteData?.refund_reference??await sha256(JSON.stringify(event)));
+  const amountKobo=Number(eliteData?.deducted_amount??eliteData?.amount??0);
+  const originalAmountKobo=Number(eliteData?.transaction?.amount??0);
+  const fullyDeducted=eliteData?.fully_deducted===true||(originalAmountKobo>0&&amountKobo>=originalAmountKobo);
+  const {data:refundResult,error:refundError}=await eliteAdmin.rpc("chatb2k_record_affiliate_refund",{
+   p_transaction_reference:transactionReference,
+   p_provider_event_id:providerEventId,
+   p_event_type:String(event.event),
+   p_refund_reference:String(eliteData?.refund_reference??eliteData?.id??""),
+   p_refund_status:refundStatus,
+   p_amount_kobo:Number.isFinite(amountKobo)?amountKobo:0,
+   p_original_amount_kobo:Number.isFinite(originalAmountKobo)?originalAmountKobo:0,
+   p_fully_deducted:fullyDeducted
+  });
+  if(refundError)throw refundError;
+  return json(refundResult??{received:true,refund_status:refundStatus});
+ }
  return json(agencyResult.body,agencyResult.status);
 }
 const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,reference:string)=>{
