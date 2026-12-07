@@ -206,6 +206,38 @@ join public.profiles referrer on referrer.ref_id = referred.referred_by
 where referred.referred_by is not null and referred.id <> referrer.id
 on conflict (referred_id) do nothing;
 
+create or replace function public.capture_profile_referral_from_auth_metadata()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $capture$
+declare
+  v_ref_code text;
+begin
+  if new.referred_by is not null then return new; end if;
+  select nullif(u.raw_user_meta_data->>'ref_code','')
+    into v_ref_code
+  from auth.users u
+  where u.id=new.id;
+  if v_ref_code is null or v_ref_code=new.ref_id then return new; end if;
+  if exists (
+    select 1 from public.profiles p
+    where p.ref_id=v_ref_code and p.id<>new.id
+  ) then
+    update public.profiles
+    set referred_by=v_ref_code
+    where id=new.id and referred_by is null;
+  end if;
+  return new;
+end;
+$capture$;
+
+drop trigger if exists trg_capture_profile_referral_from_auth_metadata on public.profiles;
+create trigger trg_capture_profile_referral_from_auth_metadata
+after insert on public.profiles
+for each row execute function public.capture_profile_referral_from_auth_metadata();
+
 create or replace function public.sync_affiliate_application_role()
 returns trigger
 language plpgsql
