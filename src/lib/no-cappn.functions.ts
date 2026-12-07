@@ -13,7 +13,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
-    const [sources, captureJobs, highlights, assets, queue, agencies, workflowRuns, bufferConnections, destinations, approvals, publishReceipts] = await Promise.all([
+    const [sources, captureJobs, highlights, assets, queue, agencies, workflowRuns, bufferConnections, destinations, approvals, campaignAssetReviews, publishReceipts] = await Promise.all([
       db.from("bigo_sources")
         .select("id,bigo_id,display_name,active,capture_enabled")
         .order("display_name", { ascending: true })
@@ -51,6 +51,9 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         .eq("active", true).order("provider").limit(100),
       db.from("no_cappn_approval_events")
         .select("id,decision,created_at").order("created_at", { ascending: false }).limit(100),
+      db.from("no_cappn_campaign_assets")
+        .select("id,approval_status,reviewed_at,created_at")
+        .order("created_at", { ascending: false }).limit(100),
       db.from("content_publish_log")
         .select("id,platform,provider,status,published_at,created_at,error_message")
         .order("created_at", { ascending: false }).limit(100),
@@ -67,6 +70,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
       bufferConnections.error ? { source: "Buffer OAuth connections", message: bufferConnections.error.message } : null,
       destinations.error ? { source: "Social destinations", message: destinations.error.message } : null,
       approvals.error ? { source: "Approval events", message: approvals.error.message } : null,
+      campaignAssetReviews.error ? { source: "Campaign asset reviews", message: campaignAssetReviews.error.message } : null,
       publishReceipts.error ? { source: "Publish receipts", message: publishReceipts.error.message } : null,
     ].filter(Boolean) as { source: string; message: string }[];
 
@@ -153,6 +157,9 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         recent: approvals.data ?? [],
         approved: (approvals.data ?? []).filter((row: Row) => row.decision === "approved").length,
         rejected: (approvals.data ?? []).filter((row: Row) => row.decision === "rejected").length,
+        campaign_assets_approved: (campaignAssetReviews.data ?? []).filter((row: Row) => row.approval_status === "approved").length,
+        campaign_assets_rejected: (campaignAssetReviews.data ?? []).filter((row: Row) => row.approval_status === "rejected").length,
+        campaign_assets_pending: (campaignAssetReviews.data ?? []).filter((row: Row) => row.approval_status === "pending_review").length,
       },
       publish_receipts: {
         recent: publishReceipts.data ?? [],
@@ -160,7 +167,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         failed: (publishReceipts.data ?? []).filter((row: Row) => row.status === "failed").length,
       },
       archive: {
-        dropbox_readback_verified: highlightRows.filter((row: Row) => row.metadata?.media_delivery_provider === "dropbox" && row.metadata?.blob_readback_verified === true).length,
+        dropbox_readback_verified: highlightRows.filter((row: Row) => row.metadata?.dropbox_object_readback_verified === true).length,
       },
       errors,
       evidence: {
