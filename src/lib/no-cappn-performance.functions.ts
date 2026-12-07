@@ -28,8 +28,8 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
 
   if (!connection) {
     return { ok: true as const, agencyId, connection: null, organizations: [], channels: [], publications: [], events: [], summary: {
-      published: 0, scheduled: 0, failed: 0, reactions: 0, comments: 0, conversions: 0
-    }, freshness: new Date().toISOString() };
+      published: 0, scheduled: 0, failed: 0, reactions: 0, comments: 0, conversions: null
+    }, conversionTrackingAvailable: false, freshness: new Date().toISOString() };
   }
 
   const [{ data: organizations, error: orgError }, { data: channels, error: channelError },
@@ -53,8 +53,9 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
     failed: rows.filter((r: any) => r.status === "failed" || r.status === "error").length,
     reactions: rows.reduce((n: number, r: any) => n + Number(r.response?.metrics?.reactions ?? 0), 0),
     comments: rows.reduce((n: number, r: any) => n + Number(r.response?.metrics?.comments ?? 0), 0),
-    conversions: (events ?? []).filter((e: any) => ["lead", "qualified_lead", "trial_started", "subscription_started", "purchase", "telegram_join"].includes(e.event_name)).length,
+    conversions: eventError ? null : (events ?? []).filter((e: any) => ["lead", "qualified_lead", "trial_started", "subscription_started", "purchase", "telegram_join"].includes(e.event_name)).length,
   };
+  const conversionTrackingAvailable = !eventError;
   return {
     ok: true as const,
     agencyId,
@@ -64,6 +65,7 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
     publications: rows,
     events: events ?? [],
     summary,
+    conversionTrackingAvailable,
     freshness: new Date().toISOString(),
   };
 }
