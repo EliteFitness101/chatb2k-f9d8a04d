@@ -611,6 +611,8 @@ as $$
 declare
   v_admin uuid := auth.uid();
   v_status text;
+  v_total numeric;
+  v_minimum numeric;
 begin
   if v_admin is null or not public.has_role(v_admin,'admin'::public.app_role) then
     raise exception 'admin_required';
@@ -620,6 +622,40 @@ begin
   from public.chatb2k_affiliate_payout_requests
   where id=p_request_id for update;
   if v_status not in ('requested','on_hold') then raise exception 'payout_request_not_reviewable'; end if;
+
+  if p_decision='approved' then
+    if exists (
+      select 1 from public.chatb2k_affiliate_payout_items i
+      join public.chatb2k_referral_attributions a on a.id=i.attribution_id
+      where i.payout_request_id=p_request_id and i.released_at is null
+        and a.status in ('recovery_required','disputed','reversed')
+    ) then raise exception 'affiliate_recovery_or_dispute_hold'; end if;
+
+    update public.chatb2k_affiliate_payout_items i
+    set commission_amount_ngn=round(greatest(0,a.commission_ngn-coalesce(a.reversed_commission_ngn,0)),2)
+    from public.chatb2k_referral_attributions a
+    where a.id=i.attribution_id and i.payout_request_id=p_request_id
+      and i.released_at is null
+      and a.commission_ngn>coalesce(a.reversed_commission_ngn,0);
+
+    update public.chatb2k_affiliate_payout_items i
+    set released_at=now()
+    from public.chatb2k_referral_attributions a
+    where a.id=i.attribution_id and i.payout_request_id=p_request_id
+      and i.released_at is null
+      and a.commission_ngn<=coalesce(a.reversed_commission_ngn,0);
+
+    select coalesce(sum(i.commission_amount_ngn),0) into v_total
+    from public.chatb2k_affiliate_payout_items i
+    where i.payout_request_id=p_request_id and i.released_at is null;
+    select coalesce(max(payout_min_ngn),5000) into v_minimum
+    from public.chatb2k_commission_rules where active=true;
+    if v_total<v_minimum then raise exception 'payout_minimum_not_met_after_reversal'; end if;
+
+    update public.chatb2k_affiliate_payout_requests
+    set amount_ngn=round(v_total,2)
+    where id=p_request_id;
+  end if;
 
   update public.chatb2k_affiliate_payout_requests
   set status=p_decision,reviewed_by=v_admin,reviewed_at=now(),
@@ -816,7 +852,7 @@ begin
   update public.chatb2k_referral_attributions
   set reversed_amount_ngn=least(v_original_ngn,coalesce(reversed_amount_ngn,0)+v_refund_ngn),
       reversed_commission_ngn=least(commission_ngn,coalesce(reversed_commission_ngn,0)+v_reversed_commission),
-      refund_reference=p_refund_reference,refund_status='processed',
+      refund_reference=p_refund_reference,refund_status='processed',status_before_dispute=null,
       status=case
         when v_paid or v_reserved then 'recovery_required'
         when v_full then 'reversed'
