@@ -55,7 +55,11 @@ alter table public.chatb2k_referral_attributions
   add column if not exists reversed_amount_ngn numeric(14,2) not null default 0,
   add column if not exists reversed_commission_ngn numeric(14,2) not null default 0,
   add column if not exists refund_reference text,
-  add column if not exists refund_status text;
+  add column if not exists refund_status text,
+  add column if not exists status_before_dispute text,
+  add column if not exists recovery_resolution text,
+  add column if not exists recovery_resolved_by uuid references public.profiles(id),
+  add column if not exists recovery_resolved_at timestamptz;
 
 create table if not exists public.chatb2k_affiliate_refund_events (
   id uuid primary key default gen_random_uuid(),
@@ -78,8 +82,22 @@ alter table public.chatb2k_affiliate_payout_requests enable row level security;
 alter table public.chatb2k_affiliate_payout_items enable row level security;
 alter table public.chatb2k_affiliate_refund_events enable row level security;
 
+create table if not exists public.chatb2k_affiliate_dispute_events (
+  id uuid primary key default gen_random_uuid(),
+  payment_id uuid not null references public.payments(id) on delete restrict,
+  provider_event_id text not null,
+  event_type text not null,
+  dispute_status text,
+  resolution text,
+  created_at timestamptz not null default now(),
+  constraint chatb2k_affiliate_dispute_events_provider_event_key unique(provider_event_id,event_type)
+);
+create index if not exists chatb2k_affiliate_dispute_events_payment_idx
+  on public.chatb2k_affiliate_dispute_events(payment_id,created_at desc);
+alter table public.chatb2k_affiliate_dispute_events enable row level security;
+
 revoke all on public.chatb2k_affiliate_refund_events from anon, authenticated;
-grant all on public.chatb2k_affiliate_refund_events to service_role;
+grant all on public.chatb2k_affiliate_refund_events, public.chatb2k_affiliate_dispute_events to service_role;
 grant select, insert, update on public.chatb2k_affiliate_applications to authenticated;
 grant select on public.chatb2k_affiliate_payout_requests, public.chatb2k_affiliate_payout_items to authenticated;
 
@@ -103,6 +121,11 @@ create policy chatb2k_affiliate_applications_admin_update
   on public.chatb2k_affiliate_applications for update to authenticated
   using (public.has_role((select auth.uid()), 'admin'::public.app_role))
   with check (public.has_role((select auth.uid()), 'admin'::public.app_role));
+
+drop policy if exists chatb2k_affiliate_attributions_admin_read on public.chatb2k_referral_attributions;
+create policy chatb2k_affiliate_attributions_admin_read
+  on public.chatb2k_referral_attributions for select to authenticated
+  using (public.has_role((select auth.uid()), 'admin'::public.app_role));
 
 drop policy if exists chatb2k_affiliate_payout_requests_read_own on public.chatb2k_affiliate_payout_requests;
 create policy chatb2k_affiliate_payout_requests_read_own
@@ -481,6 +504,10 @@ begin
     public.has_role(v_user_id,'referrer'::public.app_role)
     or public.has_role(v_user_id,'ambassador'::public.app_role)
   ) then raise exception 'active_affiliate_required'; end if;
+  if exists (select 1 from public.chatb2k_referral_attributions a
+    where a.referrer_id=v_user_id and a.status='recovery_required') then
+    raise exception 'affiliate_recovery_hold';
+  end if;
 
   select coalesce(max(payout_min_ngn),5000)
     into v_minimum
@@ -575,6 +602,12 @@ begin
     update public.chatb2k_affiliate_payout_items
     set released_at=now()
     where payout_request_id=p_request_id and released_at is null;
+    update public.chatb2k_referral_attributions a
+    set status=case when coalesce(a.reversed_commission_ngn,0)>=a.commission_ngn then 'reversed' else 'partially_reversed' end,
+        updated_at=now()
+    where a.id in (select i.attribution_id from public.chatb2k_affiliate_payout_items i where i.payout_request_id=p_request_id)
+      and a.status='recovery_required'
+      and not exists (select 1 from public.chatb2k_affiliate_payout_items i where i.attribution_id=a.id and i.paid_at is not null);
   end if;
   return p_request_id;
 end;
@@ -624,6 +657,38 @@ begin
   return p_request_id;
 end;
 $$;
+
+create or replace function private.resolve_affiliate_recovery(
+  p_attribution_id uuid,
+  p_resolution text,
+  p_note text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_admin uuid := auth.uid();
+  v_id uuid;
+begin
+  if v_admin is null or not public.has_role(v_admin,'admin'::public.app_role) then
+    raise exception 'admin_required';
+  end if;
+  if p_resolution not in ('recovered','waived') or nullif(trim(coalesce(p_note,'')),'') is null then
+    raise exception 'recovery_resolution_and_audit_note_required';
+  end if;
+  update public.chatb2k_referral_attributions
+  set status=case when coalesce(reversed_commission_ngn,0)>=commission_ngn then 'reversed' else 'partially_reversed' end,
+      recovery_resolution=p_resolution,recovery_resolved_by=v_admin,
+      recovery_resolved_at=now(),attribution_reason=coalesce(attribution_reason,'referral_code')||':recovery_'||p_resolution,
+      updated_at=now()
+  where id=p_attribution_id and status='recovery_required'
+  returning id into v_id;
+  if v_id is null then raise exception 'affiliate_recovery_not_found'; end if;
+  return v_id;
+end;
+$;
 
 create or replace function public.chatb2k_record_affiliate_refund(
   p_transaction_reference text,
@@ -742,8 +807,93 @@ begin
 end;
 $$;
 
+create or replace function public.chatb2k_record_affiliate_dispute(
+  p_transaction_reference text,
+  p_provider_event_id text,
+  p_event_type text,
+  p_dispute_status text,
+  p_resolution text,
+  p_refund_amount_kobo numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_payment public.payments%rowtype;
+  v_attribution public.chatb2k_referral_attributions%rowtype;
+  v_event_id uuid;
+  v_refund_result jsonb;
+  v_original_kobo numeric;
+begin
+  if nullif(trim(coalesce(p_transaction_reference,'')),'') is null
+     or nullif(trim(coalesce(p_provider_event_id,'')),'') is null then
+    raise exception 'dispute_event_identity_required';
+  end if;
+  select * into v_payment from public.payments
+  where paystack_ref=p_transaction_reference for update;
+  if not found then return jsonb_build_object('received',true,'ignored',true,'reason','payment_not_found'); end if;
+
+  insert into public.chatb2k_affiliate_dispute_events(
+    payment_id,provider_event_id,event_type,dispute_status,resolution
+  ) values (
+    v_payment.id,p_provider_event_id,p_event_type,p_dispute_status,p_resolution
+  )
+  on conflict(provider_event_id,event_type) do nothing
+  returning id into v_event_id;
+  if v_event_id is null then return jsonb_build_object('received',true,'duplicate',true); end if;
+
+  select * into v_attribution from public.chatb2k_referral_attributions
+  where payment_id=v_payment.id for update;
+  if not found then return jsonb_build_object('received',true,'commission_attribution',false); end if;
+
+  if p_event_type in ('charge.dispute.create','charge.dispute.remind') then
+    update public.chatb2k_referral_attributions
+    set status_before_dispute=case when status='disputed' then status_before_dispute else status end,
+        status='disputed',updated_at=now()
+    where id=v_attribution.id;
+    update public.chatb2k_affiliate_payout_requests r
+    set status='on_hold',review_note='Paystack dispute open; manual review required.',updated_at=now()
+    where r.id in (
+      select i.payout_request_id from public.chatb2k_affiliate_payout_items i
+      where i.attribution_id=v_attribution.id and i.released_at is null
+    ) and r.status in ('requested','approved');
+    return jsonb_build_object('received',true,'commission_status','disputed');
+  end if;
+
+  if p_event_type='charge.dispute.resolve' and lower(coalesce(p_resolution,''))='declined' then
+    update public.chatb2k_referral_attributions
+    set status=coalesce(status_before_dispute,'pending'),status_before_dispute=null,updated_at=now()
+    where id=v_attribution.id and status='disputed';
+    return jsonb_build_object('received',true,'commission_status','restored_after_dispute');
+  end if;
+
+  if p_event_type='charge.dispute.resolve'
+     and lower(coalesce(p_resolution,'')) in ('merchant-accepted','accepted') then
+    v_original_kobo := coalesce(nullif(v_payment.gross_amount,0),round(v_payment.amount*100));
+    if coalesce(p_refund_amount_kobo,0)>0 then
+      v_refund_result := public.chatb2k_record_affiliate_refund(
+        p_transaction_reference,p_provider_event_id,'charge.dispute.resolve',
+        p_provider_event_id,'processed',p_refund_amount_kobo,v_original_kobo,
+        p_refund_amount_kobo>=v_original_kobo
+      );
+      return v_refund_result || jsonb_build_object('dispute_resolution','merchant-accepted');
+    end if;
+    update public.chatb2k_referral_attributions
+    set status='recovery_required',status_before_dispute=null,updated_at=now()
+    where id=v_attribution.id;
+    return jsonb_build_object('received',true,'commission_status','recovery_required');
+  end if;
+
+  return jsonb_build_object('received',true,'commission_status','disputed','resolution',p_resolution);
+end;
+$;
+
 revoke all on function public.chatb2k_record_affiliate_refund(text,text,text,text,text,numeric,numeric,boolean) from public,anon,authenticated;
 grant execute on function public.chatb2k_record_affiliate_refund(text,text,text,text,text,numeric,numeric,boolean) to service_role;
+revoke all on function public.chatb2k_record_affiliate_dispute(text,text,text,text,text,numeric) from public,anon,authenticated;
+grant execute on function public.chatb2k_record_affiliate_dispute(text,text,text,text,text,numeric) to service_role;
 
 grant usage on schema private to authenticated;
 revoke all on function private.review_affiliate_application(uuid,text,text) from public,anon;
@@ -756,3 +906,36 @@ grant execute on function private.review_affiliate_commission(uuid,text,text) to
 grant execute on function private.request_affiliate_payout() to authenticated;
 grant execute on function private.review_affiliate_payout(uuid,text,text) to authenticated;
 grant execute on function private.record_affiliate_payout_paid(uuid,text,text) to authenticated;
+
+-- Public PostgREST RPC wrappers. The private implementations retain their auth.uid()/role checks.
+create or replace function public.chatb2k_review_affiliate_application(p_user_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security invoker set search_path = ''
+as $ select private.review_affiliate_application(p_user_id,p_decision,p_note); $;
+create or replace function public.chatb2k_review_affiliate_commission(p_attribution_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security invoker set search_path = ''
+as $ select private.review_affiliate_commission(p_attribution_id,p_decision,p_note); $;
+create or replace function public.chatb2k_request_affiliate_payout()
+returns uuid language sql security invoker set search_path = ''
+as $ select private.request_affiliate_payout(); $;
+create or replace function public.chatb2k_review_affiliate_payout(p_request_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security invoker set search_path = ''
+as $ select private.review_affiliate_payout(p_request_id,p_decision,p_note); $;
+create or replace function public.chatb2k_record_affiliate_payout_paid(p_request_id uuid,p_provider_reference text,p_note text default null)
+returns uuid language sql security invoker set search_path = ''
+as $ select private.record_affiliate_payout_paid(p_request_id,p_provider_reference,p_note); $;
+create or replace function public.chatb2k_resolve_affiliate_recovery(p_attribution_id uuid,p_resolution text,p_note text)
+returns uuid language sql security invoker set search_path = ''
+as $ select private.resolve_affiliate_recovery(p_attribution_id,p_resolution,p_note); $;
+
+revoke all on function public.chatb2k_review_affiliate_application(uuid,text,text) from public,anon;
+revoke all on function public.chatb2k_review_affiliate_commission(uuid,text,text) from public,anon;
+revoke all on function public.chatb2k_request_affiliate_payout() from public,anon;
+revoke all on function public.chatb2k_review_affiliate_payout(uuid,text,text) from public,anon;
+revoke all on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) from public,anon;
+revoke all on function public.chatb2k_resolve_affiliate_recovery(uuid,text,text) from public,anon;
+grant execute on function public.chatb2k_review_affiliate_application(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_review_affiliate_commission(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_request_affiliate_payout() to authenticated;
+grant execute on function public.chatb2k_review_affiliate_payout(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_resolve_affiliate_recovery(uuid,text,text) to authenticated;
