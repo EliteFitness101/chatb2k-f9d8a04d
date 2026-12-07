@@ -341,7 +341,7 @@ if(typeof event.event==="string"&&event.event.startsWith("charge.dispute.")){
   p_event_type:String(event.event),
   p_dispute_status:String(eliteData?.status??event.event),
   p_resolution:String(eliteData?.resolution??""),
-  p_refund_amount_kobo:Number(eliteData?.refund_amount??eliteData?.amount??0)
+  p_refund_amount_kobo:Number(eliteData?.refund_amount??0)
  });
  if(disputeError)throw disputeError;
  return json(disputeResult??{received:true});
