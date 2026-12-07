@@ -29,8 +29,8 @@ jobs:
           assert 'async function resolveBigoRights' in pipeline
           assert 'allowed=!!source&&active&&allowlisted' in pipeline
           assert 'rights_evidence:rights.evidence' in pipeline
-          assert 'independent_rights_verified:manifestRights&&allowed' in pipeline
-          assert 'ownership_verified:manifestRights&&allowed' in pipeline
+          assert 'independent_rights_verified:md.rights_independently_verified===true&&allowed' in pipeline
+          assert 'ownership_verified:md.ownership_verified===true&&allowed' in pipeline
           assert 'async function approveAllowlist(' not in pipeline
           assert "'original_url':room_url" in capture
           assert "'source_stream_url':source_stream_url" in capture
@@ -58,6 +58,8 @@ jobs:
           assert 'pipeline_policy_version' not in workflow
           assert 'provenance-config.outcome' not in workflow
           assert 'CAPTURE_STORAGE_ONLY' in workflow
+          assert 'action==="record_workflow_run"' in pipeline
+          assert 'dropbox_object_readback_verified' in capture
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')

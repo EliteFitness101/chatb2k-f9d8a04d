@@ -22,7 +22,7 @@
     },
     "egress_proxy": "Optional BIGO_EGRESS_PROXY GitHub Actions secret; used only for BIGO playback-token, HLS and CDN requests.",
     "credential_storage": "Keep Dropbox OAuth credentials and any optional BIGO session cookie in GitHub Actions encrypted secrets; never store their values in Dropbox manifests or this config.",
-    "storage": "Cloudflare R2 is configured as primary public delivery; Vercel Blob is a per-object fallback; Dropbox is optional secondary archival; Google Drive is optional secondary sync. R2 production read-back remains unverified."
+    "storage": "Dropbox is the verified primary capture archive with API content-hash read-back; Google Drive is a secondary archive/sync destination. Do not describe Cloudflare R2 as the primary archive or claim R2 read-back verification."
   },
   "provenance_fields": [
     "host_id",

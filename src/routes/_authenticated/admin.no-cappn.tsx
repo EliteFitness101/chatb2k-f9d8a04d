@@ -187,13 +187,14 @@ function NoCappnCommandCenter() {
   if (isLoading) return <AdminLoading />;
   if (error || !data || !data.ok) return <AdminGate error={data?.ok === false ? data.error : "No Cappn data could not be loaded."} />;
 
+  const latestRun = data.workflow_runs?.latest;
   const stages = [
-    { title: "BIGO source registry", detail: `${data.sources.active} active · ${data.sources.capture_enabled} capture-enabled`, state: data.sources.capture_enabled > 0 ? "Configured" : "No active capture sources", icon: RadioTower },
-    { title: "BIGO capture job ledger", detail: `${data.capture_jobs.total} recent DB jobs · ${Object.entries(data.capture_jobs.status_counts).map(([status, count]) => `${status}: ${count}`).join(" · ") || "no recorded statuses"}`, state: data.capture_jobs.latest_created_at ? `Latest DB job: ${new Date(data.capture_jobs.latest_created_at).toLocaleString()} · GitHub run receipt not linked` : "No capture job records · GitHub run receipt not linked", icon: Workflow },
-    { title: "Media archive", detail: "Cloudflare R2 primary · media.resofit.fit", state: "Public read-back not verified by this dashboard", icon: Film },
-    { title: "Highlight ingestion", detail: `${data.highlights.processed} recent rows linked to content assets`, state: data.highlights.failed ? `${data.highlights.failed} recent failures` : "Registry connected", icon: Sparkles },
-    { title: "Rights and technical QA", detail: `${eligible} recent assets pass all three publication checks`, state: "Per-asset clearance required", icon: ShieldCheck },
-    { title: "Recruitment distribution", detail: `${data.campaigns.total_recent} recent queue rows`, state: "Publisher receipt required for verified-post status", icon: Users },
+    { title: "Connect integrations", detail: `${data.integrations?.buffer?.verified ?? 0} Buffer account(s) verified · ${data.integrations?.destinations?.length ?? 0} active destinations`, state: (data.integrations?.buffer?.verified ?? 0) > 0 ? "Provider identity verified" : "Buffer connection needs account and verification read-back", icon: RadioTower },
+    { title: "BIGO source registry", detail: `${data.sources.active} active · ${data.sources.capture_enabled} capture-enabled`, state: data.sources.capture_enabled > 0 ? "Registry available" : "No active capture sources", icon: Workflow },
+    { title: "Capture execution", detail: latestRun ? `GitHub run #${latestRun.github_run_id} · ${latestRun.captured_count} captured · ${latestRun.capture_failure_count} failures` : "No persisted GitHub Actions run receipt yet", state: latestRun ? `${latestRun.status} · ${new Date(latestRun.started_at).toLocaleString()}` : "Waiting for the next scheduled or dispatched capture", icon: Sparkles },
+    { title: "Dropbox archive", detail: `${data.archive?.dropbox_readback_verified ?? 0} recent highlight(s) carry Dropbox read-back evidence · latest run ${latestRun?.archive_verified_count ?? 0} verified`, state: "Dropbox primary · Google Drive secondary; object receipts required", icon: Film },
+    { title: "Approve rights and QA", detail: `${eligible} asset(s) pass rights, commercial authorization and technical QA · ${(data.approvals?.approved ?? 0) + (data.approvals?.campaign_assets_approved ?? 0)} approved · ${data.approvals?.campaign_assets_pending ?? 0} awaiting review`, state: "Unapproved assets remain blocked from publishing", icon: ShieldCheck },
+    { title: "Publish and verify", detail: `${data.publish_receipts?.published ?? 0} recent published receipts · ${data.publish_receipts?.failed ?? 0} failures · latest run ${latestRun?.publish_receipt_count ?? 0} successful posts`, state: "Only provider receipts count as published", icon: Users },
   ];
 
   return (
@@ -221,7 +222,7 @@ function NoCappnCommandCenter() {
           <div>
             <p className="text-sm font-medium">Agency tenancy exists; host and campaign activation is pending.</p>
             <p className="text-xs text-muted-foreground mt-1">
-              This route is restricted to ResoFit content operators. The agency schema and membership records exist, but no agency-to-host mappings, campaigns or campaign assets are currently provisioned. Host ownership must be verified with HTTPS evidence before agency campaign use; the shared BIGO source registry and content queue remain operator-managed.
+              This route is restricted to ResoFit content operators. Agency host mappings and campaign assets are tenant-scoped. Host ownership must be verified with HTTPS evidence before campaign use. The shared BIGO registry remains operator-managed; this workspace now surfaces persisted capture, archive, approval and publish receipts separately.
             </p>
           </div>
         </div>

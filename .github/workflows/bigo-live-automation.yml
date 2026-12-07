@@ -98,6 +98,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Persist capture workflow start receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          python3 - <<'PY' > /tmp/no-cappn-run-start.json
+          import json,os,datetime
+          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":"running","started_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
+          PY
+          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-start.json >/dev/null
+
       - name: Validate established BIGO session configuration
         shell: bash
         run: |
@@ -238,4 +249,35 @@ jobs:
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_PATTERN="$(printf "%s" "${BIGO_VERIFIED_HOST_IDS:-}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
           jq --argjson verified "$VERIFIED_PATTERN" --arg storage_only "${CAPTURE_STORAGE_ONLY:-false}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, storage_only: ($storage_only == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
-          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json
+          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json -o /tmp/bigo-pipeline-response.json
+          jq -c "{ok,approved_live,published,archive_failures}" /tmp/bigo-pipeline-response.json
+
+      - name: Persist final capture, approval, publish and archive receipt
+        if: always()
+        shell: bash
+        env:
+          RUN_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          CAPTURED=0
+          FAILURES=0
+          ARCHIVED=0
+          PUBLISHED=0
+          if [ -s /tmp/bigo-batch.json ]; then
+            CAPTURED="$(jq '.highlights | length' /tmp/bigo-batch.json)"
+            FAILURES="$(jq '.capture_failures | length' /tmp/bigo-batch.json)"
+            ARCHIVED="$(jq '[.highlights[] | select(.metadata.dropbox_object_readback_verified == true)] | length' /tmp/bigo-batch.json)"
+          fi
+          if [ -s /tmp/bigo-pipeline-response.json ]; then
+            PUBLISHED="$(jq '[.published[]? | select(.ok == true)] | length' /tmp/bigo-pipeline-response.json 2>/dev/null || echo 0)"
+          fi
+          RUN_STARTED_AT="$(jq -r '.started_at' /tmp/no-cappn-run-start.json 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export CAPTURED FAILURES ARCHIVED PUBLISHED RUN_STARTED_AT
+          python3 - <<'PY' > /tmp/no-cappn-run-final.json
+          import json,os
+          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":os.environ["RUN_STATUS"],"started_at":os.environ["RUN_STARTED_AT"],"captured_count":int(os.environ["CAPTURED"]),"capture_failure_count":int(os.environ["FAILURES"]),"archive_verified_count":int(os.environ["ARCHIVED"]),"publish_receipt_count":int(os.environ["PUBLISHED"]),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
+          PY
+          if ! curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-final.json >/dev/null; then
+            echo "::warning::Workflow run receipt could not be persisted; inspect the run and retry the receipt."
+          fi
