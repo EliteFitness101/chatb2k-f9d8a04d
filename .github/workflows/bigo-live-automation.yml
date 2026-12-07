@@ -272,9 +272,11 @@ jobs:
           if [ -s /tmp/bigo-pipeline-response.json ]; then
             PUBLISHED="$(jq '[.published[]? | select(.ok == true)] | length' /tmp/bigo-pipeline-response.json 2>/dev/null || echo 0)"
           fi
+          RUN_STARTED_AT="$(jq -r '.started_at' /tmp/no-cappn-run-start.json 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export CAPTURED FAILURES ARCHIVED PUBLISHED RUN_STARTED_AT
           python3 - <<'PY' > /tmp/no-cappn-run-final.json
           import json,os
-          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":os.environ["RUN_STATUS"],"captured_count":int(os.environ["CAPTURED"]),"capture_failure_count":int(os.environ["FAILURES"]),"archive_verified_count":int(os.environ["ARCHIVED"]),"publish_receipt_count":int(os.environ["PUBLISHED"]),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
+          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":os.environ["RUN_STATUS"],"started_at":os.environ["RUN_STARTED_AT"],"captured_count":int(os.environ["CAPTURED"]),"capture_failure_count":int(os.environ["FAILURES"]),"archive_verified_count":int(os.environ["ARCHIVED"]),"publish_receipt_count":int(os.environ["PUBLISHED"]),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
           PY
           if ! curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-final.json >/dev/null; then
             echo "::warning::Workflow run receipt could not be persisted; inspect the run and retry the receipt."
