@@ -307,6 +307,7 @@ begin
     select * into v_offer
     from public.commercial_offers
     where id = new.commercial_offer_id and product_sku = new.product_sku
+      and status = 'approved' and (expires_at is null or expires_at > now())
     limit 1;
     if found and v_offer.referrer_id is not null
        and v_offer.referrer_id <> v_referred_id
@@ -370,7 +371,9 @@ begin
   limit 1;
   if not found then return new; end if;
 
-  if lower(coalesce(v_product.product_type,'')) like '%commercial%'
+  if exists (select 1 from unnest(coalesce(v_product.tags,'{}'::text[])) t where lower(t) = 'premium_high_margin') then
+    v_category := 'premium_high_margin';
+  elsif lower(coalesce(v_product.product_type,'')) like '%commercial%'
      or exists (select 1 from unnest(coalesce(v_product.tags,'{}'::text[])) t where lower(t) in ('b2b','business-to-business')) then
     v_category := 'b2b';
   elsif lower(coalesce(v_product.product_type,'')) like '%coach%' then
