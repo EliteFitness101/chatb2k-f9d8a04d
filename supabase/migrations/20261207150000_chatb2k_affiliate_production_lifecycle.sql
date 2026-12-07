@@ -940,6 +940,20 @@ grant execute on function private.review_affiliate_payout(uuid,text,text) to aut
 grant execute on function private.record_affiliate_payout_paid(uuid,text,text) to authenticated;
 
 -- Public PostgREST RPC wrappers. The private implementations retain their auth.uid()/role checks.
+create or replace function public.chatb2k_get_affiliate_payout_minimum()
+returns numeric
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select coalesce(max(payout_min_ngn),5000)
+  from public.chatb2k_commission_rules
+  where active=true;
+$function$;
+revoke all on function public.chatb2k_get_affiliate_payout_minimum() from public,anon;
+grant execute on function public.chatb2k_get_affiliate_payout_minimum() to authenticated;
+
 create or replace function public.chatb2k_review_affiliate_application(p_user_id uuid,p_decision text,p_note text default null)
 returns uuid language sql security invoker set search_path = ''
 as $function$ select private.review_affiliate_application(p_user_id,p_decision,p_note); $function$;
