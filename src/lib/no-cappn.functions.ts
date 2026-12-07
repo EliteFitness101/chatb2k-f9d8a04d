@@ -23,7 +23,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .limit(20),
       db.from("resofit_live_highlights")
-        .select("id,host_id,host_name,title,status,content_asset_id,content_queue_id,created_at,processed_at")
+        .select("id,host_id,host_name,title,status,content_asset_id,content_queue_id,created_at,processed_at,metadata")
         .order("created_at", { ascending: false })
         .limit(20),
       db.from("content_asset_registry")
