@@ -934,9 +934,16 @@ begin
   end if;
 
   if p_event_type='charge.dispute.resolve' and lower(coalesce(p_resolution,''))='declined' then
-    update public.chatb2k_referral_attributions
-    set status=coalesce(status_before_dispute,'pending'),status_before_dispute=null,updated_at=now()
-    where id=v_attribution.id and status='disputed';
+    update public.chatb2k_referral_attributions a
+    set status=case
+        when a.status_before_dispute='requested' and not exists (
+          select 1 from public.chatb2k_affiliate_payout_items i
+          where i.attribution_id=a.id and i.released_at is null
+        ) then 'approved'
+        else coalesce(a.status_before_dispute,'pending')
+      end,
+      status_before_dispute=null,updated_at=now()
+    where a.id=v_attribution.id and a.status='disputed';
     return jsonb_build_object('received',true,'commission_status','restored_after_dispute');
   end if;
 
