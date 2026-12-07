@@ -83,8 +83,7 @@ export const getNoCappnAdminPerformance = createServerFn({ method: "GET" })
     const { data: agencies, error } = await admin.from("no_cappn_agencies")
       .select("id,name,slug,status").order("created_at", { ascending: false }).limit(100);
     if (error) return { ok: false as const, error: "Agency overview could not be loaded." };
-    const workspaces = await Promise.all((agencies ?? []).map((a: any) => loadAgencyPerformance(a.id, context.userId, admin)));
-    // Operator view intentionally loads tenant summaries through a service-role read after the permission gate.
+    // Operator view uses aggregate counts only; client-level records remain tenant-scoped.
     const summaries = await Promise.all((agencies ?? []).map(async (a: any) => {
       const [{ count: members }, { count: campaigns }, { count: connections }] = await Promise.all([
         admin.from("no_cappn_agency_memberships").select("*", { count: "exact", head: true }).eq("agency_id", a.id).eq("status", "active"),
