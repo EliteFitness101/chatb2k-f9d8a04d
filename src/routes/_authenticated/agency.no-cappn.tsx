@@ -11,6 +11,7 @@ import {
   saveNoCappnCampaignCreative,
 } from "@/lib/no-cappn-agency.functions";
 import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel";
+import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
 
 export const Route = createFileRoute("/_authenticated/agency/no-cappn")({
   head: () => ({
@@ -245,6 +246,7 @@ function NoCappnAgencyWorkspace() {
             </section>
           ) : null}
           {activeAgency ? <AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
+          {activeAgency ? <NoCappnAgencyPerformancePanel agencyId={activeAgencyId} /> : null}
 
           <section className="grid gap-4 md:grid-cols-3">
             <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Verified hosts</p><p className="mt-2 text-2xl font-semibold">{hosts.length}</p></div>
