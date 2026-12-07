@@ -35,15 +35,13 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
   }
 
   const [{ data: organizations, error: orgError }, { data: channels, error: channelError },
-    { data: publications, error: publicationError }, { data: events, error: eventError }] = await Promise.all([
+    { data: publications, error: publicationError }] = await Promise.all([
     admin.from("buffer_organizations").select("organization_id,name,active,last_synced_at")
       .eq("connection_id", connection.id).eq("active", true),
     admin.from("buffer_channels").select("channel_id,organization_id,platform,name,handle,active,is_verified,publishing_enabled,provider_disconnected,provider_locked,last_synced_at")
       .eq("connection_id", connection.id).eq("active", true),
     admin.from("buffer_publications").select("id,platform,channel_id,organization_id,status,scheduled_at,published_at,buffer_post_id,response,created_at,updated_at")
       .eq("connection_id", connection.id).order("created_at", { ascending: false }).limit(100),
-    admin.from("funnel_events").select("id,event_name,rsid,props,occurred_at")
-      .contains("props", { agency_id: agencyId }).order("occurred_at", { ascending: false }).limit(200),
   ]);
   if (orgError || channelError || publicationError) {
     return { ok: false as const, error: "Agency performance records could not be loaded." };
@@ -55,9 +53,9 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
     failed: rows.filter((r: any) => r.status === "failed" || r.status === "error").length,
     reactions: rows.reduce((n: number, r: any) => n + Number(r.response?.metrics?.reactions ?? 0), 0),
     comments: rows.reduce((n: number, r: any) => n + Number(r.response?.metrics?.comments ?? 0), 0),
-    conversions: eventError ? null : (events ?? []).filter((e: any) => ["lead", "qualified_lead", "trial_started", "subscription_started", "purchase", "telegram_join"].includes(e.event_name)).length,
+    conversions: null,
   };
-  const conversionTrackingAvailable = !eventError;
+  const conversionTrackingAvailable = false;
   return {
     ok: true as const,
     agencyId,
@@ -65,7 +63,6 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
     organizations: organizations ?? [],
     channels: channels ?? [],
     publications: rows,
-    events: events ?? [],
     summary,
     conversionTrackingAvailable,
     freshness: new Date().toISOString(),
