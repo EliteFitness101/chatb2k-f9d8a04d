@@ -44,7 +44,7 @@ export function NoCappnAgencyPerformancePanel({ agencyId }: { agencyId: string }
           </div>
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">Metrics shown here are only those stored with managed publishing receipts and attributed funnel events. Conversion tracking is unavailable until the funnel-event ledger migration is applied. Comment totals do not expose individual comment threads or reply controls. Buffer-native drafts and scheduled posts not represented in the managed ledger are not included in these counts.</p>
+      <p className="text-[11px] text-muted-foreground">Metrics shown here are only those stored with managed publishing receipts and attributed funnel events. Conversion tracking is unavailable until secure, tenant-bound attribution is implemented; unverified public events are excluded. Comment totals do not expose individual comment threads or reply controls. Buffer-native drafts and scheduled posts not represented in the managed ledger are not included in these counts.</p>
     </section>
   );
 }
