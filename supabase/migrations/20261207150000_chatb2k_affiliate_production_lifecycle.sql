@@ -253,9 +253,6 @@ begin
       insert into public.user_roles(user_id,role)
       values(new.user_id,'referrer'::public.app_role);
     end if;
-  elsif new.status in ('rejected','suspended') then
-    delete from public.user_roles
-    where user_id = new.user_id and role = 'referrer'::public.app_role;
   end if;
   update public.chatb2k_affiliate_applications set updated_at=now() where id=new.id;
   return new;
@@ -312,8 +309,12 @@ begin
     if found and v_offer.referrer_id is not null
        and v_offer.referrer_id <> v_referred_id
        and (
-         public.has_role(v_offer.referrer_id,'referrer'::public.app_role)
-         or public.has_role(v_offer.referrer_id,'ambassador'::public.app_role)
+         (public.has_role(v_offer.referrer_id,'referrer'::public.app_role)
+          or public.has_role(v_offer.referrer_id,'ambassador'::public.app_role))
+         and not exists (
+           select 1 from public.chatb2k_affiliate_applications a
+           where a.user_id=v_offer.referrer_id and a.status in ('rejected','suspended')
+         )
        ) then
       v_margin := coalesce(new.gross_margin_ngn,
         coalesce(new.final_selling_price_ngn,new.amount) - v_offer.eligible_cost_base_ngn);
@@ -359,8 +360,12 @@ begin
   end if;
 
   if not (
-    public.has_role(v_referrer_id,'referrer'::public.app_role)
-    or public.has_role(v_referrer_id,'ambassador'::public.app_role)
+    (public.has_role(v_referrer_id,'referrer'::public.app_role)
+      or public.has_role(v_referrer_id,'ambassador'::public.app_role))
+    and not exists (
+      select 1 from public.chatb2k_affiliate_applications a
+      where a.user_id=v_referrer_id and a.status in ('rejected','suspended')
+    )
   ) then
     return new;
   end if;
@@ -536,8 +541,12 @@ declare
 begin
   if v_user_id is null then raise exception 'authentication_required'; end if;
   if not (
-    public.has_role(v_user_id,'referrer'::public.app_role)
-    or public.has_role(v_user_id,'ambassador'::public.app_role)
+    (public.has_role(v_user_id,'referrer'::public.app_role)
+      or public.has_role(v_user_id,'ambassador'::public.app_role))
+    and not exists (
+      select 1 from public.chatb2k_affiliate_applications a
+      where a.user_id=v_user_id and a.status in ('rejected','suspended')
+    )
   ) then raise exception 'active_affiliate_required'; end if;
   if exists (select 1 from public.chatb2k_referral_attributions a
     where a.referrer_id=v_user_id and a.status='recovery_required') then
@@ -1031,3 +1040,45 @@ grant execute on function public.chatb2k_request_affiliate_payout() to authentic
 grant execute on function public.chatb2k_review_affiliate_payout(uuid,text,text) to authenticated;
 grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
 grant execute on function public.chatb2k_resolve_affiliate_recovery(uuid,text,text) to authenticated;
+
+-- Public RPC entrypoints for authenticated UI; private implementation retains authorization checks.
+create or replace function public.chatb2k_apply_for_affiliate(p_application_note text default null)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_user uuid := auth.uid(); v_id uuid;
+begin
+  if v_user is null then raise exception 'authentication_required'; end if;
+  insert into public.chatb2k_affiliate_applications(user_id,application_note,status)
+  values(v_user,nullif(left(coalesce(p_application_note,''),2000),''),'pending')
+  on conflict(user_id) do update
+    set application_note=excluded.application_note,status='pending',
+        review_note=null,reviewed_by=null,reviewed_at=null,updated_at=now()
+    where public.chatb2k_affiliate_applications.status='rejected'
+  returning id into v_id;
+  if v_id is null then select id into v_id from public.chatb2k_affiliate_applications where user_id=v_user; end if;
+  return v_id;
+end; $$;
+
+create or replace function public.chatb2k_request_affiliate_payout()
+returns uuid language sql security definer set search_path = '' as $$ select private.request_affiliate_payout(); $$;
+create or replace function public.chatb2k_review_affiliate_application(p_user_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security definer set search_path = '' as $$ select private.review_affiliate_application(p_user_id,p_decision,p_note); $$;
+create or replace function public.chatb2k_review_affiliate_commission(p_attribution_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security definer set search_path = '' as $$ select private.review_affiliate_commission(p_attribution_id,p_decision,p_note); $$;
+create or replace function public.chatb2k_review_affiliate_payout(p_request_id uuid,p_decision text,p_note text default null)
+returns uuid language sql security definer set search_path = '' as $$ select private.review_affiliate_payout(p_request_id,p_decision,p_note); $$;
+create or replace function public.chatb2k_record_affiliate_payout_paid(p_request_id uuid,p_provider_reference text,p_note text default null)
+returns uuid language sql security definer set search_path = '' as $$ select private.record_affiliate_payout_paid(p_request_id,p_provider_reference,p_note); $$;
+
+drop policy if exists chatb2k_affiliate_commissions_admin_read on public.chatb2k_referral_attributions;
+create policy chatb2k_affiliate_commissions_admin_read
+  on public.chatb2k_referral_attributions for select to authenticated
+  using (public.has_role((select auth.uid()), 'admin'::public.app_role));
+
+grant execute on function public.chatb2k_apply_for_affiliate(text) to authenticated;
+grant execute on function public.chatb2k_request_affiliate_payout() to authenticated;
+grant execute on function public.chatb2k_review_affiliate_application(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_review_affiliate_commission(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_review_affiliate_payout(uuid,text,text) to authenticated;
+grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
+revoke all on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) from public,anon;
+grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
