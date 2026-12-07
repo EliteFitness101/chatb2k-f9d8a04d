@@ -667,7 +667,8 @@ returns uuid
 language plpgsql
 security definer
 set search_path = ''
-as $body$1declare
+as $body$
+declare
   v_admin uuid := auth.uid();
   v_id uuid;
 begin
@@ -818,7 +819,8 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $body$1declare
+as $body$
+declare
   v_payment public.payments%rowtype;
   v_attribution public.chatb2k_referral_attributions%rowtype;
   v_event_id uuid;
@@ -908,22 +910,22 @@ grant execute on function private.record_affiliate_payout_paid(uuid,text,text) t
 -- Public PostgREST RPC wrappers. The private implementations retain their auth.uid()/role checks.
 create or replace function public.chatb2k_review_affiliate_application(p_user_id uuid,p_decision text,p_note text default null)
 returns uuid language sql security invoker set search_path = ''
-as $ select private.review_affiliate_application(p_user_id,p_decision,p_note); $;
+as $function$ select private.review_affiliate_application(p_user_id,p_decision,p_note); $function$;
 create or replace function public.chatb2k_review_affiliate_commission(p_attribution_id uuid,p_decision text,p_note text default null)
 returns uuid language sql security invoker set search_path = ''
-as $ select private.review_affiliate_commission(p_attribution_id,p_decision,p_note); $;
+as $function$ select private.review_affiliate_commission(p_attribution_id,p_decision,p_note); $function$;
 create or replace function public.chatb2k_request_affiliate_payout()
 returns uuid language sql security invoker set search_path = ''
-as $ select private.request_affiliate_payout(); $;
+as $function$ select private.request_affiliate_payout(); $function$;
 create or replace function public.chatb2k_review_affiliate_payout(p_request_id uuid,p_decision text,p_note text default null)
 returns uuid language sql security invoker set search_path = ''
-as $ select private.review_affiliate_payout(p_request_id,p_decision,p_note); $;
+as $function$ select private.review_affiliate_payout(p_request_id,p_decision,p_note); $function$;
 create or replace function public.chatb2k_record_affiliate_payout_paid(p_request_id uuid,p_provider_reference text,p_note text default null)
 returns uuid language sql security invoker set search_path = ''
-as $ select private.record_affiliate_payout_paid(p_request_id,p_provider_reference,p_note); $;
+as $function$ select private.record_affiliate_payout_paid(p_request_id,p_provider_reference,p_note); $function$;
 create or replace function public.chatb2k_resolve_affiliate_recovery(p_attribution_id uuid,p_resolution text,p_note text)
 returns uuid language sql security invoker set search_path = ''
-as $ select private.resolve_affiliate_recovery(p_attribution_id,p_resolution,p_note); $;
+as $function$ select private.resolve_affiliate_recovery(p_attribution_id,p_resolution,p_note); $function$;
 
 revoke all on function public.chatb2k_review_affiliate_application(uuid,text,text) from public,anon;
 revoke all on function public.chatb2k_review_affiliate_commission(uuid,text,text) from public,anon;
