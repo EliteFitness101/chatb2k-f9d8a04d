@@ -21,6 +21,8 @@ async function loadAgencyPerformance(agencyId: string, userId: string, db: any) 
     .select("id,label,account_id,account_name,account_email,status,last_verified_at,connected_at,updated_at")
     .eq("agency_id", agencyId)
     .eq("status", "connected")
+    .not("account_id", "is", null)
+    .not("last_verified_at", "is", null)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
