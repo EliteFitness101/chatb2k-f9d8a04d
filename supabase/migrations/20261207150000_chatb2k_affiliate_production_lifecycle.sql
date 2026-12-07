@@ -1082,3 +1082,53 @@ grant execute on function public.chatb2k_review_affiliate_payout(uuid,text,text)
 grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
 revoke all on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) from public,anon;
 grant execute on function public.chatb2k_record_affiliate_payout_paid(uuid,text,text) to authenticated;
+
+create or replace function public.chatb2k_get_affiliate_payout_minimum()
+returns numeric
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(max(payout_min_ngn),5000)
+  from public.chatb2k_commission_rules
+  where active = true;
+$$;
+
+create or replace function public.chatb2k_resolve_affiliate_recovery(
+  p_attribution_id uuid,
+  p_resolution text,
+  p_note text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_admin uuid := auth.uid();
+  v_id uuid;
+begin
+  if v_admin is null or not public.has_role(v_admin,'admin'::public.app_role) then
+    raise exception 'admin_required';
+  end if;
+  if p_resolution not in ('recovered','waived') then
+    raise exception 'invalid_recovery_resolution';
+  end if;
+  if length(trim(coalesce(p_note,''))) < 8 then
+    raise exception 'recovery_audit_note_required';
+  end if;
+  update public.chatb2k_referral_attributions
+  set recovery_resolution=p_resolution,
+      recovery_note=left(trim(p_note),2000),
+      status=case when p_resolution='recovered' then 'recovered' else 'recovery_waived' end,
+      updated_at=now()
+  where id=p_attribution_id and status='recovery_required'
+  returning id into v_id;
+  if v_id is null then raise exception 'affiliate_recovery_not_found_or_resolved'; end if;
+  return v_id;
+end;
+$$;
+
+grant execute on function public.chatb2k_get_affiliate_payout_minimum() to authenticated;
+grant execute on function public.chatb2k_resolve_affiliate_recovery(uuid,text,text) to authenticated;
