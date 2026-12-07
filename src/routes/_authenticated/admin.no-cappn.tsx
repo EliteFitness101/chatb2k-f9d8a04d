@@ -10,6 +10,7 @@ import { getNoCappnOverview } from "@/lib/no-cappn.functions";
 import { getNoCappnAgencyReviewQueue, reviewNoCappnCampaignAsset, setNoCappnHostAuthorization } from "@/lib/no-cappn-agency.functions";
 import { NoCappnCampaignReviewPanel } from "@/components/no-cappn/NoCappnCampaignReviewPanel";
 import { NoCappnHostApplicationReviewPanel } from "@/components/no-cappn/NoCappnHostApplicationReviewPanel";
+import { NoCappnAdminPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
 
 export const Route = createFileRoute("/_authenticated/admin/no-cappn")({
   head: () => ({
@@ -238,6 +239,7 @@ function NoCappnCommandCenter() {
       <NoCappnHostApplicationReviewPanel />
       <AgencyOpsPanel agencies={data.agencies ?? []} sources={data.sources.source_rows ?? []} />
       <NoCappnCampaignReviewPanel />
+      <NoCappnAdminPerformancePanel />
 
       <Panel title="End-to-end production architecture">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
