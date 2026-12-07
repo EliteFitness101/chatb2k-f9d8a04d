@@ -59,7 +59,8 @@ alter table public.chatb2k_referral_attributions
   add column if not exists status_before_dispute text,
   add column if not exists recovery_resolution text,
   add column if not exists recovery_resolved_by uuid references public.profiles(id),
-  add column if not exists recovery_resolved_at timestamptz;
+  add column if not exists recovery_resolved_at timestamptz,
+  add column if not exists recovery_note text;
 
 create table if not exists public.chatb2k_affiliate_refund_events (
   id uuid primary key default gen_random_uuid(),
