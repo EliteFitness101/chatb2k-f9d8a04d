@@ -13,7 +13,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
-    const [sources, captureJobs, highlights, assets, queue, agencies] = await Promise.all([
+    const [sources, captureJobs, highlights, assets, queue, agencies, workflowRuns, bufferConnections, destinations, approvals, publishReceipts] = await Promise.all([
       db.from("bigo_sources")
         .select("id,bigo_id,display_name,active,capture_enabled")
         .order("display_name", { ascending: true })
@@ -40,6 +40,20 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         .select("id,name,slug,status,created_at")
         .order("created_at", { ascending: false })
         .limit(100),
+      db.from("no_cappn_workflow_runs")
+        .select("id,github_run_id,run_attempt,workflow_name,status,started_at,completed_at,captured_count,capture_failure_count,archive_verified_count,publish_receipt_count,error_summary,receipt")
+        .order("created_at", { ascending: false }).limit(10),
+      db.from("buffer_oauth_connections")
+        .select("id,agency_id,label,account_id,account_email,account_name,status,last_verified_at,expires_at,last_error,connected_at")
+        .order("updated_at", { ascending: false }).limit(20),
+      db.from("social_destinations")
+        .select("id,provider,platform,display_name,active,last_verified_at,metadata")
+        .eq("active", true).order("provider").limit(100),
+      db.from("no_cappn_approval_events")
+        .select("id,decision,created_at").order("created_at", { ascending: false }).limit(100),
+      db.from("content_publish_log")
+        .select("id,platform,provider,status,published_at,created_at,error_message")
+        .order("created_at", { ascending: false }).limit(100),
     ]);
 
     const errors = [
@@ -49,6 +63,11 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
       assets.error ? { source: "Content asset registry", message: assets.error.message } : null,
       queue.error ? { source: "Recruitment content queue", message: queue.error.message } : null,
       agencies.error ? { source: "Agency registry", message: agencies.error.message } : null,
+      workflowRuns.error ? { source: "Workflow run receipts", message: workflowRuns.error.message } : null,
+      bufferConnections.error ? { source: "Buffer OAuth connections", message: bufferConnections.error.message } : null,
+      destinations.error ? { source: "Social destinations", message: destinations.error.message } : null,
+      approvals.error ? { source: "Approval events", message: approvals.error.message } : null,
+      publishReceipts.error ? { source: "Publish receipts", message: publishReceipts.error.message } : null,
     ].filter(Boolean) as { source: string; message: string }[];
 
     const sourceRows = (sources.data ?? []) as Row[];
@@ -109,6 +128,39 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         recent: queueRows,
         status_counts: queueCounts,
         total_recent: queueRows.length,
+      },
+      workflow_runs: {
+        recent: workflowRuns.data ?? [],
+        latest: (workflowRuns.data ?? [])[0] ?? null,
+      },
+      integrations: {
+        buffer: {
+          connections: (bufferConnections.data ?? []).map((row: Row) => ({
+            id: row.id, agency_id: row.agency_id, label: row.label,
+            account_id_present: Boolean(row.account_id), account_name: row.account_name,
+            status: row.status, last_verified_at: row.last_verified_at,
+            expires_at: row.expires_at, last_error: row.last_error,
+          })),
+          verified: (bufferConnections.data ?? []).filter((row: Row) => row.status === "connected" && Boolean(row.account_id) && Boolean(row.last_verified_at)).length,
+        },
+        destinations: (destinations.data ?? []).map((row: Row) => ({
+          provider: row.provider, platform: row.platform, display_name: row.display_name,
+          active: row.active, last_verified_at: row.last_verified_at,
+          verification_state: row.metadata?.verification_state ?? null,
+        })),
+      },
+      approvals: {
+        recent: approvals.data ?? [],
+        approved: (approvals.data ?? []).filter((row: Row) => row.decision === "approved").length,
+        rejected: (approvals.data ?? []).filter((row: Row) => row.decision === "rejected").length,
+      },
+      publish_receipts: {
+        recent: publishReceipts.data ?? [],
+        published: (publishReceipts.data ?? []).filter((row: Row) => row.status === "published").length,
+        failed: (publishReceipts.data ?? []).filter((row: Row) => row.status === "failed").length,
+      },
+      archive: {
+        dropbox_readback_verified: highlightRows.filter((row: Row) => row.metadata?.media_delivery_provider === "dropbox" && row.metadata?.blob_readback_verified === true).length,
       },
       errors,
       evidence: {
