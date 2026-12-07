@@ -267,7 +267,7 @@ jobs:
           if [ -s /tmp/bigo-batch.json ]; then
             CAPTURED="$(jq '.highlights | length' /tmp/bigo-batch.json)"
             FAILURES="$(jq '.capture_failures | length' /tmp/bigo-batch.json)"
-            ARCHIVED="$(jq '[.highlights[] | select(.metadata.media_delivery_provider == "dropbox" and .metadata.blob_readback_verified == true)] | length' /tmp/bigo-batch.json)"
+            ARCHIVED="$(jq '[.highlights[] | select(.metadata.dropbox_object_readback_verified == true)] | length' /tmp/bigo-batch.json)"
           fi
           if [ -s /tmp/bigo-pipeline-response.json ]; then
             PUBLISHED="$(jq '[.published[]? | select(.ok == true)] | length' /tmp/bigo-pipeline-response.json 2>/dev/null || echo 0)"
