@@ -331,6 +331,21 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
+if(typeof event.event==="string"&&event.event.startsWith("charge.dispute.")){
+ const transactionReference=String(eliteData?.transaction_reference??eliteData?.merchant_transaction_reference??eliteData?.transaction?.reference??eliteData?.reference??"").trim();
+ if(!transactionReference)return json({received:true,ignored:true,reason:"dispute_transaction_reference_missing"});
+ const providerEventId=String(eliteData?.id??await sha256(JSON.stringify(event)));
+ const {data:disputeResult,error:disputeError}=await eliteAdmin.rpc("chatb2k_record_affiliate_dispute",{
+  p_transaction_reference:transactionReference,
+  p_provider_event_id:providerEventId,
+  p_event_type:String(event.event),
+  p_dispute_status:String(eliteData?.status??event.event),
+  p_resolution:String(eliteData?.resolution??""),
+  p_refund_amount_kobo:Number(eliteData?.refund_amount??eliteData?.amount??0)
+ });
+ if(disputeError)throw disputeError;
+ return json(disputeResult??{received:true});
+}
 if(event.event==="subscription.create"){
  if(eliteSubscriptionCode&&elitePlanCode&&eliteEmail){
   let checkoutReference=String(eliteData?.reference??eliteData?.metadata?.checkout_reference??"").trim();
