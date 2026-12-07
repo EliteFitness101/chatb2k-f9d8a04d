@@ -25,7 +25,7 @@ export function NoCappnAgencyPerformancePanel({ agencyId }: { agencyId: string }
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {[
           ["Published", s.published], ["Scheduled", s.scheduled], ["Failed", s.failed],
-          ["Reactions", s.reactions], ["Comments", s.comments], ["Tracked conversions", s.conversions],
+          ["Reactions", s.reactions], ["Comments", s.comments], ["Tracked conversions", data.conversionTrackingAvailable ? s.conversions : "—"],
         ].map(([name, value]) => <div key={name} className="rounded-lg border border-[var(--glass-border)] p-3"><p className={label}>{name}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -44,7 +44,7 @@ export function NoCappnAgencyPerformancePanel({ agencyId }: { agencyId: string }
           </div>
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">Metrics shown here are only those stored with verified managed publishing receipts and attributed funnel events. Comment totals do not expose individual comment threads or reply controls. Buffer-native drafts and scheduled posts not represented in the managed ledger are not included in these counts.</p>
+      <p className="text-[11px] text-muted-foreground">Metrics shown here are only those stored with managed publishing receipts and attributed funnel events. Conversion tracking is unavailable until the funnel-event ledger migration is applied. Comment totals do not expose individual comment threads or reply controls. Buffer-native drafts and scheduled posts not represented in the managed ledger are not included in these counts.</p>
     </section>
   );
 }
