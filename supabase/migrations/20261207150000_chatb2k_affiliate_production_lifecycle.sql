@@ -1121,6 +1121,7 @@ begin
   update public.chatb2k_referral_attributions
   set recovery_resolution=p_resolution,
       recovery_note=left(trim(p_note),2000),
+      recovery_resolved_by=v_admin,
       status=case when p_resolution='recovered' then 'recovered' else 'recovery_waived' end,
       updated_at=now()
   where id=p_attribution_id and status='recovery_required'
@@ -1132,3 +1133,30 @@ $$;
 
 grant execute on function public.chatb2k_get_affiliate_payout_minimum() to authenticated;
 grant execute on function public.chatb2k_resolve_affiliate_recovery(uuid,text,text) to authenticated;
+
+-- Signup metadata is linked only after the existing profile-creation trigger has run.
+create or replace function public.capture_signup_referral_code()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ref_code text := nullif(btrim(coalesce(
+    new.raw_user_meta_data->>'ref_code',
+    new.raw_user_meta_data->>'ref',
+    new.raw_user_meta_data->>'referral_code'
+  )), '');
+begin
+  if v_ref_code is null or length(v_ref_code) > 64 then return new; end if;
+  update public.profiles
+  set referred_by=v_ref_code
+  where id=new.id and referred_by is null and ref_id <> v_ref_code;
+  return new;
+end;
+$$;
+
+drop trigger if exists zz_capture_signup_referral_code on auth.users;
+create trigger zz_capture_signup_referral_code
+after insert on auth.users
+for each row execute function public.capture_signup_referral_code();
