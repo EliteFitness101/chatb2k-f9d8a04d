@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { SiteShell } from "@/components/site/SiteShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { pageMeta } from "@/lib/site-meta";
+import { getSafePostAuthRedirect } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (s) => z.object({ redirect: z.string().optional() }).parse(s),
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const { redirect } = Route.useSearch();
+  const postAuthRedirect = getSafePostAuthRedirect(redirect);
   const navigate = useNavigate();
   const { user } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">("signin");
@@ -43,7 +45,7 @@ function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (user && mode !== "update") navigate({ to: redirect ?? "/dashboard" });
+    if (user && mode !== "update") navigate({ to: postAuthRedirect as never });
   }, [user, mode, navigate, redirect]);
 
   function changeMode(next: typeof mode) {
@@ -112,7 +114,7 @@ function LoginPage() {
     setBusy(true);
     try {
       const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin + (redirect ?? "/dashboard"),
+        redirect_uri: window.location.origin + postAuthRedirect,
       });
       if (result.error) setErr(result.error.message ?? "Google sign-in failed.");
     } catch (e) {
