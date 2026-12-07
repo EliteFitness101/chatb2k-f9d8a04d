@@ -35,7 +35,14 @@ if(b.action==="record_workflow_run"){
  if(!(await githubWorkflowAuth(r)))return out({error:"Trusted GitHub Actions identity required."},403);
  const runId=Number(b.github_run_id),attempt=Number(b.run_attempt||1),status=String(b.status||"");
  if(!Number.isSafeInteger(runId)||runId<=0||!Number.isSafeInteger(attempt)||attempt<=0||!["running","success","failure","cancelled"].includes(status))return out({error:"Invalid workflow receipt."},400);
- const receipt={workflow_name:"BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive",status,started_at:b.started_at||new Date().toISOString(),completed_at:status==="running"?null:new Date().toISOString(),captured_count:Math.max(0,Number(b.captured_count)||0),capture_failure_count:Math.max(0,Number(b.capture_failure_count)||0),archive_verified_count:Math.max(0,Number(b.archive_verified_count)||0),publish_receipt_count:Math.max(0,Number(b.publish_receipt_count)||0),error_summary:typeof b.error_summary==="string"?b.error_summary.slice(0,500):null,receipt:{source:"github_actions_oidc",run_url:typeof b.run_url==="string"?b.run_url.slice(0,500):null,archive_provider:"dropbox_primary",reported_at:new Date().toISOString()}};
+ const startedAt=b.started_at||new Date().toISOString();
+ let publishReceiptCount=0;
+ if(status!=="running"){
+  const {count,error:publishCountError}=await db.from("content_publish_log").select("id",{count:"exact",head:true}).eq("status","published").gte("created_at",startedAt);
+  if(publishCountError)return out({error:"Published receipt count could not be verified."},500);
+  publishReceiptCount=count||0;
+ }
+ const receipt={workflow_name:"BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive",status,started_at:startedAt,completed_at:status==="running"?null:new Date().toISOString(),captured_count:Math.max(0,Number(b.captured_count)||0),capture_failure_count:Math.max(0,Number(b.capture_failure_count)||0),archive_verified_count:Math.max(0,Number(b.archive_verified_count)||0),publish_receipt_count:publishReceiptCount,error_summary:typeof b.error_summary==="string"?b.error_summary.slice(0,500):null,receipt:{source:"github_actions_oidc",run_url:typeof b.run_url==="string"?b.run_url.slice(0,500):null,archive_provider:"dropbox_primary",publish_receipt_source:"content_publish_log",reported_at:new Date().toISOString()}};
  const {data,error}=await db.from("no_cappn_workflow_runs").upsert({github_run_id:runId,run_attempt:attempt,...receipt,updated_at:new Date().toISOString()},{onConflict:"github_run_id,run_attempt"}).select("id,status,github_run_id,run_attempt").single();
  if(error)return out({error:"Workflow receipt persistence failed."},500);
  return out({ok:true,workflow_run:data});
