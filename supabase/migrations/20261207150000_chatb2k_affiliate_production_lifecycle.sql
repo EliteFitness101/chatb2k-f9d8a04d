@@ -202,7 +202,7 @@ begin
     delete from public.user_roles
     where user_id = new.user_id and role = 'referrer'::public.app_role;
   end if;
-  new.updated_at := now();
+  update public.chatb2k_affiliate_applications set updated_at=now() where id=new.id;
   return new;
 end;
 $$;
@@ -557,7 +557,7 @@ begin
   select status into v_status
   from public.chatb2k_affiliate_payout_requests
   where id=p_request_id for update;
-  if v_status is distinct from 'requested' then raise exception 'payout_request_not_reviewable'; end if;
+  if v_status not in ('requested','on_hold') then raise exception 'payout_request_not_reviewable'; end if;
 
   update public.chatb2k_affiliate_payout_requests
   set status=p_decision,reviewed_by=v_admin,reviewed_at=now(),
