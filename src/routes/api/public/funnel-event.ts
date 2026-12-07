@@ -22,12 +22,16 @@ export const Route = createFileRoute("/api/public/funnel-event")({
         if (!parsed.success) return new Response("Invalid", { status: 400 });
 
         const { event_name, rsid, props } = parsed.data;
-        await supabaseAdmin.from("funnel_events").insert({
+        const { error } = await supabaseAdmin.from("funnel_events").insert({
           event_name,
           rsid: rsid ?? null,
           props: (props ?? {}) as never,
         });
-        return new Response("ok");
+        if (error) {
+          console.error("[funnel-event] persistence failed", { code: error.code });
+          return new Response("Event persistence unavailable", { status: 503 });
+        }
+        return new Response("ok", { status: 202 });
       },
     },
   },
