@@ -67,6 +67,10 @@ export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
     const payoutRows = payoutRequests.data ?? [];
     const payoutItemRows = payoutItems.data ?? [];
     const ruleRows = rules.data ?? [];
+    const configuredPayoutMinimums = ruleRows
+      .filter((row) => row.payout_min_ngn !== null && row.payout_min_ngn !== undefined)
+      .map((row) => Number(row.payout_min_ngn))
+      .filter(Number.isFinite);
 
     const sum = (rows: Row[], field: string) =>
       rows.reduce((total, row) => total + Number(row[field] ?? 0), 0);
@@ -104,7 +108,7 @@ export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
         approved_commission_ngn: attributionRows.filter((row) => row.status === "approved").reduce((total, row) => total + commissionNet(row), 0),
         requested_commission_ngn: attributionRows.filter((row) => row.status === "requested").reduce((total, row) => total + commissionNet(row), 0),
         paid_commission_ngn: sum(paidItems, "commission_amount_ngn"),
-        payout_minimum_ngn: ruleRows.reduce((minimum, row) => Math.max(minimum, Number(row.payout_min_ngn ?? 0)), 5000),
+        payout_minimum_ngn: configuredPayoutMinimums.length ? Math.max(...configuredPayoutMinimums) : 5000,
         active_rules: ruleRows.length,
         payout_requests: payoutRows.length,
         paid_payout_requests: payoutRows.filter((row) => row.status === "paid").length,
