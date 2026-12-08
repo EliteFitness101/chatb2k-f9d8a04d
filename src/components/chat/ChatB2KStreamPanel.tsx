@@ -1,5 +1,4 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useChatStream } from "@/hooks/use-chat-stream";
 import { useStreamBuffer } from "@/hooks/use-stream-buffer";
@@ -59,27 +58,54 @@ export function ChatB2KStreamPanel() {
 
   const { pushChunk, clearBuffer } = useStreamBuffer(appendAssistantChunk);
 
+  async function persistMessage(message: ChatMessage) {
+    const token = session?.access_token;
+    if (!token) throw new Error("Your session has expired. Sign in again.");
+    const response = await fetch("/api/member/chatb2k/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        id: message.id,
+        session_id: sessionId,
+        role: message.role,
+        content: message.content,
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(typeof result.error === "string" ? result.error : "Chat message could not be saved.");
+    }
+  }
+
   useEffect(() => {
-    if (!user || !sessionId) return;
+    if (!user || !session?.access_token || !sessionId) return;
     let cancelled = false;
 
     (async () => {
-      const { data, error: loadError } = await (supabase as any)
-        .from("chatb2k_messages")
-        .select("id,role,content")
-        .eq("user_id", user.id)
-        .eq("session_id", sessionId)
-        .in("role", ["user", "assistant"])
-        .order("created_at", { ascending: true })
-        .limit(100);
-
-      if (!cancelled && !loadError) setMessages((data ?? []) as ChatMessage[]);
+      try {
+        const response = await fetch(
+          `/api/member/chatb2k/messages?session_id=${encodeURIComponent(sessionId)}`,
+          {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            cache: "no-store",
+          },
+        );
+        if (!response.ok) throw new Error("Chat history could not be loaded.");
+        const result = await response.json();
+        if (!cancelled && result.ok) setMessages((result.messages ?? []) as ChatMessage[]);
+      } catch (loadError) {
+        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Chat history could not be loaded.");
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [sessionId, user]);
+  }, [sessionId, session?.access_token, user?.id]);
 
   async function sendMessage(event: FormEvent) {
     event.preventDefault();
@@ -104,19 +130,14 @@ export function ChatB2KStreamPanel() {
     assistantIdRef.current = assistantMessage.id;
     setMessages((current) => [...current, userMessage, assistantMessage]);
 
-    const { error: saveError } = await (supabase as any)
-      .from("chatb2k_messages")
-      .insert({
-        id: userMessage.id,
-        user_id: user.id,
-        session_id: sessionId,
-        role: "user",
-        content,
-      });
-
-    if (saveError) {
-      setError(saveError.message);
+    try {
+      await persistMessage(userMessage);
+    } catch (saveError) {
+      setMessages((current) => current.filter((message) =>
+        message.id !== userMessage.id && message.id !== assistantMessage.id,
+      ));
       assistantIdRef.current = null;
+      setError(saveError instanceof Error ? saveError.message : "Chat message could not be saved.");
       return;
     }
 
@@ -136,16 +157,11 @@ export function ChatB2KStreamPanel() {
         clearBuffer();
         const assistantContent = assistantTextRef.current.trim();
         if (assistantContent) {
-          const { error: persistError } = await (supabase as any)
-            .from("chatb2k_messages")
-            .insert({
-              id: assistantMessage.id,
-              user_id: user.id,
-              session_id: sessionId,
-              role: "assistant",
-              content: assistantContent,
-            });
-          if (persistError) setError(persistError.message);
+          try {
+            await persistMessage({ ...assistantMessage, content: assistantContent });
+          } catch (saveError) {
+            setError(saveError instanceof Error ? saveError.message : "Chat response could not be saved.");
+          }
         }
         assistantIdRef.current = null;
         setStreaming(false);
