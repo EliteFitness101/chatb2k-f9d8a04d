@@ -1,45 +1,46 @@
 import { createClient } from "@supabase/supabase-js";
 import { createFileRoute } from "@tanstack/react-router";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-async function authenticatedActor(request: Request) {
+async function authenticatedClient(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const url =
+    process.env.SUPABASE_URL ??
+    process.env.CHATB2K_SUPABASE_URL ??
+    process.env.VITE_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY ??
+    process.env.CHATB2K_SUPABASE_PUBLISHABLE_KEY ??
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
   if (!token || !url || !key) return null;
 
-  const userClient = createClient(url, key, {
+  const client = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const { data, error } = await userClient.auth.getUser(token);
+  const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return null;
-  return data.user;
+  return { client, user: data.user };
 }
 
 export const Route = createFileRoute("/api/member/chatb2k/messages")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const actor = await authenticatedActor(request);
-        if (!actor) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
+        const auth = await authenticatedClient(request);
+        if (!auth) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
 
         const sessionId = new URL(request.url).searchParams.get("session_id") ?? "";
         if (!UUID.test(sessionId)) return json({ ok: false, error: "INVALID_SESSION_ID" }, 400);
 
-        const { data, error } = await (supabaseAdmin as any)
-          .from("chatb2k_messages")
-          .select("id,role,content,created_at")
-          .eq("user_id", actor.id)
-          .eq("session_id", sessionId)
-          .in("role", ["user", "assistant"])
-          .order("created_at", { ascending: true })
-          .limit(100);
+        const { data, error } = await auth.client.rpc("sanctuary_chat_history", {
+          p_session_id: sessionId,
+        });
 
         if (error) {
           console.error("sanctuary_chat_history_read_failed", { code: error.code });
@@ -49,8 +50,8 @@ export const Route = createFileRoute("/api/member/chatb2k/messages")({
       },
 
       POST: async ({ request }) => {
-        const actor = await authenticatedActor(request);
-        if (!actor) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
+        const auth = await authenticatedClient(request);
+        if (!auth) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
 
         const raw = await request.text();
         if (raw.length > 24000) return json({ ok: false, error: "MESSAGE_PAYLOAD_TOO_LARGE" }, 413);
@@ -77,15 +78,12 @@ export const Route = createFileRoute("/api/member/chatb2k/messages")({
           return json({ ok: false, error: "MESSAGE_CONTENT_REQUIRED_MAX_12000" }, 400);
         }
 
-        const { error } = await (supabaseAdmin as any)
-          .from("chatb2k_messages")
-          .insert({
-            id,
-            user_id: actor.id,
-            session_id: sessionId,
-            role,
-            content,
-          });
+        const { error } = await auth.client.rpc("sanctuary_chat_save_message", {
+          p_id: id,
+          p_session_id: sessionId,
+          p_role: role,
+          p_content: content,
+        });
 
         if (error) {
           console.error("sanctuary_chat_message_write_failed", { code: error.code, role });
