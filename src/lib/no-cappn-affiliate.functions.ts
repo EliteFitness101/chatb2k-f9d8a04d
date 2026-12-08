@@ -3,6 +3,27 @@ import { requireNoCappnAuth } from "@/lib/no-cappn-auth-middleware";
 import { hasPermission } from "@/lib/admin-guard.server";
 
 type Row = Record<string, any>;
+type PageResult = { data: Row[] | null; error: { message: string } | null };
+
+async function fetchAllRows(
+  db: any,
+  table: string,
+  columns: string,
+  configure?: (query: any) => any,
+): Promise<PageResult> {
+  const rows: Row[] = [];
+  const pageSize = 1000;
+  for (let page = 0; page < 1000; page += 1) {
+    let query = db.from(table).select(columns);
+    if (configure) query = configure(query);
+    const result = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+    if (result.error) return { data: null, error: result.error };
+    const batch = (result.data ?? []) as Row[];
+    rows.push(...batch);
+    if (batch.length < pageSize) return { data: rows, error: null };
+  }
+  return { data: null, error: { message: `Pagination safety limit reached while reading ${table}; totals were not calculated.` } };
+}
 
 export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
   .middleware([requireNoCappnAuth])
@@ -14,24 +35,12 @@ export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const [applications, referrals, attributions, payoutRequests, payoutItems, rules] = await Promise.all([
-      db.from("chatb2k_affiliate_applications")
-        .select("id,user_id,status,created_at,reviewed_at")
-        .order("created_at", { ascending: false }).limit(200),
-      db.from("referrals")
-        .select("id,referrer_id,referred_id,created_at")
-        .order("created_at", { ascending: false }).limit(500),
-      db.from("chatb2k_referral_attributions")
-        .select("id,payment_id,referrer_id,referred_id,eligible_amount_ngn,rate_bps,commission_ngn,status,product_sku,reversed_commission_ngn,created_at")
-        .order("created_at", { ascending: false }).limit(500),
-      db.from("chatb2k_affiliate_payout_requests")
-        .select("id,user_id,amount_ngn,status,requested_at,reviewed_at,paid_at,provider_reference")
-        .order("requested_at", { ascending: false }).limit(200),
-      db.from("chatb2k_affiliate_payout_items")
-        .select("id,payout_request_id,attribution_id,commission_amount_ngn,released_at,paid_at")
-        .order("created_at", { ascending: false }).limit(500),
-      db.from("chatb2k_commission_rules")
-        .select("id,rule_code,scope_type,scope_value,rate_bps,max_rate_bps,payout_min_ngn,attribution_window_days,active")
-        .eq("active", true).order("scope_type").limit(100),
+      fetchAllRows(db, "chatb2k_affiliate_applications", "id,user_id,status,created_at,reviewed_at", (q) => q.order("created_at", { ascending: false })),
+      fetchAllRows(db, "referrals", "id,referrer_id,referred_id,created_at", (q) => q.order("created_at", { ascending: false })),
+      fetchAllRows(db, "chatb2k_referral_attributions", "id,payment_id,referrer_id,referred_id,eligible_amount_ngn,rate_bps,commission_ngn,status,product_sku,reversed_commission_ngn,created_at", (q) => q.order("created_at", { ascending: false })),
+      fetchAllRows(db, "chatb2k_affiliate_payout_requests", "id,user_id,amount_ngn,status,requested_at,reviewed_at,paid_at,provider_reference", (q) => q.order("requested_at", { ascending: false })),
+      fetchAllRows(db, "chatb2k_affiliate_payout_items", "id,payout_request_id,attribution_id,commission_amount_ngn,released_at,paid_at,created_at", (q) => q.order("created_at", { ascending: false })),
+      fetchAllRows(db, "chatb2k_commission_rules", "id,rule_code,scope_type,scope_value,rate_bps,max_rate_bps,payout_min_ngn,attribution_window_days,active", (q) => q.eq("active", true).order("scope_type")),
     ]);
 
     const errors = [
@@ -43,12 +52,21 @@ export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
       rules.error ? { source: "Commission rules", message: rules.error.message } : null,
     ].filter(Boolean) as { source: string; message: string }[];
 
-    const applicationRows = (applications.data ?? []) as Row[];
-    const referralRows = (referrals.data ?? []) as Row[];
-    const attributionRows = (attributions.data ?? []) as Row[];
-    const payoutRows = (payoutRequests.data ?? []) as Row[];
-    const payoutItemRows = (payoutItems.data ?? []) as Row[];
-    const ruleRows = (rules.data ?? []) as Row[];
+    // Never display partial ledger totals as complete figures.
+    if (errors.length) {
+      return {
+        ok: false as const,
+        error: "One or more affiliate ledgers could not be read completely. No partial financial totals are shown.",
+        errors,
+      };
+    }
+
+    const applicationRows = applications.data ?? [];
+    const referralRows = referrals.data ?? [];
+    const attributionRows = attributions.data ?? [];
+    const payoutRows = payoutRequests.data ?? [];
+    const payoutItemRows = payoutItems.data ?? [];
+    const ruleRows = rules.data ?? [];
 
     const sum = (rows: Row[], field: string) =>
       rows.reduce((total, row) => total + Number(row[field] ?? 0), 0);
@@ -104,6 +122,6 @@ export const getNoCappnAffiliateOverview = createServerFn({ method: "GET" })
         attribution_window_days: Number(row.attribution_window_days ?? 30),
       })),
       recent_attributions: recentAttributions,
-      errors,
+      errors: [],
     };
   });
