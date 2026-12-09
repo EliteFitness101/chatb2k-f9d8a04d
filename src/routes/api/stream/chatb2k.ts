@@ -29,6 +29,7 @@ type ChatRow = { role: "user" | "assistant"; content: string };
 export const Route = createFileRoute("/api/stream/chatb2k")({
   server: {
     handlers: {
+      GET: async () => json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405),
       POST: async ({ request }) => {
         const auth = await authenticatedClient(request);
         if (!auth) return json({ ok: false, error: "AUTHENTICATION_REQUIRED" }, 401);
