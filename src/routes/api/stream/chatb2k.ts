@@ -10,7 +10,7 @@ const MAX_BODY_BYTES = 16_000;
 const MAX_PROMPT_CHARS = 12_000;
 
 async function authenticatedClient(request: Request) {
-  const token = request.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+  const authorization = request.headers.get("authorization") ?? "";\n  const token = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : "";
   const url = process.env.SUPABASE_URL ?? process.env.CHATB2K_SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.CHATB2K_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (!token || !url || !key) return null;
@@ -136,7 +136,7 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
                 }
 
                 pending += decoder.decode(value, { stream: true });
-                const lines = pending.split(/\\r?\\n/);
+                const lines = pending.split(String.fromCharCode(10)).map((line) =>\n                  line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line,\n                );
                 pending = lines.pop() ?? "";
 
                 for (const line of lines) {
