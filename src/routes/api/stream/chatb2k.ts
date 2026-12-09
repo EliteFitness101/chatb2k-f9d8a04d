@@ -59,6 +59,18 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
           return json({ ok: false, error: "MESSAGE_REQUIRED_MAX_12000" }, 400);
         }
 
+        const { data: quotaAllowed, error: quotaError } = await auth.client.rpc("sanctuary_chat_consume_quota");
+        if (quotaError) {
+          console.error("sanctuary_chat_quota_check_failed", { code: quotaError.code });
+          return json({ ok: false, error: "CHAT_QUOTA_UNAVAILABLE" }, 503);
+        }
+        if (quotaAllowed !== true) {
+          return Response.json(
+            { ok: false, error: "CHAT_RATE_LIMITED" },
+            { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "600" } },
+          );
+        }
+
         const { data: history, error: historyError } = await auth.client.rpc("sanctuary_chat_history", {
           p_session_id: sessionId,
         });
@@ -69,12 +81,12 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
 
         const priorMessagesRaw = ((history ?? []) as ChatRow[])
           .filter((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
-          .slice(-13);
+          .slice(-8);
         const latest = priorMessagesRaw[priorMessagesRaw.length - 1];
         if (latest?.role === "user" && latest.content.trim() === message) priorMessagesRaw.pop();
         const priorMessages = priorMessagesRaw.slice(-12).map((item) => ({
           role: item.role,
-          content: item.content.slice(0, MAX_PROMPT_CHARS),
+          content: item.content.slice(-2000),
         }));
 
         const model = process.env.CHATB2K_OPENAI_MODEL || "gpt-4o-mini";
