@@ -71,8 +71,8 @@ export const Route = createFileRoute("/api/member/chatb2k/messages")({
         if (!UUID.test(id) || !UUID.test(sessionId)) {
           return json({ ok: false, error: "INVALID_MESSAGE_OR_SESSION_ID" }, 400);
         }
-        if (role !== "user" && role !== "assistant") {
-          return json({ ok: false, error: "INVALID_MESSAGE_ROLE" }, 400);
+        if (role !== "user") {
+          return json({ ok: false, error: "USER_MESSAGE_ROLE_REQUIRED" }, 400);
         }
         if (!content || content.length > 12000) {
           return json({ ok: false, error: "MESSAGE_CONTENT_REQUIRED_MAX_12000" }, 400);
