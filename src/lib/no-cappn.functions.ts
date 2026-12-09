@@ -54,9 +54,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
       db.from("no_cappn_campaign_assets")
         .select("id,approval_status,reviewed_at,created_at")
         .order("created_at", { ascending: false }).limit(100),
-      db.from("content_publish_log")
-        .select("id,platform,provider,status,published_at,created_at,error_message")
-        .order("created_at", { ascending: false }).limit(100),
+
     ]);
 
     const errors = [
@@ -71,7 +69,7 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
       destinations.error ? { source: "Social destinations", message: destinations.error.message } : null,
       approvals.error ? { source: "Approval events", message: approvals.error.message } : null,
       campaignAssetReviews.error ? { source: "Campaign asset reviews", message: campaignAssetReviews.error.message } : null,
-      publishReceipts.error ? { source: "Publish receipts", message: publishReceipts.error.message } : null,
+
     ].filter(Boolean) as { source: string; message: string }[];
 
     const sourceRows = (sources.data ?? []) as Row[];
@@ -162,9 +160,10 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
         campaign_assets_pending: (campaignAssetReviews.data ?? []).filter((row: Row) => row.approval_status === "pending_review").length,
       },
       publish_receipts: {
-        recent: publishReceipts.data ?? [],
-        published: (publishReceipts.data ?? []).filter((row: Row) => row.status === "published").length,
-        failed: (publishReceipts.data ?? []).filter((row: Row) => row.status === "failed").length,
+        recent: [],
+        published: 0,
+        failed: 0,
+        scope: "unavailable_no_verified_no_cappn_campaign_to_queue_receipt_link",
       },
       archive: {
         dropbox_readback_verified: highlightRows.filter((row: Row) => row.metadata?.dropbox_object_readback_verified === true).length,
