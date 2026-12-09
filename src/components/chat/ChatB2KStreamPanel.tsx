@@ -61,6 +61,7 @@ export function ChatB2KStreamPanel() {
   async function persistMessage(message: ChatMessage) {
     const token = session?.access_token;
     if (!token) throw new Error("Your session has expired. Sign in again.");
+    if (message.role === "assistant") return; // Assistant output is transient until a trusted server-side stream writer is configured.
     const response = await fetch("/api/member/chatb2k/messages", {
       method: "POST",
       headers: {
@@ -156,13 +157,8 @@ export function ChatB2KStreamPanel() {
       onComplete: async () => {
         clearBuffer();
         const assistantContent = assistantTextRef.current.trim();
-        if (assistantContent) {
-          try {
-            await persistMessage({ ...assistantMessage, content: assistantContent });
-          } catch (saveError) {
-            setError(saveError instanceof Error ? saveError.message : "Chat response could not be saved.");
-          }
-        }
+        // Do not accept assistant-role persistence from the browser. The configured stream provider
+        // remains the source of generated output; persistence requires a trusted server callback.
         assistantIdRef.current = null;
         setStreaming(false);
       },
