@@ -156,9 +156,7 @@ export function ChatB2KStreamPanel() {
       onChunk: pushChunk,
       onComplete: async () => {
         clearBuffer();
-        const assistantContent = assistantTextRef.current.trim();
-        // Do not accept assistant-role persistence from the browser. The configured stream provider
-        // remains the source of generated output; persistence requires a trusted server callback.
+        // Assistant output is persisted by the authenticated server stream route; the browser never writes role=assistant.
         assistantIdRef.current = null;
         setStreaming(false);
       },
