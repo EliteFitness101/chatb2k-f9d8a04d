@@ -601,20 +601,6 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/palmpay'
     | '/api/public/webhooks/paystack'
   fileRoutesById: FileRoutesById
-    '/api/stream/chatb2k': {
-      id: '/api/stream/chatb2k'
-      path: '/api/stream/chatb2k'
-      fullPath: '/api/stream/chatb2k'
-      preLoaderRoute: typeof ApiStreamChatb2kRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/member/chatb2k/messages': {
-      id: '/api/member/chatb2k/messages'
-      path: '/api/member/chatb2k/messages'
-      fullPath: '/api/member/chatb2k/messages'
-      preLoaderRoute: typeof ApiMemberChatb2kMessagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
@@ -982,7 +968,22 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksCheckoutAbandonmentRouteImport
       parentRoute: typeof rootRouteImport
     }
-  }
+  
+    '/api/stream/chatb2k': {
+      id: '/api/stream/chatb2k'
+      path: '/api/stream/chatb2k'
+      fullPath: '/api/stream/chatb2k'
+      preLoaderRoute: typeof ApiStreamChatb2kRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/member/chatb2k/messages': {
+      id: '/api/member/chatb2k/messages'
+      path: '/api/member/chatb2k/messages'
+      fullPath: '/api/member/chatb2k/messages'
+      preLoaderRoute: typeof ApiMemberChatb2kMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+}
 }
 
 interface AuthenticatedAdminRouteChildren {
