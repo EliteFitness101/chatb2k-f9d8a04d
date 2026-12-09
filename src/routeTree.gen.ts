@@ -56,6 +56,9 @@ import { Route as ApiPublicHooksCheckoutAbandonmentRouteImport } from './routes/
 import { Route as ApiBufferPublishRouteImport } from './routes/api/buffer/publish'
 import { Route as ApiBufferOauthStartRouteImport } from './routes/api/buffer/oauth/start'
 import { Route as ApiBufferOauthCallbackRouteImport } from './routes/api/buffer/oauth/callback'
+import { Route as ApiStreamChatb2kRouteImport } from './routes/api/stream/chatb2k'
+import { Route as ApiMemberChatb2kMessagesRouteImport } from './routes/api/member/chatb2k/messages'
+import { Route as ApiBufferOauthCallbackRouteImport } from './routes/api/buffer/oauth/callback'
 
 const SuccessRoute = SuccessRouteImport.update({
   id: '/success',
@@ -213,6 +216,16 @@ const ApiBufferOauthCallbackRoute = ApiBufferOauthCallbackRouteImport.update({
   path: '/api/buffer/oauth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStreamChatb2kRoute = ApiStreamChatb2kRouteImport.update({
+  id: '/api/stream/chatb2k',
+  path: '/api/stream/chatb2k',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMemberChatb2kMessagesRoute = ApiMemberChatb2kMessagesRouteImport.update({
+  id: '/api/member/chatb2k/messages',
+  path: '/api/member/chatb2k/messages',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAdminRevenueAiRoute =
   AuthenticatedAdminRevenueAiRouteImport.update({
     id: '/revenue-ai',
@@ -344,6 +357,12 @@ export interface FileRoutesByFullPath {
   '/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/admin/revenue': typeof AuthenticatedAdminRevenueRoute
   '/admin/revenue-ai': typeof AuthenticatedAdminRevenueAiRoute
+  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
+  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
+  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
+  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
+  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
+  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
   '/api/public/funnel-event': typeof ApiPublicFunnelEventRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -482,6 +501,12 @@ export interface FileRouteTypes {
     | '/admin/payments'
     | '/admin/revenue'
     | '/admin/revenue-ai'
+    | '/api/stream/chatb2k'
+    | '/api/member/chatb2k/messages'
+    | '/api/stream/chatb2k'
+    | '/api/member/chatb2k/messages'
+    | '/api/stream/chatb2k'
+    | '/api/member/chatb2k/messages'
     | '/api/public/funnel-event'
     | '/api/public/paystack-webhook'
     | '/admin/'
@@ -580,6 +605,20 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/palmpay'
     | '/api/public/webhooks/paystack'
   fileRoutesById: FileRoutesById
+    '/api/stream/chatb2k': {
+      id: '/api/stream/chatb2k'
+      path: '/api/stream/chatb2k'
+      fullPath: '/api/stream/chatb2k'
+      preLoaderRoute: typeof ApiStreamChatb2kRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/member/chatb2k/messages': {
+      id: '/api/member/chatb2k/messages'
+      path: '/api/member/chatb2k/messages'
+      fullPath: '/api/member/chatb2k/messages'
+      preLoaderRoute: typeof ApiMemberChatb2kMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
@@ -604,6 +643,8 @@ export interface RootRouteChildren {
   ApiPublicFunnelEventRoute: typeof ApiPublicFunnelEventRoute
   ApiBufferPublishRoute: typeof ApiBufferPublishRoute
   ApiBufferOauthStartRoute: typeof ApiBufferOauthStartRoute
+  ApiStreamChatb2kRoute: typeof ApiStreamChatb2kRoute
+  ApiMemberChatb2kMessagesRoute: typeof ApiMemberChatb2kMessagesRoute
   ApiBufferOauthCallbackRoute: typeof ApiBufferOauthCallbackRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
   ApiPublicHooksCheckoutAbandonmentRoute: typeof ApiPublicHooksCheckoutAbandonmentRoute
@@ -1034,6 +1075,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFunnelEventRoute: ApiPublicFunnelEventRoute,
   ApiBufferPublishRoute: ApiBufferPublishRoute,
   ApiBufferOauthStartRoute: ApiBufferOauthStartRoute,
+  ApiStreamChatb2kRoute: ApiStreamChatb2kRoute,
+  ApiMemberChatb2kMessagesRoute: ApiMemberChatb2kMessagesRoute,
   ApiBufferOauthCallbackRoute: ApiBufferOauthCallbackRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
   ApiPublicHooksCheckoutAbandonmentRoute:
