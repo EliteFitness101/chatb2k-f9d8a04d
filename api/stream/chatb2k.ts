@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { handleSanctuaryStream } from "../../src/lib/server/sanctuary-api";
+import { handleSanctuaryStream } from "../../src/lib/server/sanctuary-api.js";
 
 export default async function handler(
   req: IncomingMessage,
