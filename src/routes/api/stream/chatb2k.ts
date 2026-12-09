@@ -68,10 +68,15 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
           return json({ ok: false, error: "CHAT_HISTORY_UNAVAILABLE" }, 503);
         }
 
-        const priorMessages = ((history ?? []) as ChatRow[])
+        const priorMessagesRaw = ((history ?? []) as ChatRow[])
           .filter((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
-          .slice(-12)
-          .map((item) => ({ role: item.role, content: item.content.slice(0, MAX_PROMPT_CHARS) }));
+          .slice(-13);
+        const latest = priorMessagesRaw[priorMessagesRaw.length - 1];
+        if (latest?.role === "user" && latest.content.trim() === message) priorMessagesRaw.pop();
+        const priorMessages = priorMessagesRaw.slice(-12).map((item) => ({
+          role: item.role,
+          content: item.content.slice(0, MAX_PROMPT_CHARS),
+        }));
 
         const model = process.env.CHATB2K_OPENAI_MODEL || "gpt-4o-mini";
         const upstream = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -106,7 +111,6 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
         const reader = upstream.body.getReader();
         let assistantContent = "";
         let pending = "";
-        let finished = false;
 
         const persistAssistant = async () => {
           const content = assistantContent.trim();
@@ -130,7 +134,18 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
                 const { done, value } = await reader.read();
                 if (done) {
                   pending += decoder.decode();
-                  finished = true;
+                  if (pending.startsWith("data:")) {
+                    const payload = pending.slice(5).trim();
+                    if (payload && payload !== "[DONE]") {
+                      try {
+                        const frame = JSON.parse(payload);
+                        const delta = frame.choices?.[0]?.delta?.content;
+                        if (typeof delta === "string" && delta.length) assistantContent += delta;
+                      } catch {
+                        // Ignore an incomplete final provider frame.
+                      }
+                    }
+                  }
                   await persistAssistant();
                   controller.close();
                   return;
@@ -157,7 +172,6 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
                     // Ignore malformed provider frames; never forward provider metadata to the browser.
                   }
                 }
-                if (finished) return;
                 if (assistantContent.length > 24_000) {
                   await reader.cancel();
                   await persistAssistant();
