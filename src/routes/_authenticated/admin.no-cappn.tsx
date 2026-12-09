@@ -191,12 +191,12 @@ function NoCappnCommandCenter() {
 
   const latestRun = data.workflow_runs?.latest;
   const stages = [
-    { title: "Connect integrations", detail: `${data.integrations?.buffer?.verified ?? 0} Buffer account(s) verified · ${data.integrations?.destinations?.length ?? 0} active destinations`, state: (data.integrations?.buffer?.verified ?? 0) > 0 ? "Provider identity verified" : "Buffer connection needs account and verification read-back", icon: RadioTower },
+    { title: "Connect integrations", detail: `${data.integrations?.buffer?.verified ?? 0} unexpired Buffer account(s) verified · ${data.integrations?.destinations?.length ?? 0} active destinations`, state: (data.integrations?.buffer?.verified ?? 0) > 0 ? "Account verified and credential unexpired" : "Buffer connection requires current account verification and an unexpired credential", icon: RadioTower },
     { title: "BIGO source registry", detail: `${data.sources.active} active · ${data.sources.capture_enabled} capture-enabled`, state: data.sources.capture_enabled > 0 ? "Registry available" : "No active capture sources", icon: Workflow },
     { title: "Capture execution", detail: latestRun ? `GitHub run #${latestRun.github_run_id} · ${latestRun.captured_count} captured · ${latestRun.capture_failure_count} failures` : "No persisted GitHub Actions run receipt yet", state: latestRun ? `${latestRun.status} · ${new Date(latestRun.started_at).toLocaleString()}` : "Waiting for the next scheduled or dispatched capture", icon: Sparkles },
     { title: "Dropbox archive", detail: `${data.archive?.dropbox_readback_verified ?? 0} recent highlight(s) carry Dropbox read-back evidence · latest run ${latestRun?.archive_verified_count ?? 0} verified`, state: "Dropbox primary · Google Drive secondary; object receipts required", icon: Film },
     { title: "Approve rights and QA", detail: `${eligible} asset(s) pass rights, commercial authorization and technical QA · ${(data.approvals?.approved ?? 0) + (data.approvals?.campaign_assets_approved ?? 0)} approved · ${data.approvals?.campaign_assets_pending ?? 0} awaiting review`, state: "Unapproved assets remain blocked from publishing", icon: ShieldCheck },
-    { title: "Publish and verify", detail: `${data.publish_receipts?.published ?? 0} recent published receipts · ${data.publish_receipts?.failed ?? 0} failures · latest run ${latestRun?.publish_receipt_count ?? 0} successful posts`, state: "Only provider receipts count as published", icon: Users },
+    { title: "Publish and verify", detail: "No verified No Cappn campaign-to-publisher receipt link is configured; global publish logs are deliberately excluded.", state: "No Cappn publishing volume is not certified from global receipts", icon: Users },
   ];
 
   return (
