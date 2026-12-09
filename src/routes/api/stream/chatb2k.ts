@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import { createFileRoute } from "@tanstack/react-router";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -22,7 +21,7 @@ async function authenticatedClient(request: Request) {
   });
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return null;
-  return { client, user: data.user };
+  return { client, user: data.user, token, url, key };
 }
 
 type ChatRow = { role: "user" | "assistant"; content: string };
@@ -37,7 +36,7 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
         if (!process.env.OPENAI_API_KEY) {
           return json({ ok: false, error: "CHAT_PROVIDER_NOT_CONFIGURED" }, 503);
         }
-        if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        if (!process.env.CHATB2K_SANCTUARY_WRITER_SECRET) {
           return json({ ok: false, error: "TRUSTED_CHAT_PERSISTENCE_NOT_CONFIGURED" }, 503);
         }
 
@@ -115,12 +114,19 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
         const persistAssistant = async () => {
           const content = assistantContent.trim();
           if (!content) return;
-          const { error } = await supabaseAdmin.from("chatb2k_messages").insert({
-            id: crypto.randomUUID(),
-            user_id: auth.user.id,
-            session_id: sessionId,
-            role: "assistant",
-            content,
+          const writerClient = createClient(auth.url, auth.key, {
+            auth: { persistSession: false, autoRefreshToken: false },
+            global: {
+              headers: {
+                Authorization: `Bearer ${auth.token}`,
+                "x-chatb2k-server-secret": process.env.CHATB2K_SANCTUARY_WRITER_SECRET!,
+              },
+            },
+          });
+          const { error } = await writerClient.rpc("sanctuary_chat_save_assistant_message", {
+            p_id: crypto.randomUUID(),
+            p_session_id: sessionId,
+            p_content: content,
           });
           if (error) {
             console.error("sanctuary_chat_assistant_persist_failed", { code: error.code });
