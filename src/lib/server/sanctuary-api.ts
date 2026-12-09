@@ -256,7 +256,32 @@ export async function handleSanctuaryStream(req: ApiRequest, res: ApiResponse) {
   }
 
   if (!upstream.ok || !upstream.body) {
-    console.error("sanctuary_chat_provider_failed", { status: upstream.status });
+    let providerCode: string | undefined;
+    let providerType: string | undefined;
+    try {
+      const rawError = await upstream.text();
+      const parsed = JSON.parse(rawError) as {
+        error?: { code?: unknown; type?: unknown };
+      };
+      if (typeof parsed.error?.code === "string") providerCode = parsed.error.code.slice(0, 80);
+      if (typeof parsed.error?.type === "string") providerType = parsed.error.type.slice(0, 80);
+    } catch {
+      // Provider error bodies are optional; never log raw response content.
+    }
+    console.error("sanctuary_chat_provider_failed", {
+      status: upstream.status,
+      code: providerCode,
+      type: providerType,
+    });
+    if (upstream.status === 429) {
+      const retryAfter = upstream.headers.get("retry-after");
+      if (retryAfter && /^[0-9]+$/.test(retryAfter)) res.setHeader("Retry-After", retryAfter);
+      const quotaExceeded = providerCode === "insufficient_quota" || providerType === "insufficient_quota";
+      return sendJson(res, 429, {
+        ok: false,
+        error: quotaExceeded ? "CHAT_PROVIDER_QUOTA_EXCEEDED" : "CHAT_PROVIDER_RATE_LIMITED",
+      });
+    }
     return sendJson(res, 502, { ok: false, error: "CHAT_PROVIDER_UNAVAILABLE" });
   }
 
