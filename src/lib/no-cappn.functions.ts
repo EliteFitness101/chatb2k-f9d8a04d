@@ -143,7 +143,11 @@ export const getNoCappnOverview = createServerFn({ method: "GET" })
             status: row.status, last_verified_at: row.last_verified_at,
             expires_at: row.expires_at, last_error: row.last_error,
           })),
-          verified: (bufferConnections.data ?? []).filter((row: Row) => row.status === "connected" && Boolean(row.account_id) && Boolean(row.last_verified_at)).length,
+          verified: (bufferConnections.data ?? []).filter((row: Row) => {
+            const expiry = row.expires_at ? Date.parse(row.expires_at) : Number.NaN;
+            return row.status === "connected" && Boolean(row.account_id) &&
+              Boolean(row.last_verified_at) && Number.isFinite(expiry) && expiry > Date.now();
+          }).length,
         },
         destinations: (destinations.data ?? []).map((row: Row) => ({
           provider: row.provider, platform: row.platform, display_name: row.display_name,
