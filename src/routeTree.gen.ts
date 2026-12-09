@@ -359,10 +359,6 @@ export interface FileRoutesByFullPath {
   '/admin/revenue-ai': typeof AuthenticatedAdminRevenueAiRoute
   '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
   '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
-  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
-  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
-  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
-  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
   '/api/public/funnel-event': typeof ApiPublicFunnelEventRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -407,6 +403,8 @@ export interface FileRoutesByTo {
   '/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/admin/revenue': typeof AuthenticatedAdminRevenueRoute
   '/admin/revenue-ai': typeof AuthenticatedAdminRevenueAiRoute
+  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
+  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
   '/api/public/funnel-event': typeof ApiPublicFunnelEventRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -454,6 +452,8 @@ export interface FileRoutesById {
   '/_authenticated/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/_authenticated/admin/revenue': typeof AuthenticatedAdminRevenueRoute
   '/_authenticated/admin/revenue-ai': typeof AuthenticatedAdminRevenueAiRoute
+  '/api/stream/chatb2k': typeof ApiStreamChatb2kRoute
+  '/api/member/chatb2k/messages': typeof ApiMemberChatb2kMessagesRoute
   '/api/public/funnel-event': typeof ApiPublicFunnelEventRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -501,10 +501,6 @@ export interface FileRouteTypes {
     | '/admin/payments'
     | '/admin/revenue'
     | '/admin/revenue-ai'
-    | '/api/stream/chatb2k'
-    | '/api/member/chatb2k/messages'
-    | '/api/stream/chatb2k'
-    | '/api/member/chatb2k/messages'
     | '/api/stream/chatb2k'
     | '/api/member/chatb2k/messages'
     | '/api/public/funnel-event'
