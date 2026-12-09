@@ -130,6 +130,7 @@ export const Route = createFileRoute("/api/stream/chatb2k")({
           });
           if (error) {
             console.error("sanctuary_chat_assistant_persist_failed", { code: error.code });
+            throw new Error("ASSISTANT_PERSISTENCE_FAILED");
           }
         };
 
