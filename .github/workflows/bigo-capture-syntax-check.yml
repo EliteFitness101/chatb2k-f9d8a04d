@@ -14,6 +14,9 @@ on:
     paths:
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-room-resolver.py'
+      - 'scripts/bigo-live-inventory-probe.py'
+      - '.github/workflows/bigo-full-registry-probe-capture.yml'
       - '.github/workflows/bigo-capture-syntax-check.yml'
 
 permissions:
