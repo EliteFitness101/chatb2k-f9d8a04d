@@ -141,13 +141,13 @@ jobs:
           live={x["bigo_id"] for x in report["results"] if x.get("probe_status")=="live" and x.get("is_live") is True}
           rows=[]
           for line in open("/tmp/bigo-hosts-all.txt"):
-              line=line.rstrip("\\n")
+              line=line.rstrip("\n")
               if not line: continue
               host,sep,source=line.partition("|")
               if host in live:
                   rows.append(host+"|"+(source if sep and source else "https://www.bigo.tv/"+host))
           with open("/tmp/bigo-hosts.txt","w") as f:
-              f.write("\\n".join(rows)+("\\n" if rows else ""))
+              f.write("\n".join(rows)+("\n" if rows else ""))
           print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
