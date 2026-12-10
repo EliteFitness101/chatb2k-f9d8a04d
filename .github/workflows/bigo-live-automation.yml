@@ -12,6 +12,7 @@ on:
       - '.github/workflows/bigo-live-automation.yml'
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-live-inventory-probe.py'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -28,6 +29,7 @@ concurrency:
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
+  BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
@@ -39,56 +41,7 @@ env:
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
-  regional-token-preflight:
-    name: Verify BIGO token from Mumbai Edge region
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Verify Supabase regional routing and BIGO token issuance
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${BIGO_COOKIE_HEADER:-}" ]; then
-            echo "::warning::BIGO session cookie is not configured; skipping authenticated token preflight. Scheduled capture will use the canonical public-room HLS fallback."
-            exit 0
-          fi
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer ${OIDC_TOKEN}" \
-            -H "x-region: ap-south-1" \
-            "${PIPELINE_URL}" \
-            -o /tmp/bigo-sources.json
-          HOST_ID="$(jq -r '.hosts[0].bigo_id // empty' /tmp/bigo-sources.json)"
-          if [ -z "${HOST_ID}" ]; then
-            echo "::error::The authoritative BIGO source registry has no active capture-enabled hosts."
-            exit 1
-          fi
-          BODY="$(python3 - "${HOST_ID}" "${BIGO_COOKIE_HEADER:-}" <<'PYBODY'
-          import json,sys
-          print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
-          PYBODY
-          )"
-          STATUS="$(curl --silent --show-error -w '%{http_code}' -D /tmp/bigo-preflight.headers \
-            -X POST "${PIPELINE_URL}" \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer ${OIDC_TOKEN}" \
-            -H "x-region: ap-south-1" \
-            --data-binary "${BODY}" \
-            -o /tmp/bigo-preflight.json)"
-          if [ "${STATUS}" != "200" ]; then
-            jq -c '{ok,error,detail,upstream_code,upstream_info,region}' /tmp/bigo-preflight.json 2>/dev/null || true
-            echo "::error::BIGO token resolver returned HTTP ${STATUS}."
-            exit 1
-          fi
-          jq -e '.ok == true and .token_issued == true and .room_info_ok == true and .region == "ap-south-1"' /tmp/bigo-preflight.json >/dev/null
-          EDGE_REGION="$(grep -i '^x-sb-edge-region:' /tmp/bigo-preflight.headers | tail -n1 | cut -d: -f2- | tr -d '\r' | xargs)"
-          if [ "${EDGE_REGION}" != "ap-south-1" ]; then
-            echo "::error::Supabase did not honor Mumbai region (reported: ${EDGE_REGION:-missing})."
-            exit 1
-          fi
-          jq -c '{ok,token_issued,room_info_ok,alive,region}' /tmp/bigo-preflight.json
-
+  # The capture job performs the authoritative full-inventory token/live probe before any capture.
   capture-transform-publish:
     # Workflow-file/code pushes must not trigger another full-inventory production capture.
     # Scheduled production cycles and explicitly dispatched tests remain enabled.
@@ -152,16 +105,16 @@ jobs:
             echo "::error::Supabase BIGO source-of-truth registry is unavailable; refusing to run from a stale host snapshot."
             exit 1
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
           registry={}
-          for line in sys.argv[3].splitlines():
+          for line in sys.argv[4].splitlines():
               parts=line.split("|",1)
               host=parts[0].strip() if parts else ""
               if host:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
           # Source registry is authoritative; environment/Actions-secret IDs are additive.
-          for raw in (sys.argv[1] + "\n" + sys.argv[2]).replace(",", "\n").splitlines():
+          for raw in (sys.argv[1] + "\n" + sys.argv[2] + "\n" + sys.argv[3]).replace(",", "\n").splitlines():
               host=raw.strip()
               if host and host not in registry:
                   registry[host]=""
@@ -174,9 +127,31 @@ jobs:
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
-          cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+          # Probe every unique ID in the complete source registry plus all configured
+          # Actions-secret inventories before capturing. This is an ephemeral run list;
+          # the authoritative registry and secret allowlists are never rewritten.
+          cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
+          python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json
+          python3 - <<'PY'
+          import json
+          report=json.load(open("/tmp/bigo-live-probe-report.json"))
+          print(json.dumps({k:report[k] for k in ("tested","live_count","offline_count","error_count")}))
+          if report["error_count"] and not report["live_count"]:
+              raise SystemExit("BIGO live-state probe could not establish any live host; refusing capture")
+          live={x["bigo_id"] for x in report["results"] if x.get("probe_status")=="live" and x.get("is_live") is True}
+          rows=[]
+          for line in open("/tmp/bigo-hosts-all.txt"):
+              line=line.rstrip("\n")
+              if not line: continue
+              host,sep,source=line.partition("|")
+              if host in live:
+                  rows.append(host+"|"+(source if sep and source else "https://www.bigo.tv/"+host))
+          with open("/tmp/bigo-hosts.txt","w") as f:
+              f.write("\n".join(rows)+("\n" if rows else ""))
+          print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
+          PY
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
-          echo "::notice::Processing the complete dynamic source-of-truth inventory: ${HOST_COUNT} host(s), with no fixed cohort size or rotation cap."
+          echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture; no single-host override, cohort cap, or registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {

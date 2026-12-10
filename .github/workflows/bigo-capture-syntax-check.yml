@@ -6,11 +6,17 @@ on:
     paths:
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-room-resolver.py'
+      - 'scripts/bigo-live-inventory-probe.py'
+      - '.github/workflows/bigo-full-registry-probe-capture.yml'
       - '.github/workflows/bigo-capture-syntax-check.yml'
   pull_request:
     paths:
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-room-resolver.py'
+      - 'scripts/bigo-live-inventory-probe.py'
+      - '.github/workflows/bigo-full-registry-probe-capture.yml'
       - '.github/workflows/bigo-capture-syntax-check.yml'
 
 permissions:
@@ -25,14 +31,8 @@ jobs:
         run: bash -n scripts/bigo-capture-host.sh
       - name: Validate BIGO Streamlink shim Python
         run: python3 -m py_compile scripts/bigo-streamlink-capture.py
-      - name: Validate embedded BIGO regional request Python
+      - name: Validate BIGO room resolver Python
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          source = Path("scripts/bigo-capture-host.sh").read_text()
-          marker = "<<'PYINFO'\n"
-          start = source.index(marker) + len(marker)
-          end = source.index("\nPYINFO", start)
-          compile(source[start:end], "bigo-regional-request", "exec")
-          print("Embedded BIGO regional request syntax: OK")
-          PY
+          python3 -m py_compile scripts/bigo-room-resolver.py
+          python3 -m py_compile scripts/bigo-live-inventory-probe.py
+          echo "BIGO token-aware resolver and full-inventory probe syntax: OK"
