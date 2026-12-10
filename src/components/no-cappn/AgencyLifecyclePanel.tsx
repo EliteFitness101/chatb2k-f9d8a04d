@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { acceptNoCappnAgencyInvite, createNoCappnAgencyInvite, submitNoCappnCampaign } from "@/lib/no-cappn-agency-lifecycle.functions";
+import { acceptNoCappnAgencyInvite, createNoCappnAgencyInvite, getNoCappnTelegramLinkStatus, submitNoCappnCampaign } from "@/lib/no-cappn-agency-lifecycle.functions";
 
 type Campaign = { id: string; name: string; status: string };
 type Asset = { id: string; campaign_id: string; approval_status: string };
@@ -18,6 +18,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
   const invite = useServerFn(createNoCappnAgencyInvite);
   const acceptInvite = useServerFn(acceptNoCappnAgencyInvite);
   const submitCampaign = useServerFn(submitNoCappnCampaign);
+  const getTelegramStatus = useServerFn(getNoCappnTelegramLinkStatus);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
   const [url, setUrl] = useState("");
@@ -29,6 +30,14 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
     () => assets.filter((asset) => asset.approval_status === "pending_review"),
     [assets],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void getTelegramStatus().then((result) => {
+      if (!cancelled && result.ok) setTelegramLinked(result.linked);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [getTelegramStatus]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
