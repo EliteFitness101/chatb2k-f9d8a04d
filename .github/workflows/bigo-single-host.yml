@@ -6,12 +6,20 @@ on:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     permissions:
       contents: read
+      id-token: write
     env:
       BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+      BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
+      BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
+      BIGO_TARGET_CHANNELS: tiktok,youtube
       BIGO_SINGLE_HOST_ID: ${{ secrets.BIGO_SINGLE_HOST_ID }}
+      PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
     steps:
       - uses: actions/checkout@v4
       - name: Install capture dependencies
@@ -20,7 +28,7 @@ jobs:
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade pip
           pip install "streamlink>=8.6,<9"
-          npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
+          npm install --no-save --no-package-lock @vercel/blob@2.6.1
       - name: Capture configured host
         run: |
           set -euo pipefail
@@ -31,6 +39,15 @@ jobs:
           mkdir -p /tmp/bigo-results
           bash scripts/bigo-capture-host.sh "${BIGO_SINGLE_HOST_ID}" "https://www.bigo.tv/${BIGO_SINGLE_HOST_ID}"
           cat "/tmp/bigo-results/${HOST_SAFE}.json"
+      - name: Enrich and persist through ChatB2K without public publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          VERIFIED_PATTERN="$(printf "%s" "${BIGO_VERIFIED_HOST_IDS:-}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
+          jq -n --slurpfile captured "/tmp/bigo-results/${HOST_SAFE}.json" --argjson verified "$VERIFIED_PATTERN" '{highlights: [$captured[0].highlight], verified_host_ids:$verified, limit:10, no_publish:true}' > /tmp/bigo-pipeline-batch.json
+          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json -o /tmp/bigo-pipeline-response.json
+          jq -c '{ok,no_publish,enrichment_status,approved_live,published,archive_failures}' /tmp/bigo-pipeline-response.json
       - name: Upload capture diagnostics
         if: always()
         uses: actions/upload-artifact@v4
