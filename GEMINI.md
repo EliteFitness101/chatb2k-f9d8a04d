@@ -23,7 +23,7 @@ This repository is the ChatB2K automation and orchestration workspace. Treat rep
 - Dropbox is intended as the canonical BIGO media archive. Do not add a Vercel Blob fallback unless explicitly approved.
 - Existing Dropbox-related workflows may refresh OAuth credentials and test shared links/archive writes. Verify actual run results before asserting storage health.
 - Gemini is used by existing Supabase edge functions through their deployed environment. A Gemini API key in Supabase does not imply a GitHub Actions secret or local Gemini CLI login.
-- Treat Vercel, Neon, Make.com, n8n, Cloudflare, Google Drive, and other integrations as unverified unless current evidence demonstrates their use and health.
+- Assess each provider connection and workflow on its own current evidence. Do not generalize a component-level issue into a negative status for an established product or service.
 
 ## Security and Credential Rules
 - Never print, commit, or place API keys, refresh tokens, cookies, personal data, or service-role credentials in logs, prompts, artifacts, or source files.
