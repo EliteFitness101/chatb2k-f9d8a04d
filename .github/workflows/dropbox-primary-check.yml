@@ -1,4 +1,4 @@
-name: BIGO October Dropbox-primary storage validation
+name: BIGO Blob + Dropbox persistence and ChatB2K QA/Enrich validation
 
 on:
   push:
@@ -7,31 +7,40 @@ on:
       - 'scripts/bigo-capture-host.sh'
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
+      - 'supabase/functions/bigo-live-pipeline/index.ts'
   pull_request:
     branches: [main]
     paths:
       - 'scripts/bigo-capture-host.sh'
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
+      - 'supabase/functions/bigo-live-pipeline/index.ts'
 
 permissions:
   contents: read
 
 jobs:
-  dropbox-primary-static:
+  bigo-dual-store-static:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
       - name: Validate capture shell syntax
         run: bash -n scripts/bigo-capture-host.sh
-      - name: Assert October Dropbox primary, content-hash read-back and ChatB2K contract
+      - name: Assert Blob delivery, Dropbox archive, QA/enrichment and no-publish contract
         run: |
           python3 - <<'PY'
           from pathlib import Path
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
+          pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           required = [
+              'BLOB_READ_WRITE_TOKEN',
+              "require('@vercel/blob')",
+              'blob_upload()',
+              'Number(stored.size) !== body.length',
+              'bigo/hosts/${SAFE_HOST}/processed/',
+              'bigo/hosts/${SAFE_HOST}/metadata/',
               'dropbox_upload()',
               'files/upload_session/start',
               'files/upload_session/append_v2',
@@ -39,26 +48,29 @@ jobs:
               'files/get_metadata',
               'metadata.get("content_hash") != expected_hash',
               'create_shared_link_with_settings',
-              '"provider":"dropbox"',
-              'dropbox_primary',
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
               'DROPBOX_REFRESH_TOKEN',
+              'DROPBOX_RAW_ARCHIVE_VERIFIED',
               'Dropbox raw-source archive failed',
               'Dropbox provenance metadata archive failed',
               'Dropbox archive verification receipt could not be persisted',
               'BIGO_VERIFIED_HOST_IDS',
               'bigo-live-pipeline',
+              'CAPTURE_NO_PUBLISH',
+              'no_publish: ($no_publish == "true")',
+              'BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}',
           ]
           missing = [item for item in required if item not in script + workflow]
-          assert not missing, f'Missing Dropbox-primary controls: {missing}'
-          assert 'BLOB_READ_WRITE_TOKEN' not in script + workflow
-          assert '@vercel/blob' not in script + workflow
+          assert not missing, f'Missing dual-store controls: {missing}'
+          assert "if(b.no_publish===true)" in pipeline
+          assert 'enrichment_status:er.status' in pipeline
+          assert 'publishing:false' in pipeline
+          assert 'CAPTURE_STORAGE_ONLY' not in workflow
+          assert 'schedule:' in workflow and 'workflow_dispatch:' in workflow
           assert 'r2_upload()' not in script
           assert 'aws s3api' not in script
           assert 'R2_ACCESS_KEY_ID' not in script + workflow
           assert 'BIGO_EGRESS_PROXY' not in script + workflow
-          assert 'CAPTURE_STORAGE_ONLY' in workflow
-          assert 'schedule:' in workflow and 'workflow_dispatch:' in workflow
-          print('PASS: October Dropbox-primary uploads, resumable transfer, content-hash/size read-back, public direct-download URLs, raw/provenance receipts and ChatB2K contract; no Blob, R2 or egress-proxy dependency.')
+          print('PASS: Vercel Blob put/list size read-back; Dropbox resumable uploads and content-hash read-back for raw/processed/cover/metadata/receipt; ChatB2K technical QA and enrichment; public publishing disabled; no R2 or egress-proxy dependency.')
           PY
