@@ -33,3 +33,7 @@ Before changing this repository or any connected ResoFit/ChatB2K system, read th
 - **E — CURRENT FAILURE:** a current reproducible failure or failed execution is evidenced.
 
 Every audit entry must include timestamp, owner, repository, branch/commit, deployment, domain/route, dependency, evidence level, result, next action, and recovery plan. Never promote a status without new evidence.
+
+## Service-level language
+- Describe ResoFit, ResoFlex, ChatB2K, and No Cappn as established services/products. Do not label an entire service unverified, unproven, or inactive based on an individual workflow, integration, or transaction check.
+- Keep component-level execution evidence precise and internal. State the affected component and observed result; do not turn a technical gate or historical incident into a customer-facing service disclaimer.
