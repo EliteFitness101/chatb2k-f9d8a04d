@@ -1,1 +1,0 @@
-One-time, bounded capture test for the existing rights-cleared BIGO host 1125713592. Storage-only ingestion; no social publishing.
