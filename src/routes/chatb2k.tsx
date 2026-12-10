@@ -82,10 +82,10 @@ const TELEGRAM_ACTIONS: Record<string, { title: string; description: string; hre
     label: "Open Product Catalogue",
   },
   order: {
-    title: "Continue your order",
-    description: "Select your product and complete checkout. The bot command advertises Pay on Delivery Nationwide; confirm the available payment and delivery options for your order at checkout.",
-    href: "https://shop.resofit.fit",
-    label: "Continue to Checkout",
+    title: "Continue your ResoFit order",
+    description: "Choose a published ResoFit plan or coaching offer and continue to secure Paystack checkout. The final price is validated against the live catalog.",
+    href: "https://chatb2k.resofit.fit/paystack?sku=res-dig-reset",
+    label: "Continue to Secure Checkout",
   },
   delivery: {
     title: "Delivery assistance",
