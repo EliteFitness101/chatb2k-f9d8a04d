@@ -1,40 +1,93 @@
-name: BIGO configured single-host capture
+name: BIGO one-host rights-cleared capture test
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - feat/no-cappn-client-service-workflows
+    paths:
+      - ops/bigo-single-host-test.trigger
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bigo-single-host-rights-test
+  cancel-in-progress: false
 
 jobs:
-  capture:
+  capture-archive-ingest:
+    if: github.event.head_commit.message == 'BIGO single-host rights-cleared test'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
+    timeout-minutes: 10
     env:
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
-      BIGO_SINGLE_HOST_ID: ${{ secrets.BIGO_SINGLE_HOST_ID }}
+      BIGO_SINGLE_HOST_ID: "1125713592"
+      BIGO_CAPTURE_DURATION_SECONDS: "60"
+      BIGO_TARGET_CHANNELS: "tiktok"
+      BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
+      CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
+      DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+      DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
+      PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
     steps:
       - uses: actions/checkout@v4
-      - name: Install capture dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade pip
-          pip install "streamlink>=8.6,<9"
-          npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
-      - name: Capture configured host
+
+      - name: Validate bounded test configuration
+        shell: bash
         run: |
           set -euo pipefail
-          : "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required}"
-          : "${BIGO_SINGLE_HOST_ID:?BIGO_SINGLE_HOST_ID is required}"
-          HOST_SAFE="$(printf '%s' "${BIGO_SINGLE_HOST_ID}" | tr -c 'A-Za-z0-9._-' '_')"
+          test "${BIGO_SINGLE_HOST_ID}" = "1125713592"
+          for name in DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN CHATB2K_LIVE_INGEST_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required existing production credential ${name} is missing."
+              exit 1
+            fi
+          done
+          echo "::notice::Single approved source selected; no host registry or credential changes."
+
+      - name: Install capture dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install --disable-pip-version-check -q 'streamlink>=8.6,<9' requests
+          ffmpeg -version | head -n 1
+          streamlink --version
+
+      - name: Capture one approved BIGO host and verify Dropbox archive
+        shell: bash
+        run: |
+          set -euo pipefail
           chmod +x scripts/bigo-capture-host.sh
           mkdir -p /tmp/bigo-results
           bash scripts/bigo-capture-host.sh "${BIGO_SINGLE_HOST_ID}" "https://www.bigo.tv/${BIGO_SINGLE_HOST_ID}"
-          cat "/tmp/bigo-results/${HOST_SAFE}.json"
-      - name: Upload capture diagnostics
+          RESULT="/tmp/bigo-results/${BIGO_SINGLE_HOST_ID}.json"
+          test -s "${RESULT}"
+          jq -e '.highlight.host_id == "1125713592" and .highlight.metadata.dropbox_object_readback_verified == true and .highlight.metadata.media_readback_verified == true' "${RESULT}" >/dev/null
+          echo "::notice::Capture and Dropbox metadata/content-hash read-back verified for the configured host."
+
+      - name: Ingest rights-cleared asset in storage-only mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULT="/tmp/bigo-results/${BIGO_SINGLE_HOST_ID}.json"
+          jq -n --slurpfile capture "${RESULT}" '{highlights:[$capture[0].highlight],verified_host_ids:[],limit:1,storage_only:true}' > /tmp/bigo-storage-only-batch.json
+          curl --fail --silent --show-error --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" \
+            -H "x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/bigo-storage-only-batch.json \
+            -o /tmp/bigo-storage-only-response.json
+          jq -e '.ok == true and .storage_only == true and .publishing == false and .stored == 1 and .results[0].accepted == true and .results[0].publication_eligibility.commercial_republication_attested == true' /tmp/bigo-storage-only-response.json
+          echo "::notice::Supabase accepted one asset in storage-only mode; no social publishing was performed."
+
+      - name: Upload sanitized capture and archive receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bigo-configured-host-${{ github.run_id }}
-          path: /tmp/bigo-results/
+          name: bigo-rights-cleared-single-host-${{ github.run_id }}
+          path: |
+            /tmp/bigo-results/
+            /tmp/bigo-storage-only-response.json
           if-no-files-found: ignore
