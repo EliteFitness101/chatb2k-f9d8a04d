@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 let MASTER_TOKEN = Deno.env.get("CHATB2K_MASTER_TOKEN") ?? "";
 let WEBHOOK_SECRET = Deno.env.get("TELEGRAM_MASTER_WEBHOOK_SECRET") ?? "";
+let PUBLISH_DISPATCH_SECRET = Deno.env.get("BUFFER_PUBLISH_DISPATCH_SECRET") ?? "";
 const SERVICE_KEY = (() => {
   try {
     const parsed = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
@@ -24,6 +25,10 @@ async function resolveMasterSecretsFromVault() {
   if (!WEBHOOK_SECRET) {
     const { data, error } = await db.rpc("chatb2k_get_runtime_secret", { p_name: "TELEGRAM_MASTER_WEBHOOK_SECRET" });
     if (!error && typeof data === "string" && data.length >= 16) WEBHOOK_SECRET = data;
+  }
+  if (!PUBLISH_DISPATCH_SECRET) {
+    const { data, error } = await db.rpc("chatb2k_get_runtime_secret", { p_name: "BUFFER_PUBLISH_DISPATCH_SECRET" });
+    if (!error && typeof data === "string" && data.length >= 32) PUBLISH_DISPATCH_SECRET = data;
   }
 }
 const CORS_HEADERS = {
@@ -55,7 +60,30 @@ async function telegram(method: string, payload: Record<string, unknown>, token 
   if (!r.ok || data?.ok !== true) throw new Error("TELEGRAM_" + method.toUpperCase() + "_FAILED");
   return data.result;
 }
-async function callAssistant(message: string, conversationId: string): Promise<string> {
+
+
+const RESOFIT_SALES_OFFERS = [
+  { sku: "res-dig-reset", title: "7-Day Meal & Workout Reset", price: "₦1,000" },
+  { sku: "RF-SKU-013", title: "90-Day Metabolic Transformation", price: "₦9,999" },
+  { sku: "RF-COACH-NUTRI-01M", title: "Nutrition Coaching — 1 Month", price: "₦4,000" },
+] as const;
+function salesOfferKeyboard(offers = RESOFIT_SALES_OFFERS) {
+  return { inline_keyboard: offers.map((offer) => [{
+    text: offer.title + " · " + offer.price,
+    url: "https://chatb2k.resofit.fit/paystack?sku=" + encodeURIComponent(offer.sku),
+  }]) };
+}
+function requestedSalesOffer(messageText: string) {
+  const requested = messageText.trim().split(/\s+/)[1]?.trim().toLowerCase();
+  if (!requested) return null;
+  return RESOFIT_SALES_OFFERS.find((offer) => offer.sku.toLowerCase() === requested) ?? null;
+}
+function salesMenuText(offer?: typeof RESOFIT_SALES_OFFERS[number] | null) {
+  if (offer) return "Continue securely with " + offer.title + " (" + offer.price + "). The checkout loads the current published catalog price. Payment is confirmed only after Paystack verifies it.";
+  return "Choose a ResoFit offer to continue to secure Paystack checkout. Prices are read from the published catalog at checkout; payment is not complete until Paystack confirms it.";
+}
+
+async function callAssistant(message: string, conversationId: string, history: Array<{role:string;content:string}> = []): Promise<string> {
   const token = Deno.env.get("CHATB2K_INTERNAL_TOKEN") ?? "";
   if (!token) throw new Error("CHATB2K_INTERNAL_TOKEN_NOT_CONFIGURED");
   const response = await fetch(SUPABASE_URL + "/functions/v1/chatb2k-live-assistant", {
@@ -68,6 +96,7 @@ async function callAssistant(message: string, conversationId: string): Promise<s
       message: message.slice(0, 2000),
       channel: "telegram",
       conversation_id: conversationId,
+      history,
       persona: "coach-b2k",
     }),
     signal: AbortSignal.timeout(30000),
@@ -271,14 +300,34 @@ async function handleNoCappnApprovalCallback(callback: { id: string; data?: stri
   });
   if (error) throw new Error("APPROVAL_DECISION_WRITE_FAILED");
   const result = String(data ?? "unknown");
-  const answer = result === "approved" ? "Approval recorded. Nothing has been published."
-    : result === "rejected" ? "Rejection recorded."
+  if (result === "approved") {
+    const { data: approvalRequest, error: approvalLookupError } = await db!.from("no_cappn_telegram_approval_requests")
+      .select("id,status").eq("callback_token_hash", tokenHash).eq("status", "approved").maybeSingle();
+    if (approvalLookupError || !approvalRequest?.id || !PUBLISH_DISPATCH_SECRET) {
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded. Publishing could not be queued; contact support.", show_alert: true });
+      return { status: "approved_publish_dispatch_unavailable" };
+    }
+    const dispatchResponse = await fetch("https://chatb2k.resofit.fit/api/buffer/publish", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-no-cappn-publish-secret": PUBLISH_DISPATCH_SECRET },
+      body: JSON.stringify({ approval_request_id: approvalRequest.id }),
+      signal: AbortSignal.timeout(60000),
+    });
+    const dispatch = await dispatchResponse.json().catch(() => null);
+    if (!dispatchResponse.ok || !dispatch?.ok) {
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded, but Buffer publishing could not be scheduled. Contact support.", show_alert: true });
+      return { status: "approved_publish_failed" };
+    }
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approved and added to your Buffer publishing queue." });
+    return { status: "approved_and_scheduled", platform: dispatch.platform, buffer_post_id: dispatch.buffer_post_id ?? null };
+  }
+  const answer = result === "rejected" ? "Rejection recorded."
     : result === "unauthorized" ? "This Telegram account is not authorized for this agency."
     : result === "expired" ? "This approval request has expired."
     : result === "already_resolved" ? "This item has already been reviewed."
     : result === "message_mismatch" ? "This approval button is not valid for this message."
     : "Approval request could not be validated.";
-  await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: answer, show_alert: result !== "approved" && result !== "rejected" });
+  await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: answer, show_alert: result !== "rejected" });
   return { status: result };
 }
 
@@ -616,7 +665,7 @@ Deno.serve(async (req: Request) => {
     const { data: child, error: childLookupError } = await db.from("client_bot_registry")
       .select("bot_id, bot_token_secret_ref, webhook_secret_ref, lifecycle_status")
       .eq("bot_id", childBotId).eq("managed_by_master", true).maybeSingle();
-    if (childLookupError || !child || child.lifecycle_status !== "active" || !child.bot_token_secret_ref || !child.webhook_secret_ref) {
+    if (childLookupError || !child || !["active","suspended"].includes(String(child.lifecycle_status)) || !child.bot_token_secret_ref || !child.webhook_secret_ref) {
       return json({ ok: false, error: "MANAGED_BOT_NOT_ACTIVE" }, 404);
     }
     const [{ data: childToken, error: childTokenError }, { data: childSecret, error: childSecretError }] = await Promise.all([
@@ -647,23 +696,201 @@ Deno.serve(async (req: Request) => {
       } else if (childUpdate.message?.chat?.id && typeof childUpdate.message?.text === "string") {
         const chatId = Number(childUpdate.message.chat.id);
         const messageText = String(childUpdate.message.text).trim();
-        const command = messageText.split(/\s+/)[0].split("@")[0];
-        if (command === "/start" || command === "/help") {
-          await telegram("sendMessage", {
-            chat_id: chatId,
-            text: "This client bot is connected to ChatB2K. Send a message to speak with the assistant.",
-          }, childToken);
-          childResult = { command, replied: true };
-        } else if (!command.startsWith("/")) {
-          const reply = await callAssistant(messageText, "child:" + childBotId + ":" + chatId);
-          await telegram("sendMessage", {
-            chat_id: chatId,
-            text: reply,
-            reply_to_message_id: Number(childUpdate.message.message_id) || undefined,
-            disable_web_page_preview: true,
-          }, childToken);
-          childResult = { assistant_replied: true };
+        const command = messageText.split(/\\s+/)[0].split("@")[0];
+        const conversationKey = "child:" + childBotId + ":" + chatId;
+        const { data: conversation, error: conversationError } = await db.from("telegram_managed_bot_conversations")
+          .upsert({ bot_id: childBotId, chat_id: chatId, conversation_key: conversationKey, last_message_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "bot_id,chat_id" })
+          .select("id").single();
+        if (conversationError || !conversation?.id) throw new Error("TELEGRAM_CONVERSATION_PERSISTENCE_FAILED");
+        const inboundWrite = await db.from("telegram_managed_bot_messages").insert({
+          conversation_id: conversation.id, bot_id: childBotId, chat_id: chatId,
+          telegram_update_id: childUpdateId, telegram_message_id: Number(childUpdate.message.message_id) || null,
+          direction: "inbound", delivery_status: "received", body: messageText
+        });
+        if (inboundWrite.error) throw new Error("TELEGRAM_INBOUND_MESSAGE_PERSISTENCE_FAILED");
+        const senderId = Number(childUpdate.message.from?.id);
+        const { data: admin } = await db.from("chatb2k_telegram_admins").select("role_code")
+          .eq("telegram_user_id", senderId).eq("status", "active").maybeSingle();
+        const isAdmin = !!admin && ["super_admin","admin"].includes(String(admin.role_code));
+        const isPaused = child.lifecycle_status === "suspended";
+        let replyText = "";
+        let replyMarkup: Record<string, unknown> | undefined;
+        if (isPaused && !["/resume","/status","/help","/start"].includes(command)) {
+          replyText = "ResoFlex Command is paused. An authorized administrator can restore service with /resume.";
+        } else if (command === "/start" || command === "/help") {
+          await telegram("setMyCommands", { commands: [
+            { command: "start", description: "Start Coach B2K" },
+            { command: "help", description: "Show available commands" },
+            { command: "buy", description: "Buy ResoFit digital plans and coaching" },
+            { command: "status", description: "Bot production status" },
+            { command: "revenue", description: "Verified payment summary" },
+            { command: "funnels", description: "Live funnel-stage summary" },
+            { command: "hero", description: "Top published catalog products" },
+            { command: "reset", description: "Reset this chat's context (admin)" },
+            { command: "sync", description: "Read-only ecosystem sync audit" },
+            { command: "pause", description: "Pause this bot (admin)" },
+            { command: "resume", description: "Resume this bot (admin)" }
+          ] }, childToken);
+          replyText = "Welcome to ResoFlex Command, powered by ChatB2K and Coach B2K.\n\nSend a message to speak with Coach B2K.\n\nAdmin commands: /status, /revenue, /funnels, /hero, /reset, /sync, /pause, /resume.";
+        } else if (command === "/status") {
+          if (!isAdmin) {
+            replyText = "This command is restricted to authorized administrators.";
+          } else {
+            const { data: registry, error: registryError } = await db.from("client_bot_registry")
+              .select("client_name,bot_username,lifecycle_status,last_verified_at,destination_id")
+              .eq("bot_id", childBotId).maybeSingle();
+            if (registryError || !registry) throw new Error("BOT_STATUS_LOOKUP_FAILED");
+            const [{ count: conversationCount, error: conversationCountError }, { count: messageCount, error: messageCountError }, { data: provisioning, error: provisioningError }] = await Promise.all([
+              db.from("telegram_managed_bot_conversations").select("id", {count:"exact",head:true}).eq("bot_id", childBotId),
+              db.from("telegram_managed_bot_messages").select("id", {count:"exact",head:true}).eq("bot_id", childBotId),
+              db.from("client_bot_provisioning_jobs").select("id,status,metadata").eq("managed_bot_id", childBotId).order("created_at", {ascending:false}).limit(1).maybeSingle()
+            ]);
+            if (conversationCountError || messageCountError || provisioningError) throw new Error("BOT_STATUS_COUNTS_FAILED");
+            replyText = "ResoFlex Command production status\nBot: @" + String(registry.bot_username) +
+              "\nLifecycle: " + String(registry.lifecycle_status) +
+              "\nConversations: " + String(conversationCount ?? 0) +
+              "\nStored messages: " + String(messageCount ?? 0) +
+              "\nProvisioning record: " + String(provisioning?.status ?? "not recorded") +
+              "\nDirect-chat replies: delivered to the originating Telegram chat" +
+              "\nOperational alerts: historical n8n Telegram delivery observed; current workflow route/health unverified" +
+              "\nPublishing destination: " + (registry.destination_id ? "linked in social_destinations" : "not linked (separate from direct chat and operational alerts)") +
+              "\nLast registry verification: " + String(registry.last_verified_at ?? "not recorded");
+          }
+        } else if (command === "/pause" || command === "/resume") {
+          if (!isAdmin) {
+            replyText = "This command is restricted to authorized administrators.";
+          } else {
+            const targetStatus = command === "/pause" ? "suspended" : "active";
+            const expectedStatus = command === "/pause" ? "active" : "suspended";
+            const action = command === "/pause" ? "pause" : "resume";
+            const { data: changed, error: changeError } = await db.from("client_bot_registry")
+              .update({ lifecycle_status: targetStatus, updated_at: new Date().toISOString() })
+              .eq("bot_id", childBotId).eq("lifecycle_status", expectedStatus)
+              .select("lifecycle_status").maybeSingle();
+            if (changeError) throw new Error("BOT_CONTROL_UPDATE_FAILED");
+            if (!changed) {
+              replyText = "No change made. Current lifecycle is not " + expectedStatus + ". Use /status to inspect it.";
+            } else {
+              const { error: auditError } = await db.from("telegram_managed_bot_control_events").insert({
+                bot_id: childBotId, actor_telegram_id: senderId, action,
+                previous_lifecycle_status: expectedStatus, new_lifecycle_status: targetStatus,
+                source_update_id: childUpdateId
+              });
+              if (auditError) throw new Error("BOT_CONTROL_AUDIT_WRITE_FAILED");
+              replyText = command === "/pause"
+                ? "ResoFlex Command is now paused. Only administrator status and resume commands remain available."
+                : "ResoFlex Command has resumed. Assistant messaging is available.";
+            }
+          }
+        } else if (command === "/buy" || command === "/order") {
+          const offer = requestedSalesOffer(messageText);
+          replyText = salesMenuText(offer);
+          replyMarkup = salesOfferKeyboard(offer ? [offer] : undefined);
+        } else if (["/revenue","/funnels","/hero","/reset","/sync"].includes(command)) {
+          if (!isAdmin) {
+            replyText = "This command is restricted to authorized administrators.";
+          } else if (command === "/revenue") {
+            const monthStart = new Date();
+            monthStart.setUTCDate(1);
+            monthStart.setUTCHours(0,0,0,0);
+            const [{ data: lifetimeRows, error: lifetimeError }, { data: monthRows, error: monthError }] = await Promise.all([
+              db.from("payments").select("amount,gross_amount,net_amount,currency,paid_at,created_at,plan_type,product_sku").eq("status","success").order("created_at",{ascending:false}).limit(2000),
+              db.from("payments").select("amount,gross_amount,net_amount,currency,paid_at,created_at,plan_type,product_sku").eq("status","success").gte("created_at",monthStart.toISOString()).order("created_at",{ascending:false}).limit(2000)
+            ]);
+            if (lifetimeError || monthError) throw new Error("REVENUE_LEDGER_READ_FAILED");
+            const sum = (rows: any[]) => (rows ?? []).reduce((total, row) => total + Number(row.gross_amount ?? row.amount ?? 0), 0);
+            const fmt = (value: number) => "₦" + Math.round(value).toLocaleString("en-NG");
+            const latest = lifetimeRows?.[0];
+            replyText = "Verified ResoFit revenue (payments.status = success)\n" +
+              "This month: " + fmt(sum(monthRows ?? [])) + " · " + String(monthRows?.length ?? 0) + " payments\n" +
+              "Lifetime ledger: " + fmt(sum(lifetimeRows ?? [])) + " · " + String(lifetimeRows?.length ?? 0) + " payments\n" +
+              "Latest successful payment: " + (latest ? String(latest.paid_at ?? latest.created_at) : "none") +
+              "\nPending, cancelled and expired payments excluded. This is gross payment value, not profit or settlement.";
+          } else if (command === "/funnels") {
+            const [{ data: stages, error: stageError }, { count: eventCount, error: eventError }] = await Promise.all([
+              db.from("chatb2k_funnel_states").select("stage").limit(5000),
+              db.from("funnel_events").select("id",{count:"exact",head:true})
+            ]);
+            if (stageError || eventError) throw new Error("FUNNEL_LEDGER_READ_FAILED");
+            const counts = new Map<string,number>();
+            for (const row of stages ?? []) {
+              const key = String(row.stage ?? "unknown");
+              counts.set(key,(counts.get(key) ?? 0)+1);
+            }
+            const lines = [...counts.entries()].sort((a,b)=>b[1]-a[1]).map(([stage,count])=>stage+": "+count);
+            replyText = "ChatB2K funnel snapshot\nTracked actors: " + String(stages?.length ?? 0) +
+              "\nFunnel events recorded: " + String(eventCount ?? 0) +
+              "\nStages:\n" + (lines.length ? lines.join("\n") : "No stage records found.") +
+              "\nThis reports persisted funnel state; it does not imply conversion or paid revenue.";
+          } else if (command === "/hero") {
+            const { data: heroes, error: heroError } = await db.from("products")
+              .select("title,variant_price,fulfillment_mode").eq("published",true)
+              .order("variant_price",{ascending:false,nullsFirst:false}).limit(5);
+            if (heroError) throw new Error("HERO_PRODUCT_LOOKUP_FAILED");
+            const fmt = (value: number) => "₦" + Math.round(value).toLocaleString("en-NG");
+            replyText = "Top published ResoFit catalog products by listed price\n" +
+              ((heroes ?? []).length ? heroes!.map((item: any,i: number)=>(i+1)+". "+String(item.title).slice(0,90)+" — "+fmt(Number(item.variant_price ?? 0))+" ("+String(item.fulfillment_mode ?? "mode unrecorded")+")").join("\n") : "No published catalog products found.") +
+              "\nCatalog listing is not proof of stock, active checkout or fulfillment readiness. Confirm before quoting.";
+          } else if (command === "/reset") {
+            if (messageText.trim().toUpperCase() !== "/RESET CONFIRM") {
+              replyText = "Scoped reset only: clears prior Coach B2K message context in this Telegram chat. It does not delete other chats, customers, payments, funnels, products or credentials.\n\nTo proceed, send exactly: /reset CONFIRM";
+            } else {
+              const { error: deleteError } = await db.from("telegram_managed_bot_messages")
+                .delete().eq("conversation_id",conversation.id).neq("telegram_update_id",childUpdateId);
+              if (deleteError) throw new Error("CHAT_CONTEXT_RESET_FAILED");
+              const { error: auditError } = await db.from("telegram_managed_bot_control_events").insert({
+                bot_id: childBotId, actor_telegram_id: senderId, action: "reset_conversation_context",
+                previous_lifecycle_status: child.lifecycle_status, new_lifecycle_status: child.lifecycle_status,
+                source_update_id: childUpdateId
+              });
+              if (auditError) throw new Error("CHAT_CONTEXT_RESET_AUDIT_FAILED");
+              replyText = "This chat's prior Coach B2K context has been reset. Payments, customer records, other conversations, products, credentials and system configuration were not changed.";
+            }
+          } else if (command === "/sync") {
+            const [{ count: catalogCount, error: catalogError }, { count: activeStoreCount, error: storeError }, { count: paidCount, error: paidError }, { count: funnelCount, error: funnelError }, { data: botRow, error: botError }] = await Promise.all([
+              db.from("products").select("id",{count:"exact",head:true}).eq("published",true),
+              db.from("store_products").select("id",{count:"exact",head:true}).eq("is_active",true),
+              db.from("payments").select("id",{count:"exact",head:true}).eq("status","success"),
+              db.from("chatb2k_funnel_states").select("actor_key",{count:"exact",head:true}),
+              db.from("client_bot_registry").select("lifecycle_status,last_verified_at").eq("bot_id",childBotId).maybeSingle()
+            ]);
+            if (catalogError || storeError || paidError || funnelError || botError || !botRow) throw new Error("ECOSYSTEM_SYNC_AUDIT_FAILED");
+            replyText = "ChatB2K ecosystem sync audit (read-only)\n" +
+              "Published catalog records: "+String(catalogCount ?? 0)+
+              "\nActive commerce offers: "+String(activeStoreCount ?? 0)+
+              "\nSuccessful payment records: "+String(paidCount ?? 0)+
+              "\nTracked funnel actors: "+String(funnelCount ?? 0)+
+              "\nThis bot: "+String(botRow.lifecycle_status)+" · last verified "+String(botRow.last_verified_at ?? "not recorded")+
+              "\nNo records, credentials, queues, payments or external systems were modified. Use the source-specific sync workflow for any write operation.";
+          }
+        } else if (command.startsWith("/")) {
+          replyText = "Unknown command. Use /help for available commands.";
+        } else {
+          const { data: recent, error: historyError } = await db.from("telegram_managed_bot_messages")
+            .select("direction,body").eq("conversation_id", conversation.id)
+            .order("created_at", {ascending:false}).limit(8);
+          if (historyError) throw new Error("TELEGRAM_CONVERSATION_HISTORY_READ_FAILED");
+          const history = (recent ?? []).reverse().map((item: any) => ({
+            role: item.direction === "outbound" ? "assistant" : "user", content: String(item.body).slice(0,1200)
+          }));
+          replyText = await callAssistant(messageText, conversationKey, history);
         }
+        const sent = await telegram("sendMessage", {
+          chat_id: chatId, text: replyText,
+          reply_markup: replyMarkup,
+          reply_to_message_id: Number(childUpdate.message.message_id) || undefined,
+          disable_web_page_preview: true,
+        }, childToken);
+        const outboundWrite = await db.from("telegram_managed_bot_messages").insert({
+          conversation_id: conversation.id, bot_id: childBotId, chat_id: chatId,
+          telegram_update_id: childUpdateId, telegram_message_id: Number(sent?.message_id) || null,
+          direction: "outbound", delivery_status: "sent", body: replyText
+        });
+        if (outboundWrite.error) throw new Error("TELEGRAM_OUTBOUND_MESSAGE_PERSISTENCE_FAILED");
+        await db.from("telegram_managed_bot_conversations").update({
+          last_message_at: new Date().toISOString(), updated_at: new Date().toISOString()
+        }).eq("id", conversation.id);
+        childResult = { assistant_replied: !command.startsWith("/"), command: command.startsWith("/") ? command : null, persisted: true, telegram_message_id: Number(sent?.message_id) || null };
       } else if (childUpdate.callback_query?.id) {
         await telegram("answerCallbackQuery", { callback_query_id: childUpdate.callback_query.id }, childToken);
         childResult = { callback_answered: true };
@@ -705,6 +932,15 @@ Deno.serve(async (req: Request) => {
       const messageText = String(update.message.text).trim();
       const command = messageText.split(/\s+/)[0].split("@")[0];
       if (command === "/start" || command === "/help") {
+        await telegram("setMyCommands", { commands: [
+          { command: "start", description: "Start ChatB2K" },
+          { command: "help", description: "Show available commands" },
+          { command: "buy", description: "Buy ResoFit plans and coaching" },
+          { command: "order", description: "Open ResoFit secure checkout" },
+          { command: "products", description: "Browse ResoFit catalog" },
+          { command: "catalog", description: "Explore current collections" },
+          { command: "provision", description: "Onboard a client bot" }
+        ] }).catch(() => null);
         await telegram("sendMessage", {
           chat_id: chatId,
           text: "Welcome to ChatB2K101 — your assistant and client onboarding hub. Send a message to speak with Coach B2K, or use /provision to onboard a client bot.",
@@ -716,6 +952,15 @@ Deno.serve(async (req: Request) => {
           text: "Client bot onboarding is managed through Telegram's native managed-bot confirmation flow. Submit the client name and niche in the ChatB2K dashboard; token retrieval and registry provisioning begin only after Telegram confirms bot creation.",
           reply_markup: { inline_keyboard: [[{ text: "Open client provisioning", web_app: { url: "https://chatb2k.resofit.fit/telegram" } }]] },
         });
+      } else if (command === "/buy" || command === "/order") {
+        const offer = requestedSalesOffer(messageText);
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: salesMenuText(offer),
+          reply_markup: salesOfferKeyboard(offer ? [offer] : undefined),
+          disable_web_page_preview: true,
+        });
+        result = { command, destination: "chatb2k_paystack_checkout", sku: offer?.sku ?? null, offers_shown: offer ? 1 : RESOFIT_SALES_OFFERS.length };
       } else if (command === "/products" || command === "/catalog") {
         await telegram("sendMessage", {
           chat_id: chatId,
@@ -726,14 +971,6 @@ Deno.serve(async (req: Request) => {
           disable_web_page_preview: true,
         });
         result = { command, destination: "resofit_store" };
-      } else if (command === "/order") {
-        await telegram("sendMessage", {
-          chat_id: chatId,
-          text: "To place an order, select your product in the ResoFit store and complete checkout. The command description advertises Pay on Delivery Nationwide; final payment and delivery options must be confirmed for your order at checkout. Opening the store does not place an order.",
-          reply_markup: { inline_keyboard: [[{ text: "Continue to Checkout", url: "https://t.me/ChatB2K_bot/chatb2k?startapp=order" }]] },
-          disable_web_page_preview: true,
-        });
-        result = { command, destination: "resofit_store_checkout" };
       } else if (command === "/delivery") {
         await telegram("sendMessage", {
           chat_id: chatId,
