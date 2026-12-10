@@ -6,6 +6,9 @@ on:
     paths:
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-room-resolver.py'
+      - 'scripts/bigo-live-inventory-probe.py'
+      - '.github/workflows/bigo-full-registry-probe-capture.yml'
       - '.github/workflows/bigo-capture-syntax-check.yml'
   pull_request:
     paths:
@@ -28,4 +31,5 @@ jobs:
       - name: Validate BIGO room resolver Python
         run: |
           python3 -m py_compile scripts/bigo-room-resolver.py
-          echo "BIGO token-aware room resolver syntax: OK"
+          python3 -m py_compile scripts/bigo-live-inventory-probe.py
+          echo "BIGO token-aware resolver and full-inventory probe syntax: OK"
