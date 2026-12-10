@@ -68,12 +68,18 @@ jobs:
           let bigoObjects = 0;
           let bigoBytes = 0;
           const byClass = {};
+          const bigoMatches = [];
+          const samples = [];
           do {
             const page = await list({ limit: 1000, ...(cursor ? { cursor } : {}) });
             for (const blob of page.blobs ?? []) {
               const size = Number(blob.size ?? 0);
               totalObjects += 1;
               totalBytes += size;
+              if (samples.length < 12) samples.push({ pathname: blob.pathname, size: blob.size ?? null, keys: Object.keys(blob) });
+              if (blob.pathname.toLowerCase().includes('bigo_highlights')) {
+                bigoMatches.push({ pathname: blob.pathname, size: blob.size ?? null });
+              }
               if (blob.pathname.startsWith('buffer/assets/bigo_highlights/')) {
                 bigoObjects += 1;
                 bigoBytes += size;
@@ -100,7 +106,9 @@ jobs:
               decimal_MB: Number((bigoBytes / 1e6).toFixed(6)),
               MiB: Number((bigoBytes / 1048576).toFixed(6)),
               by_class: byClass
-            }
+            },
+            bigo_highlights_any_prefix: bigoMatches,
+            sample_objects: samples
           }, null, 2));
           NODE
 
