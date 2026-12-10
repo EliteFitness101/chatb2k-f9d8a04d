@@ -77,26 +77,11 @@ drive_put() {
 
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
-# Resolve room metadata using the same tokenized BIGO API flow used by current Streamlink.
-# This is the critical fallback for hosts that are visibly live but now return an empty
-# hls_src to the older unauthenticated getInternalStudioInfo request.
-# Resolve BIGO room metadata through the authenticated Mumbai-region Supabase Edge Function.
-# The token service rejects requests from non-Asian runner IP ranges; keep the
-# token exchange and room-info call together in the existing authenticated BIGO pipeline function.
-INFO_REQUEST="$(python3 - "${HOST}" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
-import json,sys
-print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
-PYINFO
-)"
-if ! INFO="$(curl --fail --silent --show-error --retry 2 --retry-delay 1 \
-  -X POST "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${OIDC_TOKEN:?Trusted GitHub OIDC token is required for BIGO room discovery}" \
-  -H "x-region: ap-south-1" \
-  --data-binary "${INFO_REQUEST}")"; then
-  echo "::warning::Authenticated BIGO room resolution failed; continuing to canonical public-room HLS discovery."
-  INFO='{"ok":false,"error":"BIGO_ROOM_RESOLVER_UNAVAILABLE","name":"BIGO Host","title":"BIGO Live Highlight","hls_src":""}'
-fi
+# Restore the known-good tokenized BIGO room resolver. The deployed
+# bigo-live-pipeline function does not implement resolve_bigo_room; do not
+# POST this action to its ingestion endpoint.
+INFO="$(python3 scripts/bigo-room-resolver.py "$HOST")"
+NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
