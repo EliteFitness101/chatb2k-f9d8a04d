@@ -82,7 +82,6 @@ SOURCE_URL="${BIGO_ROOM_URL}"
 # POST this action to its ingestion endpoint.
 INFO="$(python3 scripts/bigo-room-resolver.py "$HOST")"
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
-NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
 # Prefer freshly discovered HLS over a cached/expiring registry source URL.
