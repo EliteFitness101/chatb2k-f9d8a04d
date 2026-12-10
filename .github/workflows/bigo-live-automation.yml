@@ -65,8 +65,12 @@ jobs:
           let cursor;
           let totalObjects = 0;
           let totalBytes = 0;
-          let bigoObjects = 0;
-          let bigoBytes = 0;
+          let legacyHighlightsObjects = 0;
+          let legacyHighlightsBytes = 0;
+          let bigoHostObjects = 0;
+          let bigoHostBytes = 0;
+          let host1125713592Objects = 0;
+          let host1125713592Bytes = 0;
           const byClass = {};
           const bigoMatches = [];
           const samples = [];
@@ -81,12 +85,20 @@ jobs:
                 bigoMatches.push({ pathname: blob.pathname, size: blob.size ?? null });
               }
               if (blob.pathname.startsWith('buffer/assets/bigo_highlights/')) {
-                bigoObjects += 1;
-                bigoBytes += size;
-                const group = blob.pathname.includes('/covers/') ? 'covers' : 'processed';
+                legacyHighlightsObjects += 1;
+                legacyHighlightsBytes += size;
+              }
+              if (blob.pathname.startsWith('bigo/hosts/')) {
+                bigoHostObjects += 1;
+                bigoHostBytes += size;
+                const group = blob.pathname.split('/')[3] || 'other';
                 byClass[group] ??= { objects: 0, bytes: 0 };
                 byClass[group].objects += 1;
                 byClass[group].bytes += size;
+              }
+              if (blob.pathname.startsWith('bigo/hosts/1125713592/')) {
+                host1125713592Objects += 1;
+                host1125713592Bytes += size;
               }
             }
             cursor = page.cursor;
@@ -99,13 +111,25 @@ jobs:
               decimal_MB: Number((totalBytes / 1e6).toFixed(6)),
               MiB: Number((totalBytes / 1048576).toFixed(6))
             },
-            bigo_highlights_prefix: {
+            bigo_hosts_prefix: {
+              prefix: 'bigo/hosts/',
+              object_count: bigoHostObjects,
+              bytes: bigoHostBytes,
+              decimal_MB: Number((bigoHostBytes / 1e6).toFixed(6)),
+              MiB: Number((bigoHostBytes / 1048576).toFixed(6)),
+              by_host: byClass
+            },
+            host_1125713592: {
+              prefix: 'bigo/hosts/1125713592/',
+              object_count: host1125713592Objects,
+              bytes: host1125713592Bytes,
+              decimal_MB: Number((host1125713592Bytes / 1e6).toFixed(6)),
+              MiB: Number((host1125713592Bytes / 1048576).toFixed(6))
+            },
+            legacy_buffer_assets_bigo_highlights: {
               prefix: 'buffer/assets/bigo_highlights/',
-              object_count: bigoObjects,
-              bytes: bigoBytes,
-              decimal_MB: Number((bigoBytes / 1e6).toFixed(6)),
-              MiB: Number((bigoBytes / 1048576).toFixed(6)),
-              by_class: byClass
+              object_count: legacyHighlightsObjects,
+              bytes: legacyHighlightsBytes
             },
             bigo_highlights_any_prefix: bigoMatches,
             sample_objects: samples
