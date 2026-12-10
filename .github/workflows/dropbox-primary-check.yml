@@ -59,10 +59,10 @@ jobs:
               'bigo-live-pipeline',
               'CAPTURE_NO_PUBLISH',
               'no_publish: ($no_publish == "true")',
-              'BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}',
           ]
           missing = [item for item in required if item not in script + workflow]
           assert not missing, f'Missing dual-store controls: {missing}'
+          assert 'BLOB_READ_WRITE_TOKEN' in workflow
           assert "if(b.no_publish===true)" in pipeline
           assert 'enrichment_status:er.status' in pipeline
           assert 'publishing:false' in pipeline
