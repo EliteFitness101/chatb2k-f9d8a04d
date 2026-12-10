@@ -14,7 +14,7 @@ export function NoCappnAgencyPerformancePanel({ agencyId }: { agencyId: string }
     refetchInterval: 60_000,
   });
   if (isLoading) return <section className={shell + " p-5 text-sm text-muted-foreground"}>Loading publishing and conversion activity…</section>;
-  if (error || !data?.ok) return <section className={shell + " p-5 text-sm text-muted-foreground"}>Performance data is currently unavailable. Connect and verify the agency Buffer account, then refresh.</section>;
+  if (error || !data?.ok) return <section className={shell + " p-5 text-sm text-muted-foreground"}>This performance snapshot could not be loaded. Please retry.</section>;
   const s = data.summary;
   return (
     <section className={shell + " space-y-5 p-5"}>
@@ -30,9 +30,9 @@ export function NoCappnAgencyPerformancePanel({ agencyId }: { agencyId: string }
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3">
-          <div><p className={label}>Buffer connection</p><p className="mt-1 text-sm">{data.connection ? data.connection.account_name || data.connection.label || "Connected account" : "Not connected"}</p><p className="text-xs text-muted-foreground">{data.connection?.last_verified_at ? "Last verified " + new Date(data.connection.last_verified_at).toLocaleString() : "Connection verification pending"}</p></div>
+          <div><p className={label}>Buffer connection</p><p className="mt-1 text-sm">{data.connection ? data.connection.account_name || data.connection.label || "Connected account" : "Not connected"}</p><p className="text-xs text-muted-foreground">{data.connection?.last_verified_at ? "Last verified " + new Date(data.connection.last_verified_at).toLocaleString() : "Verification pending"}</p></div>
           <div className="space-y-2">
-            {(data.channels ?? []).map((channel: any) => <div key={channel.channel_id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--glass-border)] px-3 py-2"><div><p className="text-sm font-medium">{channel.name || channel.handle || channel.platform}</p><p className="text-xs text-muted-foreground">{channel.platform} · {channel.handle || channel.channel_id}</p></div><span className="text-[10px] text-muted-foreground">{channel.provider_disconnected ? "Disconnected" : channel.is_verified ? "Verified" : "Status unverified"}</span></div>)}
+            {(data.channels ?? []).map((channel: any) => <div key={channel.channel_id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--glass-border)] px-3 py-2"><div><p className="text-sm font-medium">{channel.name || channel.handle || channel.platform}</p><p className="text-xs text-muted-foreground">{channel.platform} · {channel.handle || channel.channel_id}</p></div><span className="text-[10px] text-muted-foreground">{channel.provider_disconnected ? "Disconnected" : channel.is_verified ? "Verified" : "Verification pending"}</span></div>)}
             {!data.channels?.length ? <p className="text-xs text-muted-foreground">No active channels are recorded for this connection.</p> : null}
           </div>
         </div>
