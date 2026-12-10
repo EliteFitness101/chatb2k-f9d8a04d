@@ -2,6 +2,37 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNoCappnAuth } from "@/lib/no-cappn-auth-middleware";
 const denied = { ok: false as const, error: "Agency access is not authorized." };
+
+export const getNoCappnTelegramLinkStatus = createServerFn({ method: "GET" })
+  .middleware([requireNoCappnAuth])
+  .handler(async ({ context }) => {
+    const db = context.supabase as any;
+    const { data: memberships, error: membershipError } = await db
+      .from("no_cappn_agency_memberships")
+      .select("agency_id")
+      .eq("user_id", context.userId)
+      .eq("status", "active")
+      .in("role", ["owner", "admin"])
+      .limit(50);
+    if (membershipError) return { ok: false as const, error: "Agency authorization could not be checked." };
+    if (!memberships?.length) return { ok: true as const, linked: false, agencies: 0, lastVerifiedAt: null, username: null };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: identity, error: identityError } = await admin
+      .from("no_cappn_telegram_identities")
+      .select("telegram_username,last_verified_at")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (identityError) return { ok: false as const, error: "Telegram link status could not be loaded." };
+    return {
+      ok: true as const,
+      linked: Boolean(identity),
+      agencies: memberships.length,
+      lastVerifiedAt: identity?.last_verified_at ?? null,
+      username: identity?.telegram_username ?? null,
+    };
+  });
 const hashToken = async (token: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
