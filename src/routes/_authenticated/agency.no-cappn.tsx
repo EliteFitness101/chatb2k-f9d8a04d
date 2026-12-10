@@ -51,7 +51,7 @@ function NoCappnAgencyWorkspace() {
   const [agencyId, setAgencyId] = useState("");
   const [campaignName, setCampaignName] = useState("BIGO Host Recruitment");
   const [hostMappingId, setHostMappingId] = useState("");
-  const [platform, setPlatform] = useState("tiktok");
+  const [platform, setPlatform] = useState<"tiktok" | "youtube" | "telegram">("tiktok");
   const [applicationUrl, setApplicationUrl] = useState("https://elite.resofit.fit");
   const [campaignId, setCampaignId] = useState("");
   const [highlightId, setHighlightId] = useState("");
@@ -104,7 +104,7 @@ function NoCappnAgencyWorkspace() {
     if (!activeAgencyId || !hostMappingId) return toast.error("A verified host assignment is required.");
     setBusy(true);
     try {
-      const result = await createCampaign({ data: { agencyId: activeAgencyId, hostMappingId, name: campaignName, platform: platform as "tiktok" | "instagram" | "youtube" | "facebook", applicationUrl } });
+      const result = await createCampaign({ data: { agencyId: activeAgencyId, hostMappingId, name: campaignName, platform, applicationUrl } });
       if (!result.ok) throw new Error(result.error);
       setCampaignId(result.campaign.id);
       toast.success("Campaign draft saved.");
@@ -264,7 +264,7 @@ function NoCappnAgencyWorkspace() {
                   {hosts.map((h) => <option key={h.id} value={h.id}>Verified source · {h.source_id.slice(0, 8)}</option>)}
                 </select>
                 <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
-                  <option value="tiktok">TikTok</option><option value="youtube">YouTube</option>
+                  <option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="telegram">Telegram</option>
                 </select>
                 <input required type="url" value={applicationUrl} onChange={(e) => setApplicationUrl(e.target.value)} placeholder="HTTPS application URL" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
                 <button disabled={busy || !hosts.length} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Saving…" : "Save campaign draft"}</button>
