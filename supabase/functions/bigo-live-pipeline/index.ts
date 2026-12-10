@@ -42,7 +42,7 @@ if(b.action==="record_workflow_run"){
   if(publishCountError)return out({error:"Published receipt count could not be verified."},500);
   publishReceiptCount=count||0;
  }
- const receipt={workflow_name:"BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive",status,started_at:startedAt,completed_at:status==="running"?null:new Date().toISOString(),captured_count:Math.max(0,Number(b.captured_count)||0),capture_failure_count:Math.max(0,Number(b.capture_failure_count)||0),archive_verified_count:Math.max(0,Number(b.archive_verified_count)||0),publish_receipt_count:publishReceiptCount,error_summary:typeof b.error_summary==="string"?b.error_summary.slice(0,500):null,receipt:{source:"github_actions_oidc",run_url:typeof b.run_url==="string"?b.run_url.slice(0,500):null,archive_provider:"dropbox_primary",publish_receipt_source:"content_publish_log",reported_at:new Date().toISOString()}};
+ const receipt={workflow_name:"BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich",status,started_at:startedAt,completed_at:status==="running"?null:new Date().toISOString(),captured_count:Math.max(0,Number(b.captured_count)||0),capture_failure_count:Math.max(0,Number(b.capture_failure_count)||0),archive_verified_count:Math.max(0,Number(b.archive_verified_count)||0),publish_receipt_count:publishReceiptCount,error_summary:typeof b.error_summary==="string"?b.error_summary.slice(0,500):null,receipt:{source:"github_actions_oidc",run_url:typeof b.run_url==="string"?b.run_url.slice(0,500):null,archive_provider:"vercel_blob_primary_dropbox_archive",publish_receipt_source:"content_publish_log",reported_at:new Date().toISOString()}};
  const {data,error}=await db.from("no_cappn_workflow_runs").upsert({github_run_id:runId,run_attempt:attempt,...receipt,updated_at:new Date().toISOString()},{onConflict:"github_run_id,run_attempt"}).select("id,status,github_run_id,run_attempt").single();
  if(error)return out({error:"Workflow receipt persistence failed."},500);
  return out({ok:true,workflow_run:data});
@@ -56,6 +56,7 @@ if(submittedAssetIds.length){
  if(ae)throw ae;
  for(const row of aq||[]) { const cid=row?.metadata?.content_asset_id; const sid=row?.metadata?.source_asset_id; if(submittedAssetIds.includes(cid)||submittedAssetIds.includes(sid)) approved.push(row); }
 }
+if(b.no_publish===true){return out({ok:true,no_publish:true,results,enrichment_status:er.status,enrichment:ed,approved_live:approved?.length||0,published:[],fallback:null,archiveResults,archive_failures:archiveResults.filter((x:any)=>!x.ok||x.http_status>=400).length,publishing:false})}
 const published=[];
 for(const item of approved||[]){
  const hostId=String(item?.metadata?.host_id||"").trim();
