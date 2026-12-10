@@ -578,7 +578,7 @@ BLOB_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<<
 BLOB_VIDEO_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_VIDEO_JSON")"
 BLOB_VIDEO_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_VIDEO_JSON")"
 BLOB_VIDEO_PATHNAME="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["pathname"])' <<< "$BLOB_VIDEO_JSON")"
-echo "::notice::Vercel Blob master verified: buffer/assets/bigo_highlights/${HOST}-${TS}.mp4 — ${BLOB_VIDEO_SIZE} bytes"
+echo "::notice::Vercel Blob master verified: ${BLOB_VIDEO_PATHNAME} — ${BLOB_VIDEO_SIZE} bytes"
 
 BLOB_COVER_JSON="$(blob_upload "$COVER" "bigo/hosts/${SAFE_HOST}/metadata/${HOST}-${TS}-cover.jpg" "image/jpeg")" || {
   echo "::error::Vercel Blob cover upload/read-back failed; refusing ChatB2K ingestion."
@@ -588,7 +588,7 @@ COVER_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<
 BLOB_COVER_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_COVER_JSON")"
 BLOB_COVER_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_COVER_JSON")"
 BLOB_COVER_PATHNAME="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["pathname"])' <<< "$BLOB_COVER_JSON")"
-echo "::notice::Vercel Blob cover verified: buffer/assets/bigo_highlights/covers/${HOST}-${TS}-cover.jpg — ${BLOB_COVER_SIZE} bytes"
+echo "::notice::Vercel Blob cover verified: ${BLOB_COVER_PATHNAME} — ${BLOB_COVER_SIZE} bytes"
 
 VIDEO_PROVIDER="vercel_blob"
 COVER_PROVIDER="vercel_blob"
@@ -679,12 +679,12 @@ fi
 
 # Save a per-host verification receipt after Dropbox metadata and content-hash read-back checks.
 ARCHIVE_STATUS="/tmp/bigo-${SAFE_HOST}-archive-status.json"
-python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" "$BLOB_VIDEO_SIZE" "$BLOB_COVER_SIZE" "$BLOB_VIDEO_PATHNAME" "$BLOB_COVER_PATHNAME" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "$DROPBOX_RAW_ARCHIVE_VERIFIED" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
+python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" "$BLOB_VIDEO_SIZE" "$BLOB_COVER_SIZE" "$BLOB_VIDEO_PATHNAME" "$BLOB_COVER_PATHNAME" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "$DROPBOX_RAW_ARCHIVE_PATH" "$DROPBOX_RAW_ARCHIVE_VERIFIED" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
 import json,sys,os
-host,ts,root,video,cover,provider,video_size,cover_size,video_pathname,cover_pathname,dropbox_video,dropbox_cover,dropbox_raw,dropbox_raw_verified=sys.argv[1:]
+host,ts,root,video,cover,provider,video_size,cover_size,video_pathname,cover_pathname,dropbox_video,dropbox_cover,dropbox_raw,dropbox_raw_path,dropbox_raw_verified=sys.argv[1:]
 blob_verified=provider=="vercel_blob"
 dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw_verified=="true")
-print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
+print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"dropbox_raw_archive_path":dropbox_raw_path,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
 PYSTATUS
 if ! dropbox_upload "${ARCHIVE_STATUS}" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
   echo "::error::Dropbox archive verification receipt could not be persisted for $HOST."
