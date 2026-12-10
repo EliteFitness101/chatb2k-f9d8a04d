@@ -1,7 +1,7 @@
 
 name: BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
-# Production capture workflow — October-verified Dropbox-primary media archive; Google Drive secondary.
+# Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
@@ -32,15 +32,76 @@ env:
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
+  BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
   DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_STORAGE_ONLY: ${{ (github.event_name == 'push' && github.event.head_commit.message != 'BIGO recovery full-inventory smoke test') || github.event_name == 'workflow_dispatch' }}
+  CAPTURE_STORAGE_ONLY: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
+  # Read-only Blob inventory on source pushes. Capture job is skipped for ordinary code pushes.
+  blob-storage-inventory:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vercel Blob SDK
+        run: npm install --no-save --no-package-lock @vercel/blob@2.6.1
+      - name: Report exact Blob object counts and bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required for Blob inventory}"
+          node --input-type=module <<'NODE'
+          import { list } from '@vercel/blob';
+          let cursor;
+          let totalObjects = 0;
+          let totalBytes = 0;
+          let bigoObjects = 0;
+          let bigoBytes = 0;
+          const byClass = {};
+          do {
+            const page = await list({ limit: 1000, ...(cursor ? { cursor } : {}) });
+            for (const blob of page.blobs ?? []) {
+              const size = Number(blob.size ?? 0);
+              totalObjects += 1;
+              totalBytes += size;
+              if (blob.pathname.startsWith('buffer/assets/bigo_highlights/')) {
+                bigoObjects += 1;
+                bigoBytes += size;
+                const group = blob.pathname.includes('/covers/') ? 'covers' : 'processed';
+                byClass[group] ??= { objects: 0, bytes: 0 };
+                byClass[group].objects += 1;
+                byClass[group].bytes += size;
+              }
+            }
+            cursor = page.cursor;
+            if (!page.hasMore) break;
+          } while (cursor);
+          console.log(JSON.stringify({
+            store_inventory: {
+              object_count: totalObjects,
+              bytes: totalBytes,
+              decimal_MB: Number((totalBytes / 1e6).toFixed(6)),
+              MiB: Number((totalBytes / 1048576).toFixed(6))
+            },
+            bigo_highlights_prefix: {
+              prefix: 'buffer/assets/bigo_highlights/',
+              object_count: bigoObjects,
+              bytes: bigoBytes,
+              decimal_MB: Number((bigoBytes / 1e6).toFixed(6)),
+              MiB: Number((bigoBytes / 1048576).toFixed(6)),
+              by_class: byClass
+            }
+          }, null, 2));
+          NODE
+
   # The capture job performs the authoritative full-inventory token/live probe before any capture.
   capture-transform-publish:
     # Workflow-file/code pushes must not trigger another full-inventory production capture.
@@ -77,6 +138,7 @@ jobs:
             sudo apt-get install -y -qq ffmpeg
           fi
           python3 -m pip install --disable-pip-version-check -q 'streamlink>=8.6.1,<9' requests
+          npm install --no-save --no-package-lock @vercel/blob@2.6.1
           ffmpeg -version | head -n 1
           streamlink --version
 
@@ -85,7 +147,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
+          for name in BLOB_READ_WRITE_TOKEN DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Required October Dropbox primary-store credential $name is missing."
               exit 1
@@ -216,7 +278,7 @@ jobs:
             exit 0
           fi
 
-      - name: Ingest, enrich and auto-post BIGO batch
+      - name: Ingest, enrich, QA and persist BIGO batch (storage-only)
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
