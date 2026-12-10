@@ -365,11 +365,11 @@ if [ "$(python3 -c 'import sys; print(float(sys.argv[1]) > 30)' "$DURATION")" = 
   fi
 fi
 
-# October-verified architecture: Dropbox is canonical media storage; Google Drive is secondary.
-# Dropbox is the required primary media store, matching the verified October archive.
-: "${DROPBOX_APP_KEY:?DROPBOX_APP_KEY is required for canonical BIGO storage}"
-: "${DROPBOX_APP_SECRET:?DROPBOX_APP_SECRET is required for canonical BIGO storage}"
-: "${DROPBOX_REFRESH_TOKEN:?DROPBOX_REFRESH_TOKEN is required for canonical BIGO storage}"
+# Restored dual-store architecture: Vercel Blob serves verified media; Dropbox is the durable archive.
+# Dropbox uploads retain resumable transfer and content-hash/size read-back.
+: "${DROPBOX_APP_KEY:?DROPBOX_APP_KEY is required for the durable BIGO archive}"
+: "${DROPBOX_APP_SECRET:?DROPBOX_APP_SECRET is required for the durable BIGO archive}"
+: "${DROPBOX_REFRESH_TOKEN:?DROPBOX_REFRESH_TOKEN is required for the durable BIGO archive}"
 if ! DROPBOX_TOKEN_RESPONSE="$(curl --fail --silent --show-error --retry 2 --retry-delay 2 -u "${DROPBOX_APP_KEY}:${DROPBOX_APP_SECRET}" -d grant_type=refresh_token --data-urlencode "refresh_token=${DROPBOX_REFRESH_TOKEN}" https://api.dropbox.com/oauth2/token)"; then
   echo "::error::Dropbox OAuth refresh failed; refusing an unarchived capture."
   exit 1
@@ -644,7 +644,7 @@ if [ -n "${DRIVE_UPLOAD_URL:-}" ] && [ -n "${CHATB2K_LIVE_INGEST_KEY:-}" ]; then
     echo "::notice::Google Drive raw, processed video and cover read-back checks passed for $HOST; metadata read-back is still pending"
   else
     DRIVE_SYNC_STATUS="partial"
-    echo "::warning::Google Drive archive is partial for $HOST; verified Dropbox primary delivery remains available."
+    echo "::warning::Google Drive archive is partial for $HOST; verified Blob delivery and Dropbox archive remain available."
   fi
 else
   DRIVE_SYNC_STATUS="not_configured"
