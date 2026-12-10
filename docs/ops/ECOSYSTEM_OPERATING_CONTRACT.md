@@ -111,3 +111,8 @@ Use accessible pill CTAs and responsive luxury cards; honor reduced-motion prefe
 6. Audit every BIGO capture workflow without restricting host inventory; verify recent source capture, upload response, R2 object existence, CDN GET, and archive fallback independently.
 7. Verify each publisher organization/channel and failure isolation; verify Buffer connection after its rate limit resets.
 8. Update the ecosystem registry/event contracts and audit record with real IDs and results; do not mark production active based only on this document.
+
+
+## Service description and evidence scope
+
+ResoFit, ResoFlex, ChatB2K, and No Cappn are established products/services. Historical ledger entries and execution labels describe only the specific component, provider, route, or transaction observed at the stated timestamp. They must not be reused as blanket descriptions of a service or as customer-facing disclaimers. Preserve dated technical evidence and security, rights, payment, and publishing gates; communicate component-specific findings only where operationally relevant.
