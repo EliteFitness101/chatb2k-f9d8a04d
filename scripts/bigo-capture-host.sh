@@ -597,10 +597,12 @@ DROPBOX_COVER_URL="$(dropbox_upload "$COVER" "${HOST_ROOT}/metadata/${HOST}-${TS
   echo "::error::Dropbox cover archive failed; refusing ChatB2K ingestion."
   exit 1
 }
-DROPBOX_RAW_URL="$(dropbox_upload "$RAW" "${HOST_ROOT}/raw-captures/${HOST}-${TS}-raw.mp4")" || {
+DROPBOX_RAW_ARCHIVE_PATH="${HOST_ROOT}/raw-captures/${HOST}-${TS}-raw.mp4"
+DROPBOX_RAW_URL="$(dropbox_upload "$RAW" "$DROPBOX_RAW_ARCHIVE_PATH")" || {
   echo "::error::Dropbox raw-source archive failed; refusing ChatB2K ingestion."
   exit 1
 }
+DROPBOX_RAW_ARCHIVE_VERIFIED="true"
 echo "::notice::Dropbox raw, processed and cover objects verified by metadata size/content-hash read-back"
 
 GBP_URL=""
@@ -645,16 +647,16 @@ else
   echo "::warning::Google Drive upload endpoint or shared ingest credential is missing; verified Blob delivery remains available."
 fi
 
-python3 - "$INFO" "$HOST" "$NAME" "$TITLE" "$BLOB_URL" "$COVER_URL" "$WIDTH" "$HEIGHT" "$DURATION" "$FPS" "$AVG_FPS" "$PIX_FMT" "$TS" "$SOURCE_URL" "$BIGO_ROOM_URL" "$AUDIO_STREAMS" "$DRIVE_RAW" "$DRIVE_VIDEO" "$DRIVE_COVER" "$DRIVE_SYNC_STATUS" "$GBP_URL" "$GBP_DURATION" "$VIDEO_PROVIDER" "$COVER_PROVIDER" "$GBP_PROVIDER" "$BLOB_VIDEO_SIZE" "$BLOB_VIDEO_ETAG" "$BLOB_COVER_SIZE" "$BLOB_COVER_ETAG" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "${BIGO_TARGET_CHANNELS:-tiktok}" <<'PY' > "$RESULT"
+python3 - "$INFO" "$HOST" "$NAME" "$TITLE" "$BLOB_URL" "$COVER_URL" "$WIDTH" "$HEIGHT" "$DURATION" "$FPS" "$AVG_FPS" "$PIX_FMT" "$TS" "$SOURCE_URL" "$BIGO_ROOM_URL" "$AUDIO_STREAMS" "$DRIVE_RAW" "$DRIVE_VIDEO" "$DRIVE_COVER" "$DRIVE_SYNC_STATUS" "$GBP_URL" "$GBP_DURATION" "$VIDEO_PROVIDER" "$COVER_PROVIDER" "$GBP_PROVIDER" "$BLOB_VIDEO_SIZE" "$BLOB_VIDEO_ETAG" "$BLOB_COVER_SIZE" "$BLOB_COVER_ETAG" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "$DROPBOX_RAW_ARCHIVE_PATH" "$DROPBOX_RAW_ARCHIVE_VERIFIED" "${BIGO_TARGET_CHANNELS:-tiktok}" <<'PY' > "$RESULT"
 import json,sys
 info=json.loads(sys.argv[1])
 host,name,title,blob,cover=sys.argv[2:7]
-w,h,d,fps,avg,pix,ts,source_stream_url,room_url,audio_streams,drive_raw,drive_video,drive_cover,drive_status,gbp_url,gbp_duration,video_provider,cover_provider,gbp_provider,blob_video_size,blob_video_etag,blob_cover_size,blob_cover_etag,dropbox_video_url,dropbox_cover_url,dropbox_raw_url,target_channels=sys.argv[7:]
+w,h,d,fps,avg,pix,ts,source_stream_url,room_url,audio_streams,drive_raw,drive_video,drive_cover,drive_status,gbp_url,gbp_duration,video_provider,cover_provider,gbp_provider,blob_video_size,blob_video_etag,blob_cover_size,blob_cover_etag,dropbox_video_url,dropbox_cover_url,dropbox_raw_url,dropbox_raw_path,dropbox_raw_verified,target_channels=sys.argv[7:]
 def drive_ref(value):
     parts=value.split(chr(9),1)
     return {'file_id':parts[0], 'url':parts[1] if len(parts)>1 else ''} if parts[0] else None
 audio_present=int(audio_streams)>0
-hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'vercel_blob_primary_dropbox_archive','media_store':'vercel_blob','blob_store':'vercel_blob','blob_readback_verified':True,'blob_video_size_bytes':int(blob_video_size),'blob_video_etag':blob_video_etag,'blob_cover_size_bytes':int(blob_cover_size),'blob_cover_etag':blob_cover_etag,'media_readback_verified':True,'dropbox_object_readback_verified':True,'dropbox_processed_video_url':dropbox_video_url,'dropbox_cover_url':dropbox_cover_url,'dropbox_raw_archive_url':dropbox_raw_url,'archive_verification':'Vercel Blob list metadata size read-back + Dropbox API metadata and content-hash read-back','r2_object_readback_verified':False,'r2_public_cdn_readback_verified':False,'cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
+hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'vercel_blob_primary_dropbox_archive','media_store':'vercel_blob','blob_store':'vercel_blob','blob_readback_verified':True,'blob_video_size_bytes':int(blob_video_size),'blob_video_etag':blob_video_etag,'blob_cover_size_bytes':int(blob_cover_size),'blob_cover_etag':blob_cover_etag,'media_readback_verified':True,'dropbox_object_readback_verified':True,'dropbox_processed_video_url':dropbox_video_url,'dropbox_cover_url':dropbox_cover_url,'dropbox_raw_archive_url':dropbox_raw_url,'dropbox_raw_archive_path':dropbox_raw_path,'dropbox_raw_archive_verified':dropbox_raw_verified=='true','archive_verification':'Vercel Blob list metadata size read-back + Dropbox API metadata and content-hash read-back','r2_object_readback_verified':False,'r2_public_cdn_readback_verified':False,'cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
 print(json.dumps({'highlight':hitem}))
 PY
 
@@ -673,11 +675,11 @@ fi
 
 # Save a per-host verification receipt after Dropbox metadata and content-hash read-back checks.
 ARCHIVE_STATUS="/tmp/bigo-${SAFE_HOST}-archive-status.json"
-python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" "$BLOB_VIDEO_SIZE" "$BLOB_COVER_SIZE" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
+python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" "$BLOB_VIDEO_SIZE" "$BLOB_COVER_SIZE" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "$DROPBOX_RAW_ARCHIVE_VERIFIED" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
 import json,sys,os
-host,ts,root,video,cover,provider,video_size,cover_size,dropbox_video,dropbox_cover,dropbox_raw=sys.argv[1:]
+host,ts,root,video,cover,provider,video_size,cover_size,dropbox_video,dropbox_cover,dropbox_raw,dropbox_raw_verified=sys.argv[1:]
 blob_verified=provider=="vercel_blob"
-dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw)
+dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw_verified=="true")
 print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_cover_size_bytes":int(cover_size),"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
 PYSTATUS
 if ! dropbox_upload "${ARCHIVE_STATUS}" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
