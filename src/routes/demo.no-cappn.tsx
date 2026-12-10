@@ -96,6 +96,28 @@ function NoCappnClientDemo() {
         </div>
       </section>
 
+      <section className="border-y border-white/10 bg-[#0b0b0b]">
+        <div className="mx-auto max-w-7xl px-5 py-14">
+          <p className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">Agency operating system</p>
+          <h2 className="mt-3 max-w-2xl font-serif text-3xl md:text-4xl">A managed workflow, not just a video editor.</h2>
+          <p className="mt-4 max-w-2xl text-sm leading-6 text-white/50">Keep content, creator permissions, approvals and publishing evidence in one accountable workspace.</p>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ["Publishing control","Prepare and coordinate TikTok, YouTube and Telegram campaigns. Publishing remains subject to connected-channel verification and operator approval."],
+              ["Telegram approvals","Review eligible highlights and record approval decisions before a campaign can proceed. Live bot delivery must be verified for each workspace."],
+              ["Host recruitment","Register agencies, verify host assignments, review applications and track campaign enquiries in the agency workflow."],
+              ["Performance ledger","Review managed publishing receipts, scheduled items, failures and attributed engagement where provider data is available."]
+            ].map(([title,description]) => (
+              <article key={title} className="rounded-xl border border-white/10 bg-white/[.025] p-5">
+                <h3 className="text-sm font-semibold text-[#e2c990]">{title}</h3>
+                <p className="mt-3 text-xs leading-6 text-white/50">{description}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mt-6 text-[11px] leading-5 text-white/35">No Cappn does not guarantee gifts, follower growth, recruitment conversions or platform reach. Channel access, rights clearance and approval are checked before publishing. Autonomous DM handling and paid subscription activation are not represented as enabled features.</p>
+        </div>
+      </section>
+
       <section className="mx-auto max-w-7xl px-5 py-14 text-center">
         <p className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">No Cappn · ChatB2K · ResoFit</p>
         <h2 className="mt-3 font-serif text-3xl md:text-5xl">Build your agency’s next growth phase.</h2>
