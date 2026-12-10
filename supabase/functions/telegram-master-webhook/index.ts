@@ -304,22 +304,27 @@ async function handleNoCappnApprovalCallback(callback: { id: string; data?: stri
     const { data: approvalRequest, error: approvalLookupError } = await db!.from("no_cappn_telegram_approval_requests")
       .select("id,status").eq("callback_token_hash", tokenHash).eq("status", "approved").maybeSingle();
     if (approvalLookupError || !approvalRequest?.id || !PUBLISH_DISPATCH_SECRET) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded. Publishing could not be queued; contact support.", show_alert: true });
-      return { status: "approved_publish_dispatch_unavailable" };
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded, but the publishing handoff is unavailable. Contact support.", show_alert: true });
+      return { status: "approved_handoff_unavailable" };
     }
-    const dispatchResponse = await fetch("https://chatb2k.resofit.fit/api/buffer/publish", {
+    const dispatchResponse = await fetch("https://chatb2k.resofit.fit/api/no-cappn/publish-handoff", {
       method: "POST",
       headers: { "content-type": "application/json", "x-no-cappn-publish-secret": PUBLISH_DISPATCH_SECRET },
       body: JSON.stringify({ approval_request_id: approvalRequest.id }),
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(30000),
     });
     const dispatch = await dispatchResponse.json().catch(() => null);
-    if (!dispatchResponse.ok || !dispatch?.ok) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded, but Buffer publishing could not be scheduled. Contact support.", show_alert: true });
-      return { status: "approved_publish_failed" };
+    if (!dispatchResponse.ok || !dispatch?.ok || !dispatch?.dispatch?.id) {
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approval recorded, but the handoff ledger could not be updated. Contact support.", show_alert: true });
+      return { status: "approved_handoff_failed" };
     }
-    await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Approved and added to your Buffer publishing queue." });
-    return { status: "approved_and_scheduled", platform: dispatch.platform, buffer_post_id: dispatch.buffer_post_id ?? null };
+    const handoff = dispatch.dispatch;
+    const ready = handoff.status === "ready_for_operator_release";
+    const message = ready
+      ? "Approval recorded. The verified agency channel is ready for operator release; nothing has been published."
+      : "Approval recorded. Publishing is blocked pending agency channel setup: " + String(handoff.block_reason ?? "channel unavailable") + ".";
+    await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: message, show_alert: !ready });
+    return { status: handoff.status, dispatch_id: handoff.id, platform: handoff.platform, external_publish_performed: false };
   }
   const answer = result === "rejected" ? "Rejection recorded."
     : result === "unauthorized" ? "This Telegram account is not authorized for this agency."
