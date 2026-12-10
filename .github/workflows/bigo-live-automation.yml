@@ -117,7 +117,7 @@ jobs:
               bytes: bigoHostBytes,
               decimal_MB: Number((bigoHostBytes / 1e6).toFixed(6)),
               MiB: Number((bigoHostBytes / 1048576).toFixed(6)),
-              by_host: byClass
+              by_class: byClass
             },
             host_1125713592: {
               prefix: 'bigo/hosts/1125713592/',
