@@ -544,7 +544,9 @@ blob_upload() {
   local SRC="$1" DEST="$2" MIME="$3"
   BLOB_SRC="$SRC" BLOB_DEST="$DEST" BLOB_MIME="$MIME" node --input-type=module <<'JSBLOB'
 import fs from 'node:fs';
-import { put, list } from '@vercel/blob';
+import { createRequire } from 'node:module';
+const require = createRequire('/tmp/bigo-blob-sdk/package.json');
+const { put, list } = require('@vercel/blob');
 const source = process.env.BLOB_SRC;
 const pathname = process.env.BLOB_DEST;
 const body = fs.readFileSync(source);
