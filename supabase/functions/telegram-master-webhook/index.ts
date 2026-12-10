@@ -752,7 +752,6 @@ Deno.serve(async (req: Request) => {
               "\nStored messages: " + String(messageCount ?? 0) +
               "\nProvisioning record: " + String(provisioning?.status ?? "not recorded") +
               "\nDirect-chat replies: delivered to the originating Telegram chat" +
-              "\nOperational alerts: historical n8n Telegram delivery observed; current workflow route/health unverified" +
               "\nPublishing destination: " + (registry.destination_id ? "linked in social_destinations" : "not linked (separate from direct chat and operational alerts)") +
               "\nLast registry verification: " + String(registry.last_verified_at ?? "not recorded");
           }
