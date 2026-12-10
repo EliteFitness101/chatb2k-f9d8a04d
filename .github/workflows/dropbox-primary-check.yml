@@ -7,6 +7,7 @@ on:
       - 'scripts/bigo-capture-host.sh'
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
+      - '.github/workflows/bigo-single-host.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
   pull_request:
     branches: [main]
@@ -27,12 +28,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate capture shell syntax
         run: bash -n scripts/bigo-capture-host.sh
-      - name: Assert Blob delivery, Dropbox archive, QA/enrichment and no-publish contract
+      - name: Assert Blob/Dropbox, QA/enrichment, no-publish and bounded single-host contract
         run: |
           python3 - <<'PY'
           from pathlib import Path
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
+          single_host = Path('.github/workflows/bigo-single-host.yml').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           required = [
               'BLOB_READ_WRITE_TOKEN',
@@ -68,6 +70,9 @@ jobs:
           assert 'publishing:false' in pipeline
           assert 'CAPTURE_STORAGE_ONLY' not in workflow
           assert 'schedule:' in workflow and 'workflow_dispatch:' in workflow
+          assert 'BIGO_SINGLE_HOST_ID' in single_host and 'DROPBOX_REFRESH_TOKEN' in single_host
+          assert 'BLOB_READ_WRITE_TOKEN' in single_host and 'id-token: write' in single_host
+          assert 'no_publish:true' in single_host and 'Enrich and persist' in single_host
           assert 'r2_upload()' not in script
           assert 'aws s3api' not in script
           assert 'R2_ACCESS_KEY_ID' not in script + workflow
