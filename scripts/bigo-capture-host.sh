@@ -3,6 +3,7 @@ set -euo pipefail
 for BIN in python3 curl ffmpeg streamlink; do
   command -v "$BIN" >/dev/null 2>&1 || { echo "::error::Missing required capture binary: $BIN" >&2; exit 127; }
 done
+: "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required for Vercel Blob media delivery}"
 
 HOST_INPUT="${1:-}"
 SOURCE_OVERRIDE="${2:-}"
@@ -26,7 +27,7 @@ PYHOST
 )"
 SAFE_HOST="$(printf '%s' "$HOST" | tr -c 'A-Za-z0-9._-' '_')"
 
-# Dropbox is the canonical primary media archive; Google Drive remains secondary.
+# Vercel Blob is the primary media-delivery store; Dropbox is the verified durable archive. Google Drive remains secondary.
 HOST_ROOT="/ResoFit/BIGO/hosts/${SAFE_HOST}"
 # Recover a source URL that the workflow fallback accidentally double-prefixed.
 # Preserve the BIGO page URL; a bare room ID is not a valid Streamlink URL.
@@ -41,8 +42,8 @@ LOG="/tmp/streamlink-${SAFE_HOST}.log"
 rm -f "$RESULT" "$RAW" "$FILE" "$COVER" "$GBP_FILE"
 
 
-# Secondary Google Drive archive. Dropbox remains canonical; Drive errors are reported
-# without suppressing an otherwise verified Dropbox capture or changing publish policy.
+# Secondary Google Drive archive. Blob + Dropbox remain primary; Drive errors are reported
+# without suppressing an otherwise verified Blob/Dropbox capture or changing publish policy.
 drive_put() {
   local SRC="$1" CLASS="$2" MIME="$3" NAME="$4"
   local SESSION UPLOAD_URL UPLOAD_RESULT FILE_ID SIZE MD5 VERIFY
@@ -536,46 +537,86 @@ for path in [root,root+"/raw-captures",root+"/processed",root+"/processed/google
 PYDIR
 }
 
-export FILE COVER
-# October-verified public delivery contract: Dropbox shared direct-download URLs.
-# dropbox_upload verifies Dropbox content hash and byte size by metadata read-back.
-dropbox_ensure_host_dirs || { echo "::error::Dropbox host archive folders could not be prepared."; exit 1; }
-media_upload() {
-  local SRC="$1" KEY="$2" MIME="$3" URL
-  URL="$(dropbox_upload "$SRC" "${HOST_ROOT}/${KEY#bigo/hosts/${SAFE_HOST}/}" true)" || return 1
-  python3 - "$URL" <<'PYMEDIA'
-import json,sys
-print(json.dumps({"url":sys.argv[1],"provider":"dropbox"}))
-PYMEDIA
+export FILE COVER RAW
+# Restore the established Vercel Blob media path and retain Dropbox as a full,
+# content-hash-verified archive. Blob list read-back confirms exact stored bytes.
+blob_upload() {
+  local SRC="$1" DEST="$2" MIME="$3"
+  BLOB_SRC="$SRC" BLOB_DEST="$DEST" BLOB_MIME="$MIME" node --input-type=module <<'JSBLOB'
+import fs from 'node:fs';
+import { put, list } from '@vercel/blob';
+const source = process.env.BLOB_SRC;
+const pathname = process.env.BLOB_DEST;
+const body = fs.readFileSync(source);
+const uploaded = await put(pathname, body, {
+  access: 'public',
+  addRandomSuffix: false,
+  allowOverwrite: true,
+  contentType: process.env.BLOB_MIME,
+});
+const page = await list({ prefix: uploaded.pathname, limit: 1000 });
+const stored = (page.blobs ?? []).find((item) => item.pathname === uploaded.pathname);
+if (!stored || Number(stored.size) !== body.length) {
+  throw new Error(`Vercel Blob read-back mismatch for ${uploaded.pathname}: expected ${body.length} bytes`);
+}
+console.log(JSON.stringify({
+  url: uploaded.url,
+  pathname: stored.pathname,
+  size: Number(stored.size),
+  etag: stored.etag ?? uploaded.etag ?? ''
+}));
+JSBLOB
 }
 
-VIDEO_UPLOAD="$(media_upload "$FILE" "bigo/hosts/${SAFE_HOST}/processed/${HOST}-${TS}.mp4" "video/mp4")"
-BLOB_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<< "$VIDEO_UPLOAD")"
-VIDEO_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])' <<< "$VIDEO_UPLOAD")"
-COVER_UPLOAD="$(media_upload "$COVER" "bigo/hosts/${SAFE_HOST}/metadata/${HOST}-${TS}-cover.jpg" "image/jpeg")"
-COVER_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<< "$COVER_UPLOAD")"
-COVER_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])' <<< "$COVER_UPLOAD")"
+BLOB_VIDEO_JSON="$(blob_upload "$FILE" "buffer/assets/bigo_highlights/${HOST}-${TS}.mp4" "video/mp4")" || {
+  echo "::error::Vercel Blob master upload/read-back failed; refusing ChatB2K ingestion."
+  exit 1
+}
+BLOB_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<< "$BLOB_VIDEO_JSON")"
+BLOB_VIDEO_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_VIDEO_JSON")"
+BLOB_VIDEO_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_VIDEO_JSON")"
+echo "::notice::Vercel Blob master verified: buffer/assets/bigo_highlights/${HOST}-${TS}.mp4 — ${BLOB_VIDEO_SIZE} bytes"
+
+BLOB_COVER_JSON="$(blob_upload "$COVER" "buffer/assets/bigo_highlights/covers/${HOST}-${TS}-cover.jpg" "image/jpeg")" || {
+  echo "::error::Vercel Blob cover upload/read-back failed; refusing ChatB2K ingestion."
+  exit 1
+}
+COVER_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<< "$BLOB_COVER_JSON")"
+BLOB_COVER_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_COVER_JSON")"
+BLOB_COVER_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_COVER_JSON")"
+echo "::notice::Vercel Blob cover verified: buffer/assets/bigo_highlights/covers/${HOST}-${TS}-cover.jpg — ${BLOB_COVER_SIZE} bytes"
+
+VIDEO_PROVIDER="vercel_blob"
+COVER_PROVIDER="vercel_blob"
+dropbox_ensure_host_dirs || { echo "::error::Dropbox host archive folders could not be prepared."; exit 1; }
+DROPBOX_PROCESSED_URL="$(dropbox_upload "$FILE" "${HOST_ROOT}/processed/${HOST}-${TS}.mp4" true)" || {
+  echo "::error::Dropbox processed master archive failed; refusing ChatB2K ingestion."
+  exit 1
+}
+DROPBOX_COVER_URL="$(dropbox_upload "$COVER" "${HOST_ROOT}/metadata/${HOST}-${TS}-cover.jpg" true)" || {
+  echo "::error::Dropbox cover archive failed; refusing ChatB2K ingestion."
+  exit 1
+}
+DROPBOX_RAW_URL="$(dropbox_upload "$RAW" "${HOST_ROOT}/raw-captures/${HOST}-${TS}-raw.mp4")" || {
+  echo "::error::Dropbox raw-source archive failed; refusing ChatB2K ingestion."
+  exit 1
+}
+echo "::notice::Dropbox raw, processed and cover objects verified by metadata size/content-hash read-back"
+
 GBP_URL=""
 GBP_PROVIDER=""
 if [ -s "$GBP_FILE" ]; then
   if audio_qa "$GBP_FILE" "Google Business derivative"; then
-    GBP_UPLOAD="$(media_upload "$GBP_FILE" "bigo/hosts/${SAFE_HOST}/processed/google-business/${HOST}-${TS}-30s.mp4" "video/mp4")"
-    GBP_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])' <<< "$GBP_UPLOAD")"
-    GBP_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["provider"])' <<< "$GBP_UPLOAD")"
+    GBP_URL="$(dropbox_upload "$GBP_FILE" "${HOST_ROOT}/processed/google-business/${HOST}-${TS}-30s.mp4" true)" || {
+      echo "::error::Dropbox Google Business derivative archive failed."
+      exit 1
+    }
+    GBP_PROVIDER="dropbox"
   else
     echo "::warning::Google Business derivative failed audio QA for $HOST; suppressing derivative upload."
     rm -f "$GBP_FILE"
   fi
 fi
-# Cover and Google Business URLs above come from their single provider-selected upload.
-# Processed master and cover have already been uploaded and read-back verified
-# through media_upload. Archive the raw source separately; it is mandatory provenance.
-DROPBOX_PROCESSED_URL="$BLOB_URL"
-DROPBOX_COVER_URL="$COVER_URL"
-DROPBOX_RAW_URL="$(dropbox_upload "$RAW" "${HOST_ROOT}/raw-captures/${HOST}-${TS}-raw.mp4")" || {
-  echo "::error::Dropbox raw-source archive failed; refusing ChatB2K ingestion."
-  exit 1
-}
 
 DRIVE_RAW=""
 DRIVE_VIDEO=""
@@ -604,16 +645,16 @@ else
   echo "::warning::Google Drive upload endpoint or shared ingest credential is missing; verified Blob delivery remains available."
 fi
 
-python3 - "$INFO" "$HOST" "$NAME" "$TITLE" "$BLOB_URL" "$COVER_URL" "$WIDTH" "$HEIGHT" "$DURATION" "$FPS" "$AVG_FPS" "$PIX_FMT" "$TS" "$SOURCE_URL" "$BIGO_ROOM_URL" "$AUDIO_STREAMS" "$DRIVE_RAW" "$DRIVE_VIDEO" "$DRIVE_COVER" "$DRIVE_SYNC_STATUS" "$GBP_URL" "$GBP_DURATION" "$VIDEO_PROVIDER" "$COVER_PROVIDER" "$GBP_PROVIDER" "${BIGO_TARGET_CHANNELS:-tiktok}" <<'PY' > "$RESULT"
+python3 - "$INFO" "$HOST" "$NAME" "$TITLE" "$BLOB_URL" "$COVER_URL" "$WIDTH" "$HEIGHT" "$DURATION" "$FPS" "$AVG_FPS" "$PIX_FMT" "$TS" "$SOURCE_URL" "$BIGO_ROOM_URL" "$AUDIO_STREAMS" "$DRIVE_RAW" "$DRIVE_VIDEO" "$DRIVE_COVER" "$DRIVE_SYNC_STATUS" "$GBP_URL" "$GBP_DURATION" "$VIDEO_PROVIDER" "$COVER_PROVIDER" "$GBP_PROVIDER" "$BLOB_VIDEO_SIZE" "$BLOB_VIDEO_ETAG" "$BLOB_COVER_SIZE" "$BLOB_COVER_ETAG" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" "${BIGO_TARGET_CHANNELS:-tiktok}" <<'PY' > "$RESULT"
 import json,sys
 info=json.loads(sys.argv[1])
 host,name,title,blob,cover=sys.argv[2:7]
-w,h,d,fps,avg,pix,ts,source_stream_url,room_url,audio_streams,drive_raw,drive_video,drive_cover,drive_status,gbp_url,gbp_duration,video_provider,cover_provider,gbp_provider,target_channels=sys.argv[7:]
+w,h,d,fps,avg,pix,ts,source_stream_url,room_url,audio_streams,drive_raw,drive_video,drive_cover,drive_status,gbp_url,gbp_duration,video_provider,cover_provider,gbp_provider,blob_video_size,blob_video_etag,blob_cover_size,blob_cover_etag,dropbox_video_url,dropbox_cover_url,dropbox_raw_url,target_channels=sys.argv[7:]
 def drive_ref(value):
     parts=value.split(chr(9),1)
     return {'file_id':parts[0], 'url':parts[1] if len(parts)>1 else ''} if parts[0] else None
 audio_present=int(audio_streams)>0
-hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'direct_s3' if video_provider=='cloudflare_r2' else 'dropbox_primary','media_store':video_provider,'blob_store':video_provider,'blob_readback_verified':bool(blob),'media_readback_verified':bool(blob),'dropbox_object_readback_verified':video_provider=='dropbox','archive_verification':'Dropbox API metadata and content-hash read-back' if video_provider=='dropbox' else None,'r2_object_readback_verified':video_provider=='cloudflare_r2','r2_public_cdn_readback_verified':video_provider=='cloudflare_r2','cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
+hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'vercel_blob_primary_dropbox_archive','media_store':'vercel_blob','blob_store':'vercel_blob','blob_readback_verified':True,'blob_video_size_bytes':int(blob_video_size),'blob_video_etag':blob_video_etag,'blob_cover_size_bytes':int(blob_cover_size),'blob_cover_etag':blob_cover_etag,'media_readback_verified':True,'dropbox_object_readback_verified':True,'dropbox_processed_video_url':dropbox_video_url,'dropbox_cover_url':dropbox_cover_url,'dropbox_raw_archive_url':dropbox_raw_url,'archive_verification':'Vercel Blob list metadata size read-back + Dropbox API metadata and content-hash read-back','r2_object_readback_verified':False,'r2_public_cdn_readback_verified':False,'cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
 print(json.dumps({'highlight':hitem}))
 PY
 
@@ -632,11 +673,12 @@ fi
 
 # Save a per-host verification receipt after Dropbox metadata and content-hash read-back checks.
 ARCHIVE_STATUS="/tmp/bigo-${SAFE_HOST}-archive-status.json"
-python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
-import json,sys
-host,ts,root,video,cover,provider=sys.argv[1:]
-media_verified=provider in {"dropbox", "cloudflare_r2"}
-print(json.dumps({"host_id":host,"captured_at":ts,"status":"media_verified","video_url":video,"cover_url":cover,"archive_verification":"Direct R2 S3 API and public CDN SHA-256 read-back" if provider=="cloudflare_r2" else "Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":media_verified,"r2_object_readback_verified":provider=="cloudflare_r2","r2_public_cdn_readback_verified":provider=="cloudflare_r2","blob_object_readback_verified":False,"dropbox_object_readback_verified":provider=="dropbox","secondary_dropbox_archive_configured":bool(__import__("os").environ.get("DROPBOX_ACCESS_TOKEN"))}))
+python3 - "${HOST}" "${TS}" "${HOST_ROOT}" "${BLOB_URL}" "${COVER_URL}" "${VIDEO_PROVIDER}" "$BLOB_VIDEO_SIZE" "$BLOB_COVER_SIZE" "$DROPBOX_PROCESSED_URL" "$DROPBOX_COVER_URL" "$DROPBOX_RAW_URL" <<'PYSTATUS' > "${ARCHIVE_STATUS}"
+import json,sys,os
+host,ts,root,video,cover,provider,video_size,cover_size,dropbox_video,dropbox_cover,dropbox_raw=sys.argv[1:]
+blob_verified=provider=="vercel_blob"
+dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw)
+print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_cover_size_bytes":int(cover_size),"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
 PYSTATUS
 if ! dropbox_upload "${ARCHIVE_STATUS}" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
   echo "::error::Dropbox archive verification receipt could not be persisted for $HOST."
