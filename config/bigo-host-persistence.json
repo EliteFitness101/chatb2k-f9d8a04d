@@ -2,15 +2,16 @@
   "schema_version": 1,
   "config_role": "operational_host_inventory_and_capture_provenance",
   "status": "persisted_in_repository",
-  "updated_at": "2026-11-20T04:36:59Z",
+  "updated_at": "2026-12-10T00:00:00Z",
   "source_of_truth": {
     "active_host_inventory": "Supabase public.bigo_sources returned live by the BIGO live pipeline source-registry endpoint on every capture cycle; no fixed host count.",
     "additional_capture_ids": [
       "GitHub Actions secret BIGO_HOST_IDS",
-      "GitHub Actions secret BIGO_VERIFIED_HOST_IDS"
+      "GitHub Actions secret BIGO_LIVE_PROBE_HOST_IDS"
     ],
-    "merge_policy": "Deduplicate the live active-registry host IDs with optional BIGO_HOST_IDS and BIGO_VERIFIED_HOST_IDS environment/Actions-secret additions; preserve registry source URLs and use the canonical room URL only as a fallback.",
-    "allowlist_semantics": "BIGO_VERIFIED_HOST_IDS is included in the capture inventory; it does not replace active source-registry checks or per-host rights evidence."
+    "merge_policy": "Deduplicate live active/capture-enabled public.bigo_sources host IDs with optional BIGO_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS additions. Preserve registry source URLs and use the canonical room URL only as a fallback. BIGO_VERIFIED_HOST_IDS is reserved for publishing authorization.",
+    "allowlist_semantics": "BIGO_VERIFIED_HOST_IDS is evaluated by ChatB2K at publishing time together with an active capture-enabled source-registry record and per-host commercial republication evidence; allowlist membership alone does not prove rights.",
+    "publishing_allowlist": "GitHub Actions secret BIGO_VERIFIED_HOST_IDS is passed only to the ChatB2K publishing-ingestion gate; it is not merged into the capture inventory."
   },
   "capture_method_configured": {
     "workflow": ".github/workflows/bigo-live-automation.yml",
