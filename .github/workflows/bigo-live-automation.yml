@@ -1,5 +1,5 @@
 
-name: BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive
+name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
