@@ -126,14 +126,15 @@ async function publishApprovedRequest(approvalRequestId: string) {
     tokens = await decryptBufferTokens(connection);
     if (!tokens.access_token) throw new Error("BUFFER_ACCESS_TOKEN_MISSING");
     if (new Date(connection.expires_at ?? 0).getTime() <= Date.now() + 60_000) {
-      if (!tokens.refresh_token || !process.env.BUFFER_CLIENT_ID || !process.env.BUFFER_CLIENT_SECRET)
+      if (!tokens.refresh_token || !process.env.BUFFER_CLIENT_ID)
         throw new Error("BUFFER_REAUTHORIZATION_REQUIRED");
       const { data: claimed, error: claimError } = await db.rpc("claim_buffer_oauth_refresh", { p_connection_id: connection.id });
       if (claimError || claimed !== true) throw new Error("BUFFER_TOKEN_REFRESH_LOCKED");
       refreshClaimed = true;
       const refreshResponse = await fetch("https://auth.buffer.com/token", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
-        body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID, client_secret: process.env.BUFFER_CLIENT_SECRET,
+        body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID,
+          ...(process.env.BUFFER_CLIENT_SECRET ? { client_secret: process.env.BUFFER_CLIENT_SECRET } : {}),
           grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
       });
       const refreshed = await refreshResponse.json().catch(() => ({}));
