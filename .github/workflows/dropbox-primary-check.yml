@@ -35,14 +35,22 @@ jobs:
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           single_host = Path('.github/workflows/bigo-single-host.yml').read_text()
+          probe = Path('scripts/bigo-live-inventory-probe.py').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           required = [
               'BLOB_READ_WRITE_TOKEN',
               "require('@vercel/blob')",
               'blob_upload()',
               'Number(stored.size) !== body.length',
+              'bigo/hosts/${SAFE_HOST}/raw-captures/',
               'bigo/hosts/${SAFE_HOST}/processed/',
+              'bigo/hosts/${SAFE_HOST}/processed/google-business/',
               'bigo/hosts/${SAFE_HOST}/metadata/',
+              'blob_upload "$RESULT"',
+              'blob_upload "${ARCHIVE_STATUS}"',
+              'BLOB_RAW_PATHNAME',
+              'BLOB_METADATA_PATHNAME',
+              'BLOB_ARCHIVE_STATUS_PATHNAME',
               'dropbox_upload()',
               'files/upload_session/start',
               'files/upload_session/append_v2',
@@ -57,6 +65,10 @@ jobs:
               'Dropbox raw-source archive failed',
               'Dropbox provenance metadata archive failed',
               'Dropbox archive verification receipt could not be persisted',
+              'DRIVE_UPLOAD_URL',
+              'drive_put "$RAW" "raw-captures"',
+              'Google Drive metadata archive verified',
+              'google_drive_archive_status',
               'BIGO_VERIFIED_HOST_IDS',
               'bigo-live-pipeline',
               'CAPTURE_NO_PUBLISH',
@@ -65,6 +77,11 @@ jobs:
           missing = [item for item in required if item not in script + workflow]
           assert not missing, f'Missing dual-store controls: {missing}'
           assert 'BLOB_READ_WRITE_TOKEN' in workflow
+          assert 'INVENTORY_MODE="public_room_fallback"' in workflow
+          assert 'BIGO token/live-state probe failed' in workflow
+          assert 'token_error=None' in probe and 'legacy_api' in probe
+          assert 'BIGO_COOKIE_HEADER' in workflow
+          assert 'BIGO_EGRESS_PROXY' not in workflow
           assert "if(b.no_publish===true)" in pipeline
           assert 'enrichment_status:er.status' in pipeline
           assert 'publishing:false' in pipeline
@@ -77,5 +94,5 @@ jobs:
           assert 'aws s3api' not in script
           assert 'R2_ACCESS_KEY_ID' not in script + workflow
           assert 'BIGO_EGRESS_PROXY' not in script + workflow
-          print('PASS: Vercel Blob put/list size read-back; Dropbox resumable uploads and content-hash read-back for raw/processed/cover/metadata/receipt; ChatB2K technical QA and enrichment; public publishing disabled; no R2 or egress-proxy dependency.')
+          print('PASS: Vercel Blob raw/processed/cover/derivative/metadata/receipt put+list read-back; Dropbox resumable raw/processed/cover/metadata/receipt archive with content-hash verification; Google Drive secondary archive path; token-to-legacy/public-room discovery fallback; ChatB2K technical QA and enrichment; publishing remains approval-gated.')
           PY
