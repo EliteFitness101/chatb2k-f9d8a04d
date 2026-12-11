@@ -227,13 +227,13 @@ jobs:
           # Actions-secret inventories before capturing. This is an ephemeral run list;
           # the authoritative registry and secret allowlists are never rewritten.
           cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
-          python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json
-          python3 - <<'PY'
+          if python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json; then
+            python3 - <<'PY'
           import json
           report=json.load(open("/tmp/bigo-live-probe-report.json"))
           print(json.dumps({k:report[k] for k in ("tested","live_count","offline_count","error_count")}))
           if report["error_count"] and not report["live_count"]:
-              raise SystemExit("BIGO live-state probe could not establish any live host; refusing capture")
+              raise SystemExit("BIGO live-state probe returned errors without a live host")
           live={x["bigo_id"] for x in report["results"] if x.get("probe_status")=="live" and x.get("is_live") is True}
           rows=[]
           for line in open("/tmp/bigo-hosts-all.txt"):
@@ -246,6 +246,10 @@ jobs:
               f.write("\n".join(rows)+("\n" if rows else ""))
           print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
+          else
+            echo "::warning::BIGO token/live-state probe failed; falling back to per-host public-room HLS discovery from the freshly loaded source registry. No cookie, proxy, egress or host-allowlist settings were changed."
+            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+          fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
           echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture; no single-host override, cohort cap, or registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
