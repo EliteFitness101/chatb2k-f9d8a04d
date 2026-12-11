@@ -181,6 +181,15 @@ function NoCappnAgencyWorkspace() {
         <p className="max-w-3xl text-sm text-muted-foreground">Build host-recruitment campaigns from highlights belonging to hosts that have been verified for your agency. Every asset passes rights, commercial-use and technical QA checks before it can be attached.</p>
       </header>
 
+      <section className="flex flex-col gap-3 rounded-lg border border-gold/40 bg-[var(--ink-soft)]/45 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Buffer · Account access</p>
+          <h2 className="mt-1 text-lg font-semibold">New to Buffer, or need to sign in?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Join Buffer through the Elite Media referral link, or sign in to your existing Buffer account.</p>
+        </div>
+        <a href="https://buffer.com/join/6e25d93399cb928882626a02b149cf755a2556e4723364c4c86ffe63fa6d0fcb" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Join or log in to Buffer ↗</a>
+      </section>
+
       <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/35 p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
