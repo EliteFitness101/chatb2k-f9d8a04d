@@ -56,6 +56,7 @@ import { Route as ApiPublicHooksCheckoutAbandonmentRouteImport } from './routes/
 import { Route as ApiBufferPublishRouteImport } from './routes/api/buffer/publish'
 import { Route as ApiBufferOauthStartRouteImport } from './routes/api/buffer/oauth/start'
 import { Route as ApiBufferOauthCallbackRouteImport } from './routes/api/buffer/oauth/callback'
+import { Route as ApiGoogleDriveMcpBigoUploadSessionRouteImport } from './routes/api/google/drive-mcp/bigo-upload-session'
 
 const SuccessRoute = SuccessRouteImport.update({
   id: '/success',
@@ -213,6 +214,12 @@ const ApiBufferOauthCallbackRoute = ApiBufferOauthCallbackRouteImport.update({
   path: '/api/buffer/oauth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGoogleDriveMcpBigoUploadSessionRoute =
+  ApiGoogleDriveMcpBigoUploadSessionRouteImport.update({
+    id: '/api/google/drive-mcp/bigo-upload-session',
+    path: '/api/google/drive-mcp/bigo-upload-session',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedAdminRevenueAiRoute =
   AuthenticatedAdminRevenueAiRouteImport.update({
     id: '/revenue-ai',
@@ -605,6 +612,7 @@ export interface RootRouteChildren {
   ApiBufferPublishRoute: typeof ApiBufferPublishRoute
   ApiBufferOauthStartRoute: typeof ApiBufferOauthStartRoute
   ApiBufferOauthCallbackRoute: typeof ApiBufferOauthCallbackRoute
+  ApiGoogleDriveMcpBigoUploadSessionRoute: typeof ApiGoogleDriveMcpBigoUploadSessionRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
   ApiPublicHooksCheckoutAbandonmentRoute: typeof ApiPublicHooksCheckoutAbandonmentRoute
   ApiPublicHooksOpsAutomationRoute: typeof ApiPublicHooksOpsAutomationRoute
@@ -833,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBufferOauthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/google/drive-mcp/bigo-upload-session': {
+      id: '/api/google/drive-mcp/bigo-upload-session'
+      path: '/api/google/drive-mcp/bigo-upload-session'
+      fullPath: '/api/google/drive-mcp/bigo-upload-session'
+      preLoaderRoute: typeof ApiGoogleDriveMcpBigoUploadSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/admin/revenue-ai': {
       id: '/_authenticated/admin/revenue-ai'
       path: '/revenue-ai'
@@ -1035,6 +1050,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBufferPublishRoute: ApiBufferPublishRoute,
   ApiBufferOauthStartRoute: ApiBufferOauthStartRoute,
   ApiBufferOauthCallbackRoute: ApiBufferOauthCallbackRoute,
+  ApiGoogleDriveMcpBigoUploadSessionRoute: ApiGoogleDriveMcpBigoUploadSessionRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
   ApiPublicHooksCheckoutAbandonmentRoute:
     ApiPublicHooksCheckoutAbandonmentRoute,
