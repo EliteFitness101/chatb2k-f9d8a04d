@@ -28,14 +28,14 @@ export default async function handler(req: any, res: any) {
   const redirectUri = process.env.BUFFER_REDIRECT_URI;
   const supabaseUrl = process.env.CHATB2K_SUPABASE_URL ?? process.env.SUPABASE_URL;
   const dispatchSecret = process.env.BUFFER_PUBLISH_DISPATCH_SECRET;
-  if (!clientId || !redirectUri || !supabaseUrl || !dispatchSecret || !process.env.BUFFER_TOKEN_ENCRYPTION_KEY) return redirect(res, "configuration-error");
+  if (!clientId || !redirectUri || !supabaseUrl || !dispatchSecret || !process.env.BUFFER_CLIENT_SECRET || !process.env.BUFFER_TOKEN_ENCRYPTION_KEY) return redirect(res, "configuration-error");
   const { data: membership } = await auth.supabase.from("no_cappn_agency_memberships")
     .select("agency_id").eq("agency_id", oauth.agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
   if (!membership) return redirect(res, "unauthorized");
   try {
     const tokenResponse = await fetch("https://auth.buffer.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: clientId, grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: oauth.verifier }),
+      body: new URLSearchParams({ client_id: clientId, grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: oauth.verifier, client_secret: process.env.BUFFER_CLIENT_SECRET }),
     });
     const tokens = await tokenResponse.json();
     if (!tokenResponse.ok || !tokens.access_token) throw new Error(tokens.error_description || tokens.error || "Buffer token exchange failed.");
