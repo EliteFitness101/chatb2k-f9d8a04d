@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, useNavigate, useLocation, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { getSafePostAuthRedirect } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/_authenticated")({
   component: AuthGuard,
@@ -13,7 +14,7 @@ function AuthGuard() {
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate({ to: "/login", search: { redirect: location.pathname } });
+      navigate({ to: "/login", search: { redirect: getSafePostAuthRedirect(location.pathname) } });
     }
   }, [loading, user, navigate, location.pathname]);
 
