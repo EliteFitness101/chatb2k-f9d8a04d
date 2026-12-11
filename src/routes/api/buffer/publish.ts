@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/buffer/publish")({
             if (!tokens.refresh_token) return json({ ok: false, error: "BUFFER_REAUTHORIZATION_REQUIRED" }, 401);
             const refreshResponse = await fetch("https://auth.buffer.com/token", {
               method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
-              body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+              body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", client_secret: process.env.BUFFER_CLIENT_SECRET ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
             });
             const refreshed = await refreshResponse.json().catch(() => ({}));
             if (!refreshResponse.ok || !refreshed.access_token) return json({ ok: false, error: "BUFFER_REAUTHORIZATION_REQUIRED" }, 401);
