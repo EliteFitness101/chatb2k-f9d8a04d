@@ -9,6 +9,8 @@ on:
       - '.github/workflows/dropbox-primary-check.yml'
       - '.github/workflows/bigo-single-host.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'src/routeTree.gen.ts'
+      - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
   pull_request:
     branches: [main]
     paths:
@@ -16,6 +18,8 @@ on:
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'src/routeTree.gen.ts'
+      - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
 
 permissions:
   contents: read
@@ -36,6 +40,8 @@ jobs:
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           single_host = Path('.github/workflows/bigo-single-host.yml').read_text()
           probe = Path('scripts/bigo-live-inventory-probe.py').read_text()
+          route_tree = Path('src/routeTree.gen.ts').read_text()
+          drive_route = Path('src/routes/api/google/drive-mcp/bigo-upload-session.ts').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           required = [
               'BLOB_READ_WRITE_TOKEN',
@@ -81,6 +87,8 @@ jobs:
           assert 'BIGO token/live-state probe failed' in workflow
           assert 'token_error=None' in probe and 'legacy_api' in probe
           assert 'BIGO_COOKIE_HEADER' in workflow
+          assert 'ApiGoogleDriveMcpBigoUploadSessionRoute' in route_tree
+          assert 'Drive OAuth unavailable' in drive_route
           assert 'BIGO_EGRESS_PROXY' not in workflow
           assert "if(b.no_publish===true)" in pipeline
           assert 'enrichment_status:er.status' in pipeline
