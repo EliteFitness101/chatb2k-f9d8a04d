@@ -136,6 +136,29 @@ jobs:
           }, null, 2));
           NODE
 
+  google-drive-auth-smoke:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
+      DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
+    steps:
+      - name: Verify Google Drive OAuth and ingest auth without creating files
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for Drive archive smoke test}"
+          RESPONSE="$(mktemp)"
+          STATUS="$(curl --silent --show-error -o "$RESPONSE" -w "%{http_code}" -X POST "$DRIVE_UPLOAD_URL" \
+            -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY}" \
+            -H "Content-Type: application/json" --data '{"action":"smoke"}')"
+          if [ "$STATUS" != "400" ] || ! grep -qi "Unsupported action" "$RESPONSE"; then
+            echo "::error::Google Drive auth smoke failed (HTTP $STATUS): $(cat "$RESPONSE")"
+            exit 1
+          fi
+          echo "::notice::Google Drive OAuth token refresh and ingest authorization passed; no files or folders were created."
+
   # The capture job performs the authoritative full-inventory token/live probe before any capture.
   capture-transform-publish:
     # Workflow-file/code pushes must not trigger another full-inventory production capture.
