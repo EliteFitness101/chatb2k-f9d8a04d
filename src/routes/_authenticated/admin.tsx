@@ -24,10 +24,12 @@ function AdminLayout() {
     staleTime: 60_000,
   });
 
+  // Never expose domain navigation while capabilities are loading or unavailable.
+  // An empty permission set is a denial, not an implicit grant.
   const permissions = data?.permissions ?? [];
-  const visible = ADMIN_DOMAINS.filter(
-    (d) => permissions.length === 0 || permissions.includes(d.permission),
-  );
+  const visible = data
+    ? ADMIN_DOMAINS.filter((d) => permissions.includes(d.permission))
+    : [];
 
   return (
     <SiteShell>
