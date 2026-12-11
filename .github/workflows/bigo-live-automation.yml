@@ -13,6 +13,8 @@ on:
       - 'scripts/bigo-capture-host.sh'
       - 'scripts/bigo-streamlink-capture.py'
       - 'scripts/bigo-live-inventory-probe.py'
+      - 'src/routeTree.gen.ts'
+      - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
