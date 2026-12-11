@@ -34,7 +34,7 @@ export default async function handler(req: any, res: any) {
       if (!tokens.refresh_token) return json(res, 401, { ok: false, error: "BUFFER_REAUTHORIZATION_REQUIRED" });
       const refreshResponse = await fetch("https://auth.buffer.com/token", {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
-        body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+        body: new URLSearchParams({ client_id: process.env.BUFFER_CLIENT_ID ?? "", client_secret: process.env.BUFFER_CLIENT_SECRET ?? "", grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
       });
       const refreshed = await refreshResponse.json().catch(() => ({}));
       if (!refreshResponse.ok || !refreshed.access_token) return json(res, 401, { ok: false, error: "BUFFER_REAUTHORIZATION_REQUIRED" });
