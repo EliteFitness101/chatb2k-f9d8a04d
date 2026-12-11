@@ -6,6 +6,17 @@ type PublishResult = { createPost: { __typename: string; message?: string; post?
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
+function isTrustedMediaUrl(value: string) {
+  try {
+    const u = new URL(value);
+    if (u.protocol !== "https:" || u.username || u.password || u.hash) return false;
+    return /^([a-z0-9-]+)\.public\.blob\.vercel-storage\.com$/i.test(u.hostname) ||
+      u.hostname === "dl.dropboxusercontent.com" ||
+      (u.hostname === "www.dropbox.com" && u.searchParams.get("raw") === "1") ||
+      (u.hostname === "vbqjvmnhdtdhmeeudqnn.supabase.co" && u.pathname.startsWith("/storage/v1/object/public/resofit-social-media/")) ||
+      (u.hostname === "media.resofit.fit" && /^\/chatb2k\/bigo-highlights\/[a-f0-9-]+\.mp4$/i.test(u.pathname));
+  } catch { return false; }
+}
 
 async function publishApprovedRequest(approvalRequestId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(approvalRequestId)) return json({ ok: false, error: "INVALID_APPROVAL_REQUEST" }, 400);
@@ -16,6 +27,18 @@ async function publishApprovedRequest(approvalRequestId: string) {
   if (approvalError || !approval || approval.status !== "approved" || new Date(approval.expires_at).getTime() <= Date.now())
     return json({ ok: false, error: "APPROVED_UNEXPIRED_TELEGRAM_APPROVAL_REQUIRED" }, 409);
 
+  const idempotencyKey = "no-cappn:" + approval.id;
+  const { data: priorPublication, error: priorPublicationError } = await db.from("buffer_publications")
+    .select("buffer_post_id,status,scheduled_at,platform").eq("idempotency_key", idempotencyKey).maybeSingle();
+  if (priorPublicationError) return json({ ok: false, error: "PUBLICATION_RECEIPT_LOOKUP_FAILED" }, 500);
+  if (priorPublication?.buffer_post_id) {
+    await db.from("no_cappn_publish_dispatches").update({
+      status: "scheduled", provider_reference: priorPublication.buffer_post_id,
+      scheduled_at: priorPublication.scheduled_at, block_reason: null, updated_at: new Date().toISOString(),
+    }).eq("approval_request_id", approval.id);
+    return json({ ok: true, status: priorPublication.status || "scheduled", platform: priorPublication.platform,
+      buffer_post_id: priorPublication.buffer_post_id, duplicate: true });
+  }
   const { data: existing, error: existingError } = await db.from("no_cappn_publish_dispatches")
     .select("id,status,platform,provider_reference,block_reason,receipt").eq("approval_request_id", approval.id).maybeSingle();
   if (existingError) return json({ ok: false, error: "PUBLISH_DISPATCH_LOOKUP_FAILED" }, 500);
@@ -42,17 +65,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
   if (!["tiktok", "youtube"].includes(platform)) return json({ ok: false, error: "BUFFER_SUPPORTS_TIKTOK_OR_YOUTUBE_FOR_THIS_WORKFLOW" }, 409);
 
   const mediaUrl = String(asset.canonical_url || "");
-  const trustedMedia = (() => {
-    try {
-      const u = new URL(mediaUrl);
-      if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return false;
-      return /^([a-z0-9-]+)\.public\.blob\.vercel-storage\.com$/i.test(u.hostname) ||
-        u.hostname === "dl.dropboxusercontent.com" ||
-        (u.hostname === "www.dropbox.com" && u.searchParams.get("raw") === "1") ||
-        (u.hostname === "vbqjvmnhdtdhmeeudqnn.supabase.co" && u.pathname.startsWith("/storage/v1/object/public/resofit-social-media/")) ||
-        (u.hostname === "media.resofit.fit" && /^\/chatb2k\/bigo-highlights\/[a-f0-9-]+\.mp4$/i.test(u.pathname));
-    } catch { return false; }
-  })();
+  const trustedMedia = isTrustedMediaUrl(mediaUrl);
   const blockers = Array.isArray(asset.publish_blockers) ? asset.publish_blockers : [];
   const platformQA = asset.platform_qa?.[platform];
   if (!trustedMedia || asset.mime_type !== "video/mp4" || asset.rights_status !== "verified" ||
@@ -92,7 +105,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
 
   const dispatchPayload = {
     approval_request_id: approval.id, campaign_asset_id: campaignAsset.id, agency_id: approval.agency_id,
-    platform, status: "ready_for_operator_release", buffer_channel_id: channel.id,
+    platform, status: "ready_for_operator_release", block_reason: null, buffer_channel_id: channel.id,
     buffer_connection_id: connection.id, receipt: { source: "telegram_approval", media_url: mediaUrl },
     updated_at: new Date().toISOString(),
   };
@@ -165,7 +178,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
     const receipt = { provider: "buffer", buffer_post_id: action.post.id, provider_status: action.post.status ?? "scheduled",
       due_at: action.post.dueAt ?? null, channel_id: channel.channel_id, organization_id: channel.organization_id };
     const { error: publicationError } = await db.from("buffer_publications").upsert({
-      content_id: null, channel_id: channel.channel_id, platform, idempotency_key: "no-cappn:" + approval.id,
+      content_id: null, channel_id: channel.channel_id, platform, idempotency_key: idempotencyKey,
       scheduled_at: action.post.dueAt ?? null, buffer_post_id: action.post.id, status: "scheduled", response: receipt,
       connection_id: connection.id, organization_id: channel.organization_id, asset_registry_id: asset.id,
       host_id: highlight?.host_id ?? null, target_handle: channel.handle ?? channel.name,
@@ -213,7 +226,7 @@ export const Route = createFileRoute("/api/buffer/publish")({
         if (!/^[0-9a-f-]{36}$/i.test(queueId) || !["tiktok", "youtube"].includes(platform) ||
             !channel.channel_id || !channel.organization_id || !connection.token_ciphertext ||
             !connection.token_iv || !connection.token_tag ||
-            !assetUrl.startsWith("https://vbqjvmnhdtdhmeeudqnn.supabase.co/storage/v1/object/public/resofit-social-media/"))
+            !isTrustedMediaUrl(assetUrl))
           return json({ ok: false, error: "VERIFIED_QUEUE_CHANNEL_CONNECTION_AND_MEDIA_REQUIRED" }, 400);
         if (platform === "youtube" && body.youtube_made_for_kids !== false)
           return json({ ok: false, error: "YOUTUBE_AUDIENCE_CLASSIFICATION_REQUIRED" }, 409);
