@@ -702,11 +702,13 @@ if ! dropbox_upload "$RESULT" "${HOST_ROOT}/metadata/${HOST}-${TS}.json"; then
   echo "::error::Dropbox provenance metadata archive failed for $HOST."
   exit 1
 fi
-if [ "${DRIVE_SYNC_STATUS}" = "media_verified_metadata_pending" ]; then
+if [ "${DRIVE_SYNC_STATUS}" = "media_verified_metadata_pending" ] || [ "${DRIVE_SYNC_STATUS}" = "partial" ]; then
   if drive_put "$RESULT" "metadata" "application/json" "BIGO-$HOST-$TS.json" >/dev/null; then
-    echo "::notice::Google Drive metadata archive verified for $HOST; all four archive classes are now present"
+    if [ "${DRIVE_SYNC_STATUS}" = "media_verified_metadata_pending" ]; then DRIVE_SYNC_STATUS="verified"; fi
+    echo "::notice::Google Drive metadata archive verified for $HOST."
   else
-    echo "::warning::Google Drive metadata archive failed for $HOST; Dropbox metadata remains verified."
+    DRIVE_SYNC_STATUS="partial"
+    echo "::warning::Google Drive metadata archive failed for $HOST; Blob and Dropbox archives remain verified."
   fi
 fi
 
@@ -717,7 +719,7 @@ import json,sys,os
 host,ts,root,video,cover,provider,video_size,cover_size,video_pathname,cover_pathname,dropbox_video,dropbox_cover,dropbox_raw,dropbox_raw_path,dropbox_raw_verified,blob_raw_size,blob_raw_pathname,blob_metadata_url,blob_metadata_size,blob_metadata_etag,blob_metadata_pathname,drive_status=sys.argv[1:]
 blob_verified=provider=="vercel_blob"
 dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw_verified=="true")
-print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"blob_raw_size_bytes":int(blob_raw_size),"blob_raw_pathname":blob_raw_pathname,"blob_metadata_url":blob_metadata_url,"blob_metadata_size_bytes":int(blob_metadata_size),"blob_metadata_etag":blob_metadata_etag,"blob_metadata_pathname":blob_metadata_pathname,"google_drive_archive_status":drive_status,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"dropbox_raw_archive_path":dropbox_raw_path,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
+print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"blob_raw_size_bytes":int(blob_raw_size),"blob_raw_pathname":blob_raw_pathname,"blob_metadata_url":blob_metadata_url,"blob_metadata_size_bytes":int(blob_metadata_size),"blob_metadata_etag":blob_metadata_etag,"blob_metadata_pathname":blob_metadata_pathname,"blob_archive_status_pathname":"bigo/hosts/"+host+"/logs/"+host+"-"+ts+"-archive-status.json","google_drive_archive_status":drive_status,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"dropbox_raw_archive_path":dropbox_raw_path,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
 PYSTATUS
 BLOB_ARCHIVE_STATUS_PATHNAME="bigo/hosts/${SAFE_HOST}/logs/${HOST}-${TS}-archive-status.json"
 BLOB_ARCHIVE_STATUS_JSON="$(blob_upload "${ARCHIVE_STATUS}" "${BLOB_ARCHIVE_STATUS_PATHNAME}" "application/json")" || {
