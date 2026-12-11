@@ -228,6 +228,7 @@ jobs:
           # the authoritative registry and secret allowlists are never rewritten.
           cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
           if python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json; then
+            INVENTORY_MODE="token_or_legacy_live_probe"
             python3 - <<'PY'
           import json
           report=json.load(open("/tmp/bigo-live-probe-report.json"))
@@ -247,11 +248,17 @@ jobs:
           print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
           else
+            INVENTORY_MODE="public_room_fallback"
             echo "::warning::BIGO token/live-state probe failed; falling back to per-host public-room HLS discovery from the freshly loaded source registry. No cookie, proxy, egress or host-allowlist settings were changed."
             cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
           fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
-          echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture; no single-host override, cohort cap, or registry mutation."
+          if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
+            echo "::notice::Public-room fallback selected ${HOST_COUNT} current registry host(s) for per-host HLS discovery."
+          else
+            echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture."
+          fi
+          echo "::notice::No single-host override, cohort cap, or registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
