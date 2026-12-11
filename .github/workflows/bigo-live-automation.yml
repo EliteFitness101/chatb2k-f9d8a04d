@@ -152,14 +152,25 @@ jobs:
           set -euo pipefail
           : "${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for Drive archive smoke test}"
           RESPONSE="$(mktemp)"
-          STATUS="$(curl --silent --show-error -o "$RESPONSE" -w "%{http_code}" -X POST "$DRIVE_UPLOAD_URL" \
-            -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY}" \
-            -H "Content-Type: application/json" --data '{"action":"smoke"}')"
-          if [ "$STATUS" != "400" ] || ! grep -qi "Unsupported action" "$RESPONSE"; then
+          for attempt in $(seq 1 18); do
+            STATUS="$(curl --silent --show-error -o "$RESPONSE" -w "%{http_code}" -X POST "$DRIVE_UPLOAD_URL" \
+              -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY}" \
+              -H "Content-Type: application/json" --data '{"action":"smoke"}')"
+            if [ "$STATUS" = "400" ] && grep -qi "Unsupported action" "$RESPONSE"; then
+              echo "::notice::Google Drive OAuth token refresh and ingest authorization passed; no files or folders were created."
+              exit 0
+            fi
+            if [ "$STATUS" = "404" ]; then
+              echo "::notice::Waiting for the current production route deployment (attempt $attempt/18)."
+              sleep 10
+              continue
+            fi
             echo "::error::Google Drive auth smoke failed (HTTP $STATUS): $(cat "$RESPONSE")"
             exit 1
-          fi
-          echo "::notice::Google Drive OAuth token refresh and ingest authorization passed; no files or folders were created."
+          done
+          echo "::error::Google Drive route did not become available after deployment retries."
+          cat "$RESPONSE"
+          exit 1
 
   # The capture job performs the authoritative full-inventory token/live probe before any capture.
   capture-transform-publish:
