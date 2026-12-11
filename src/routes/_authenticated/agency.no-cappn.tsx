@@ -175,13 +175,52 @@ function NoCappnAgencyWorkspace() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
-      <header className="space-y-2">
-        <p className="text-[10px] uppercase tracking-[0.35em] text-gold">No Cappn · Agency Operations</p>
-        <h1 className="font-display text-3xl sm:text-4xl text-gold-gradient">BIGO Recruitment Workspace</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">Build host-recruitment campaigns from highlights belonging to hosts that have been verified for your agency. Every asset passes rights, commercial-use and technical QA checks before it can be attached.</p>
+      <header id="overview" className="relative isolate overflow-hidden rounded-[2rem] border border-gold/25 bg-[radial-gradient(ellipse_at_80%_10%,rgba(205,166,93,0.20),transparent_38%),linear-gradient(135deg,rgba(18,18,20,0.98),rgba(7,7,9,0.98))] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.38)] sm:px-10 sm:py-12">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full border border-gold/15" />
+        <div className="pointer-events-none absolute -right-5 -top-12 h-56 w-56 rounded-full border border-gold/20" />
+        <div className="relative grid items-center gap-8 lg:grid-cols-[1.35fr_0.65fr]">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.38em] text-gold">No Cappn · Agency Operations</p>
+            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-gold/25 bg-gold/10 px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-gold"><span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_12px_rgba(220,180,100,0.9)]" /> Verified-host recruitment</p>
+            <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.04] text-gold-gradient sm:text-6xl">Turn live moments into <span className="text-white">creator growth.</span></h1>
+            <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">A premium workspace for agencies building BIGO host recruitment campaigns from verified creators and rights-cleared highlights. Plan, prepare and coordinate every campaign in one place.</p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a href="#register" className="inline-flex items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black shadow-[0_8px_30px_rgba(198,158,83,0.22)] transition hover:-translate-y-0.5 hover:brightness-110">Start your agency workspace <span className="ml-2">↗</span></a>
+              <a href="#plans" className="inline-flex items-center justify-center rounded-full border border-white/20 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white transition hover:border-gold/50 hover:bg-white/[0.08]">Explore service plans</a>
+            </div>
+          </div>
+          <div className="relative mx-auto w-full max-w-sm">
+            <div className="rounded-[1.6rem] border border-gold/25 bg-black/45 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4"><span className="text-[10px] uppercase tracking-[0.25em] text-gold">Campaign pipeline</span><span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 text-[9px] uppercase tracking-wider text-emerald-300">Rights-first</span></div>
+              <div className="mt-5 space-y-4">
+                <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-gold/20 bg-gold/10 text-lg">◎</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Verify creator ownership</p><p className="mt-0.5 text-xs text-white/45">Agency host authorization</p></div><span className="text-[10px] text-gold">01</span></div>
+                <div className="ml-5 h-5 border-l border-dashed border-gold/35" />
+                <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-gold/20 bg-gold/10 text-lg">◇</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Clear highlight assets</p><p className="mt-0.5 text-xs text-white/45">Rights, commercial use and QA</p></div><span className="text-[10px] text-gold">02</span></div>
+                <div className="ml-5 h-5 border-l border-dashed border-gold/35" />
+                <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl border border-gold/20 bg-gold/10 text-lg">↗</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Prepare recruitment</p><p className="mt-0.5 text-xs text-white/45">Campaign drafts and approvals</p></div><span className="text-[10px] text-gold">03</span></div>
+              </div>
+              <p className="mt-5 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2.5 text-[11px] leading-5 text-white/50">Publishing remains approval-gated. No asset is attached unless it passes eligibility checks.</p>
+            </div>
+            <p className="mt-3 text-center text-[9px] uppercase tracking-[0.28em] text-gold/60">ResoFit · Elite Media · No Cappn</p>
+          </div>
+        </div>
       </header>
 
-      <section className="flex flex-col gap-3 rounded-lg border border-gold/40 bg-[var(--ink-soft)]/45 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <nav aria-label="Agency workspace sections" className="sticky top-2 z-30 flex gap-2 overflow-x-auto rounded-full border border-white/10 bg-black/80 p-2 shadow-xl backdrop-blur-xl">
+        <a href="#overview" className="shrink-0 rounded-full bg-gold/15 px-4 py-2 text-xs font-medium text-gold">Overview</a>
+        <a href="#plans" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Service plans</a>
+        <a href="#register" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Agency setup</a>
+        <a href="#buffer" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Buffer access</a>
+        <a href="#campaign-builder" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaign studio</a>
+      </nav>
+
+      <section className="grid gap-3 sm:grid-cols-3">
+        <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] uppercase tracking-[0.22em] text-gold">01 · Verify</p><h2 className="mt-2 text-sm font-semibold">Creator ownership</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Only hosts verified for your agency unlock campaign creation.</p></article>
+        <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] uppercase tracking-[0.22em] text-gold">02 · Prepare</p><h2 className="mt-2 text-sm font-semibold">Rights-cleared media</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Highlights must pass rights, commercial-use and technical QA.</p></article>
+        <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[10px] uppercase tracking-[0.22em] text-gold">03 · Coordinate</p><h2 className="mt-2 text-sm font-semibold">Approval-led publishing</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Campaign assets move through operator review before publishing.</p></article>
+      </section>
+
+      <section id="buffer" className="flex flex-col gap-4 rounded-2xl border border-gold/30 bg-[radial-gradient(ellipse_at_90%_0%,rgba(205,166,93,0.13),transparent_45%),var(--ink-soft)]/60 p-6 shadow-lg sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Buffer · Account access</p>
           <h2 className="mt-1 text-lg font-semibold">New to Buffer, or need to sign in?</h2>
@@ -190,7 +229,7 @@ function NoCappnAgencyWorkspace() {
         <a href="https://buffer.com/join/6e25d93399cb928882626a02b149cf755a2556e4723364c4c86ffe63fa6d0fcb" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Join or log in to Buffer ↗</a>
       </section>
 
-      <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/35 p-5">
+      <section id="plans" className="rounded-[1.6rem] border border-gold/20 bg-[linear-gradient(145deg,rgba(24,22,19,0.72),rgba(10,10,12,0.88))] p-6 shadow-[0_18px_55px_rgba(0,0,0,0.22)] sm:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
@@ -198,22 +237,22 @@ function NoCappnAgencyWorkspace() {
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Payments are handled through the existing Elite checkout and Paystack flow. Agency plans begin with a consultation and written proposal; no agency charge is taken before the scope and fee are accepted.</p>
           </div>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-3">
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+        <div className="mt-7 grid gap-4 md:grid-cols-3">
+          <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">One-time</p>
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full bg-gold px-4 py-2 text-sm font-semibold text-black">Open secure checkout</a>
+            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Open secure checkout</a>
           </article>
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+          <article className="relative flex flex-col rounded-2xl border border-gold/50 bg-[radial-gradient(ellipse_at_50%_0%,rgba(205,166,93,0.17),transparent_65%),rgba(255,255,255,0.035)] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.28)] transition duration-200 hover:-translate-y-1 sm:p-6"><span className="absolute right-4 top-4 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-gold">Agency starter</span>
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Request proposal</a>
           </article>
-          <article className="rounded-lg border border-[var(--glass-border)] p-4">
+          <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Production</h3>
             <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
@@ -236,7 +275,7 @@ function NoCappnAgencyWorkspace() {
         </section>
       ) : (
         <>
-          <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-4">
+          <section id="register" className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
             <label className="text-xs text-muted-foreground" htmlFor="agency">Agency workspace</label>
             <select id="agency" value={activeAgencyId} onChange={(e) => { setAgencyId(e.target.value); setHostMappingId(""); setCampaignId(""); }} className="mt-2 w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
               {agencies.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.status}</option>)}
@@ -263,8 +302,8 @@ function NoCappnAgencyWorkspace() {
             <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Cleared highlights</p><p className="mt-2 text-2xl font-semibold">{highlights.length}</p></div>
           </section>
 
-          <section className="grid gap-5 lg:grid-cols-2">
-            <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-5">
+          <section id="campaign-builder" className="grid gap-5 lg:grid-cols-2">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-6 shadow-lg">
               <h2 className="text-lg font-semibold">Create recruitment campaign</h2>
               <form onSubmit={onCreateCampaign} className="mt-4 space-y-3">
                 <input required value={campaignName} onChange={(e) => setCampaignName(e.target.value)} placeholder="Campaign name" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
@@ -315,7 +354,7 @@ function NoCappnAgencyWorkspace() {
         </>
       )}
 
-      <aside className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-4 text-sm">
+      <aside className="rounded-2xl border border-gold/20 bg-[radial-gradient(ellipse_at_90%_0%,rgba(205,166,93,0.12),transparent_50%),rgba(255,255,255,0.025)] p-6 text-sm shadow-lg">
         <strong>Campaign support</strong>
         <p className="mt-1 text-xs text-muted-foreground">Your No Cappn team coordinates asset review, approvals and publishing workflows for your agency.</p>
       </aside>
