@@ -254,6 +254,33 @@ function NoCappnAgencyWorkspace() {
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Payments are handled through the existing Elite checkout and Paystack flow. Agency plans begin with a consultation and written proposal; no agency charge is taken before the scope and fee are accepted.</p>
           </div>
         </div>
+
+        <div className="mt-6 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+          <article className="rounded-2xl border border-gold/35 bg-black/35 p-5">
+            <p className="text-[10px] uppercase tracking-[0.28em] text-gold">Agency Starter · $99/month</p>
+            <h3 className="mt-2 text-lg font-semibold">Defined monthly delivery</h3>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><p className="text-2xl font-semibold text-gold">30</p><p className="mt-1 text-xs font-medium">Edited BIGO highlight videos / month</p><p className="mt-1 text-[11px] text-muted-foreground">Up to 30 edits, subject to usable source footage and creator rights.</p></div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><p className="text-2xl font-semibold text-gold">5 days</p><p className="mt-1 text-xs font-medium">Publishing cadence / week</p><p className="mt-1 text-[11px] text-muted-foreground">Up to one scheduled post per weekday on each connected, approved platform.</p></div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><p className="text-sm font-semibold">Growth campaigns</p><p className="mt-1 text-[11px] text-muted-foreground">Gifter-focused BIGO promotion, creator discovery and African host recruitment creatives.</p></div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4"><p className="text-sm font-semibold">Enquiry coordination</p><p className="mt-1 text-[11px] text-muted-foreground">Recruitment lead capture, qualification and follow-up tracking. Community replies are limited to agreed channels and working hours.</p></div>
+            </div>
+            <p className="mt-4 text-[11px] leading-5 text-muted-foreground">Monthly output is a service cap, not a guaranteed audience, gifter count, follower increase or host-conversion result. Publishing depends on the client connecting and authorizing each platform account.</p>
+          </article>
+          <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
+            <p className="text-[10px] uppercase tracking-[0.28em] text-gold">7-day pilot</p>
+            <h3 className="mt-2 text-lg font-semibold">Test before subscribing</h3>
+            <ul className="mt-4 space-y-3 text-xs leading-5 text-white/75">
+              <li><span className="font-semibold text-gold">Up to 7 edited highlights</span> using client-authorized source footage.</li>
+              <li>Publishing and scheduling tests on each connected platform after OAuth and channel approval.</li>
+              <li>One African-host recruitment campaign with a tracked enquiry pathway.</li>
+              <li>Gifter-focused content direction and a seven-day activity summary.</li>
+              <li>Review results together before any monthly commitment.</li>
+            </ul>
+            <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.06] p-3 text-[11px] leading-5 text-white/65">Pilot access does not automatically convert into a paid subscription. The $99 monthly service begins only after the client accepts the written scope and billing terms.</div>
+          </article>
+        </div>
+
         <div className="mt-7 grid gap-4 md:grid-cols-3">
           <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">One-time</p>
@@ -277,7 +304,7 @@ function NoCappnAgencyWorkspace() {
             <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
           </article>
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">The final NGN amount for direct checkout is calculated by the secure checkout using its current FX quote. Agency fees are confirmed in the written proposal before payment.</p>
+        <p className="mt-4 text-xs leading-5 text-muted-foreground">Buffer and any optional third-party subscriptions are separate and billed by their providers; the exact plan and total must be confirmed before activation. No Cappn does not currently initiate an automatic paid conversion from the seven-day pilot. Cancellation, renewal date and any refund treatment must be stated in the client agreement before the first paid invoice. The final NGN amount is confirmed at checkout.</p>
       </section>
 
       {!agencies.length ? (
