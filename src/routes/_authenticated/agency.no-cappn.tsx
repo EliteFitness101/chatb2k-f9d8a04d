@@ -13,6 +13,7 @@ import {
 } from "@/lib/no-cappn-agency.functions";
 import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel";
 import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
+import { NoCappnMediaShowcase } from "@/components/no-cappn/NoCappnMediaShowcase";
 
 export const Route = createFileRoute("/_authenticated/agency/no-cappn")({
   head: () => ({
@@ -220,6 +221,8 @@ function NoCappnAgencyWorkspace() {
           </div>
         </div>
       </header>
+
+      <NoCappnMediaShowcase />
 
       <nav aria-label="Agency workspace sections" className="sticky top-2 z-30 flex gap-2 overflow-x-auto rounded-full border border-white/10 bg-black/80 p-2 shadow-xl backdrop-blur-xl">
         <a href="#overview" className="shrink-0 rounded-full bg-gold/15 px-4 py-2 text-xs font-medium text-gold">Overview</a>
