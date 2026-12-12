@@ -177,7 +177,57 @@ function NoCappnAgencyWorkspace() {
   if (error || !data || !data.ok) return <main className="mx-auto max-w-6xl p-6"><h1 className="text-2xl font-display">No Cappn Agency Workspace</h1><p className="mt-3 text-sm text-muted-foreground">{(data as any)?.error ?? "The workspace could not be loaded."} Apply the pending No Cappn agency migration before enabling this portal.</p></main>;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
+    <main id="no-cappn-workspace" className="mx-auto max-w-6xl space-y-6 p-4 pb-28 sm:p-8 sm:pb-8">
+      <style>{`
+        #no-cappn-workspace { color-scheme: dark; }
+        #no-cappn-workspace :is(input,select,textarea) {
+          min-height: 46px; border-radius: 14px; border: 1px solid rgba(212,175,55,.22);
+          background: rgba(255,255,255,.045); color: #f8f7f3; padding: .75rem .9rem;
+          outline: none; transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+        }
+        #no-cappn-workspace textarea { min-height: 124px; }
+        #no-cappn-workspace :is(input,select,textarea)::placeholder { color: rgba(255,255,255,.38); }
+        #no-cappn-workspace :is(input,select,textarea):focus-visible {
+          border-color: rgba(220,180,100,.8); background: rgba(255,255,255,.07);
+          box-shadow: 0 0 0 3px rgba(212,175,55,.13);
+        }
+        #no-cappn-workspace select option { background: #171614; color: #fff; }
+        #no-cappn-workspace button, #no-cappn-workspace a[class*="rounded-full"] {
+          border-radius: 999px; min-height: 42px; transition: transform .18s ease, border-color .18s ease, background .18s ease, filter .18s ease;
+        }
+        #no-cappn-workspace button:not(:disabled):hover,
+        #no-cappn-workspace a[class*="rounded-full"]:hover { transform: translateY(-1px); filter: brightness(1.08); }
+        #no-cappn-workspace :is(button,a):focus-visible { outline: 2px solid #e6c477; outline-offset: 3px; }
+        #no-cappn-workspace section:not(#no-cappn-media) {
+          scroll-margin-top: 92px;
+        }
+        #no-cappn-workspace article {
+          border-radius: 22px;
+          transition: border-color .2s ease, background-color .2s ease, transform .2s ease;
+        }
+        #no-cappn-workspace article:hover { border-color: rgba(212,175,55,.32); }
+        #no-cappn-workspace :is(h2,h3) { text-wrap: balance; }
+        #no-cappn-workspace p { text-wrap: pretty; }
+        #no-cappn-workspace .no-cappn-conversion-dock { display: none; }
+        @media (max-width: 640px) {
+          #no-cappn-workspace .no-cappn-conversion-dock {
+            position: fixed; z-index: 50; inset: auto 12px max(12px, env(safe-area-inset-bottom)) 12px;
+            display: flex; align-items: center; gap: 8px; padding: 9px;
+            border: 1px solid rgba(212,175,55,.28); border-radius: 999px;
+            background: rgba(8,8,9,.92); box-shadow: 0 14px 45px rgba(0,0,0,.55);
+            backdrop-filter: blur(18px);
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock a {
+            display: inline-flex; flex: 1; min-height: 44px; align-items: center; justify-content: center;
+            border-radius: 999px; padding: 0 13px; font-size: 12px; font-weight: 700; text-align: center;
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock a:first-child { background: #d7b66c; color: #111; }
+          #no-cappn-workspace .no-cappn-conversion-dock a:last-child { border: 1px solid rgba(255,255,255,.16); color: #f6f2e9; }
+          @media (prefers-reduced-motion: reduce) {
+            #no-cappn-workspace * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+          }
+        }
+      `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-white/10 bg-black/75 px-4 py-3 shadow-[0_12px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <a href="#overview" className="flex items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded-full border border-gold/35 bg-gold/10 text-sm font-semibold text-gold">NC</span>
@@ -405,6 +455,10 @@ function NoCappnAgencyWorkspace() {
         <strong>Campaign support</strong>
         <p className="mt-1 text-xs text-muted-foreground">Your No Cappn team coordinates asset review, approvals and publishing workflows for your agency.</p>
       </aside>
+      <div className="no-cappn-conversion-dock" aria-label="Quick actions">
+        <a href={agencies.length ? "#campaign-builder" : "#register"}>{agencies.length ? "Build a campaign" : "Start your agency"}</a>
+        <a href="#plans">View plans</a>
+      </div>
     </main>
   );
 }
