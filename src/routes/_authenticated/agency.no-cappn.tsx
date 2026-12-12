@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
 import {
   attachNoCappnHighlight,
   createNoCappnAgency,
@@ -34,6 +35,7 @@ type Workspace = {
 };
 
 function NoCappnAgencyWorkspace() {
+  const { user, signOut } = useAuth();
   const queryClient = useQueryClient();
   const getWorkspace = useServerFn(getNoCappnAgencyWorkspace);
   const createAgency = useServerFn(createNoCappnAgency);
@@ -175,7 +177,20 @@ function NoCappnAgencyWorkspace() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-white/10 bg-black/75 px-4 py-3 shadow-[0_12px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+        <a href="#overview" className="flex items-center gap-3">
+          <span className="grid h-9 w-9 place-items-center rounded-full border border-gold/35 bg-gold/10 text-sm font-semibold text-gold">NC</span>
+          <span><span className="block text-xs font-semibold tracking-[0.22em] text-white">NO CAPPN</span><span className="block text-[9px] uppercase tracking-[0.2em] text-gold/70">Agency workspace</span></span>
+        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden max-w-[220px] truncate text-[11px] text-white/45 sm:inline">{user?.email ?? "Authenticated account"}</span>
+          <a href="https://resofit.fit" className="rounded-full border border-white/15 px-3 py-2 text-[11px] text-white/70 transition hover:border-gold/40 hover:text-white">ResoFit ↗</a>
+          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
+        </div>
+      </div>
       <header id="overview" className="relative isolate overflow-hidden rounded-[2rem] border border-gold/25 bg-[radial-gradient(ellipse_at_80%_10%,rgba(205,166,93,0.20),transparent_38%),linear-gradient(135deg,rgba(18,18,20,0.98),rgba(7,7,9,0.98))] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.38)] sm:px-10 sm:py-12">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgba(213,174,103,0.16),rgba(120,92,48,0.06)_42%,transparent_70%)] blur-2xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 bottom-[-8rem] h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(86,101,125,0.18),transparent_68%)] blur-2xl" />
         <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full border border-gold/15" />
         <div className="pointer-events-none absolute -right-5 -top-12 h-56 w-56 rounded-full border border-gold/20" />
         <div className="relative grid items-center gap-8 lg:grid-cols-[1.35fr_0.65fr]">
@@ -212,6 +227,8 @@ function NoCappnAgencyWorkspace() {
         <a href="#register" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Agency setup</a>
         <a href="#buffer" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Buffer access</a>
         <a href="#campaign-builder" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaign studio</a>
+        <a href="#campaigns" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaigns</a>
+        <a href="#membership" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Team & approvals</a>
       </nav>
 
       <section className="grid gap-3 sm:grid-cols-3">
@@ -293,7 +310,7 @@ function NoCappnAgencyWorkspace() {
               </div>
             </section>
           ) : null}
-          {activeAgency ? <AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
+          {activeAgency ? <div id="membership"><AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /></div> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
           {activeAgency ? <NoCappnAgencyPerformancePanel agencyId={activeAgencyId} /> : null}
 
           <section className="grid gap-4 md:grid-cols-3">
@@ -344,7 +361,7 @@ function NoCappnAgencyWorkspace() {
             </div>
           </section>
 
-          <section className="rounded-lg border border-[var(--glass-border)] p-5">
+          <section id="campaigns" className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
             <h2 className="text-lg font-semibold">Campaigns</h2>
             <div className="mt-3 divide-y divide-[var(--glass-border)]">
               {campaigns.map((c) => <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-medium">{c.name}</p><p className="text-xs text-muted-foreground">{c.primary_platform} · {c.application_url}</p></div><span className="rounded-full border border-[var(--glass-border)] px-3 py-1 text-xs">{c.status}</span></div>)}
