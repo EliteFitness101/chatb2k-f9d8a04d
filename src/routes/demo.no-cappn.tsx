@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, Clapperboard, Film, LockKeyhole, Play, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clapperboard, Film, LockKeyhole, Play, ShieldCheck, Sparkles } from "lucide-react";
 
 export const Route = createFileRoute("/demo/no-cappn")({
   head: () => ({
