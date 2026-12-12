@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, BadgeCheck, ExternalLink, Film, ShieldCheck } from "lucide-react";
 
@@ -74,6 +75,85 @@ const stages = [
 ];
 
 function NoCappnClientDemo() {
+  const mediaGridRef = useRef<HTMLDivElement>(null);
+  const [soundStatus, setSoundStatus] = useState<"pending" | "active" | "tap">("pending");
+
+  useEffect(() => {
+    const grid = mediaGridRef.current;
+    if (!grid) return;
+
+    const videos = Array.from(grid.querySelectorAll<HTMLVideoElement>("video"));
+    videos.forEach((video) => {
+      video.loop = true;
+      video.muted = true;
+      video.volume = 0.33;
+      void video.play().catch(() => {
+        // Muted autoplay can still be restricted by browser or device settings.
+      });
+    });
+
+    let soundActivated = false;
+    const activateSound = async () => {
+      if (soundActivated || videos.length === 0) return;
+      const target = videos
+        .map((video) => {
+          const rect = video.getBoundingClientRect();
+          const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+          const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+          return { video, visibleArea: visibleWidth * visibleHeight };
+        })
+        .sort((a, b) => b.visibleArea - a.visibleArea)[0].video;
+
+      target.volume = 0.33;
+      target.muted = false;
+      try {
+        await target.play();
+        soundActivated = true;
+        setSoundStatus("active");
+      } catch {
+        target.muted = true;
+        setSoundStatus("tap");
+      }
+    };
+
+    const onScroll = () => {
+      void activateSound();
+      window.removeEventListener("scroll", onScroll);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const timer = window.setTimeout(() => void activateSound(), 3000);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  const enableSoundByTap = async () => {
+    const videos = Array.from(mediaGridRef.current?.querySelectorAll<HTMLVideoElement>("video") ?? []);
+    const target = videos
+      .map((video) => {
+        const rect = video.getBoundingClientRect();
+        const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0));
+        const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+        return { video, visibleArea: visibleWidth * visibleHeight };
+      })
+      .sort((a, b) => b.visibleArea - a.visibleArea)[0]?.video;
+    if (!target) return;
+    videos.forEach((video) => {
+      if (video !== target) video.muted = true;
+    });
+    target.volume = 0.33;
+    target.muted = false;
+    try {
+      await target.play();
+      setSoundStatus("active");
+    } catch {
+      target.muted = true;
+      setSoundStatus("tap");
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[#070707] text-[#f4f0e7]">
       <header className="border-b border-white/10">
@@ -103,11 +183,19 @@ function NoCappnClientDemo() {
         <div className="flex items-center gap-2 text-[10px] uppercase tracking-[.25em] text-[#d9bd83]"><Film size={14}/> Verified media library</div>
         <h2 className="mt-3 font-serif text-3xl md:text-4xl">Captured, archived and processed</h2>
         <p className="mt-2 max-w-2xl text-sm text-white/50">Every item is tied to its source host, Dropbox archive, technical review and available publication receipt.</p>
-        <div className="mt-7 grid gap-6 lg:grid-cols-3">
+        {soundStatus === "tap" && (
+          <button type="button" onClick={enableSoundByTap} className="mt-5 rounded-full border border-[#d9bd83]/50 bg-[#d2b477] px-5 py-2.5 text-xs font-semibold text-[#17130d]">
+            Enable sound · 33%
+          </button>
+        )}
+        <p className="mt-3 text-[10px] text-white/35" aria-live="polite">
+          {soundStatus === "active" ? "Sound active · 33% volume" : "Videos loop muted; sound is attempted after scroll or 3 seconds."}
+        </p>
+        <div ref={mediaGridRef} className="mt-7 grid gap-6 lg:grid-cols-3">
           {assets.map((asset) => (
             <article key={asset.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[.035]">
               <div className="relative bg-black">
-                <video className="aspect-[9/14] w-full object-cover" controls playsInline preload="metadata" poster={asset.cover} src={asset.video}>Your browser does not support embedded video.</video>
+                <video className="aspect-[9/14] w-full object-cover" autoPlay loop muted controls playsInline preload="metadata" poster={asset.cover} src={asset.video}>Your browser does not support embedded video.</video>
                 <span className="absolute left-3 top-3 rounded-full border border-[#d9bd83]/50 bg-black/75 px-3 py-1 text-[9px] uppercase tracking-[.18em] text-[#e2c990]">Dropbox source media</span>
               </div>
               <div className="p-5">
