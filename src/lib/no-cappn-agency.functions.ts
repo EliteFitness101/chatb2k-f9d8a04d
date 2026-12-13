@@ -20,14 +20,31 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
     const agencyIds = (memberships ?? []).map((m: any) => m.agency_id);
     if (!agencyIds.length) return { ok: true as const, agencies: [], memberships: [], hosts: [], campaigns: [], eligibleHighlights: [], assets: [] };
 
-    const [agencies, hosts, campaigns, campaignAssets] = await Promise.all([
+    const [agencies, hosts, campaigns, campaignAssets, trials] = await Promise.all([
       db.from("no_cappn_agencies").select("id,name,slug,status,created_at").in("id", agencyIds),
       db.from("no_cappn_agency_hosts").select("id,agency_id,source_id,status,created_at").in("agency_id", agencyIds),
       db.from("no_cappn_campaigns").select("id,agency_id,host_mapping_id,name,objective,primary_platform,application_url,status,created_at").in("agency_id", agencyIds).order("created_at", { ascending: false }),
       db.from("no_cappn_campaign_assets").select("id,agency_id,campaign_id,highlight_id,asset_id,approval_status,review_note,created_at").in("agency_id", agencyIds),
+      db.from("no_cappn_agency_trials").select("agency_id,started_at,ends_at,terms_accepted_at").in("agency_id", agencyIds),
     ]);
-    const errors = [agencies.error, hosts.error, campaigns.error, campaignAssets.error].filter(Boolean);
-    if (errors.length) return { ok: false as const, error: "Agency workspace could not load all tenant-scoped records." };
+    const failedQueries = [
+      { resource: "agencies", error: agencies.error },
+      { resource: "host assignments", error: hosts.error },
+      { resource: "campaigns", error: campaigns.error },
+      { resource: "campaign assets", error: campaignAssets.error },
+      { resource: "trial status", error: trials.error },
+    ].filter((item) => item.error);
+    if (failedQueries.length) {
+      console.error("[no-cappn-workspace] Tenant-scoped query failure", failedQueries.map((item) => ({
+        resource: item.resource,
+        code: item.error?.code,
+        message: item.error?.message,
+      })));
+      return {
+        ok: false as const,
+        error: `Agency workspace could not load: ${failedQueries.map((item) => item.resource).join(", ")}. Please contact No Cappn support with reference NCW-QUERY.`,
+      };
+    }
 
     const verifiedHosts = (hosts.data ?? []).filter((h: any) => h.status === "verified");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -71,6 +88,7 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
       campaigns: campaigns.data ?? [],
       assets: campaignAssets.data ?? [],
       eligibleHighlights,
+      trials: trials.data ?? [],
     };
   });
 
@@ -79,15 +97,33 @@ export const createNoCappnAgency = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     name: z.string().trim().min(2).max(120),
     slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80),
+    acceptTrialTerms: z.literal(true),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const db = context.supabase as any;
-    const { data: agencyId, error } = await db.rpc("create_no_cappn_agency", {
+    const { data: agencyId, error } = await db.rpc("create_no_cappn_agency_with_trial", {
       p_name: data.name,
       p_slug: data.slug,
+      p_accept_trial_terms: data.acceptTrialTerms,
     });
     if (error) return { ok: false as const, error: error.message };
     return { ok: true as const, agencyId };
+  });
+
+export const startNoCappnAgencyTrial = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    agencyId: z.string().uuid(),
+    acceptTrialTerms: z.literal(true),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as any;
+    const { data: trialEndsAt, error } = await db.rpc("start_no_cappn_agency_trial", {
+      p_agency_id: data.agencyId,
+      p_accept_terms: data.acceptTrialTerms,
+    });
+    if (error) return { ok: false as const, error: error.message };
+    return { ok: true as const, trialEndsAt };
   });
 
 export const createNoCappnCampaign = createServerFn({ method: "POST" })
