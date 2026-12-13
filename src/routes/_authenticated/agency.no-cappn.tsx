@@ -380,10 +380,13 @@ function NoCappnAgencyWorkspace() {
         <a href="#plans" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Service plans</a>
         <a href="#register" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Agency setup</a>
         <a href="#buffer" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Buffer access</a>
-        <a href="#campaign-builder" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaign studio</a>
-        <a href="#campaigns" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaigns</a>
-        <a href="/agency/no-cappn/archive" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Source archive</a>
-        <a href="#membership" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Team & approvals</a>
+        {agencies.length > 0 ? (
+          <>
+            <a href="#campaign-builder" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaign studio</a>
+            <a href="#campaigns" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaigns</a>
+            <a href="#membership" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Team & approvals</a>
+          </>
+        ) : null}
       </nav>
 
       <section className="grid gap-3 sm:grid-cols-3">
@@ -463,7 +466,7 @@ function NoCappnAgencyWorkspace() {
       </section>
 
       {!agencies.length ? (
-        <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
+        <section id="register" className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
           <h2 className="text-lg font-semibold">Register your agency</h2>
           <p className="mt-1 text-sm text-muted-foreground">Create the agency workspace. The No Cappn operations team verifies host ownership before campaign creation is enabled.</p>
           <form onSubmit={onCreateAgency} className="mt-4 grid gap-3 sm:grid-cols-2">
