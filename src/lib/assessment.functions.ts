@@ -7,6 +7,8 @@ const InputSchema = z.object({
   email: z.string().email().max(255).nullable().optional(),
   session_id: z.string().max(128).nullable().optional(),
   anon_id: z.string().max(128).nullable().optional(),
+  health_profile_consent: z.literal(true),
+  telegram_init_data: z.string().max(8192).nullable().optional(),
   answers: z.object({
     primary_goal: z.enum(["cut", "recomp", "bulk", "longevity"]),
     experience: z.enum(["beginner", "intermediate", "advanced"]),
@@ -32,12 +34,61 @@ export const submitAssessment = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { publishEvent } = await import("@/lib/events.server");
 
+    let telegramIdentity: {
+      telegram_user_id: string;
+      username: string | null;
+      display_name: string;
+      bot_username: string;
+    } | null = null;
+
+    if (data.telegram_init_data) {
+      const verification = await fetch(
+        "https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/telegram-miniapp",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "bootstrap", initData: data.telegram_init_data }),
+        },
+      );
+      const verified = await verification.json().catch(() => null);
+      if (!verification.ok || verified?.ok !== true || !verified?.user?.id) {
+        throw new Error("Telegram identity verification failed. Reopen ChatB2K from Telegram.");
+      }
+      telegramIdentity = {
+        telegram_user_id: String(verified.user.id),
+        username: typeof verified.user.username === "string" ? verified.user.username : null,
+        display_name: [verified.user.first_name, verified.user.last_name]
+          .filter((part: unknown) => typeof part === "string" && part.trim())
+          .join(" ") || "Telegram user",
+        bot_username: String(verified.client?.bot_username ?? "ChatB2K_bot"),
+      };
+    }
+
+    const consentVersion = "2026-12-14";
+    const consentAcceptedAt = new Date().toISOString();
+    const { error: consentError } = await supabaseAdmin.from("user_consents").insert({
+      user_id: null,
+      consent_type: "chatb2k_health_profile",
+      version: consentVersion,
+      accepted: true,
+    });
+    if (consentError) {
+      console.error("[assessment] health profile consent persistence failed", consentError);
+      throw new Error("Your health-profile consent could not be recorded. Please retry.");
+    }
+
     const snapshot = {
       answers,
       recommendation: result,
       captured_at: new Date().toISOString(),
       email: data.email ?? null,
       rsid: data.rsid ?? null,
+      health_profile_consent: {
+        accepted: true,
+        version: consentVersion,
+        accepted_at: consentAcceptedAt,
+      },
+      telegram_identity: telegramIdentity,
     };
 
     // Canonical customer-intelligence store. Anonymous assessments are kept
@@ -66,9 +117,18 @@ export const submitAssessment = createServerFn({ method: "POST" })
       funnel_origin: "chatb2k",
     };
 
+    await publishEvent("HealthProfileConsentGranted", "assessment", preference?.id ?? null, {
+      ...basePayload,
+      consent_type: "chatb2k_health_profile",
+      consent_version: consentVersion,
+      accepted_at: consentAcceptedAt,
+      telegram_user_id: telegramIdentity?.telegram_user_id ?? null,
+    });
+
     await publishEvent("AssessmentCompleted", "assessment", preference?.id ?? null, {
       ...basePayload,
       email: data.email ?? null,
+      telegram_user_id: telegramIdentity?.telegram_user_id ?? null,
       answers,
     });
 
