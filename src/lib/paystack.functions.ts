@@ -24,7 +24,7 @@ export const initPaystackTransaction = createServerFn({ method: "POST" })
       const uiProduct = productBySku(item.sku);
       const { data: canonical, error: canonicalError } = await supabaseAdmin
         .from("products")
-        .select("sku,title,variant_price,product_type,published")
+        .select("sku,title,variant_price,product_type,published,fulfillment_mode")
         .eq("sku", item.sku)
         .maybeSingle();
 
@@ -34,6 +34,12 @@ export const initPaystackTransaction = createServerFn({ method: "POST" })
       if (canonicalError) {
         console.error("[paystack] canonical product lookup failed", item.sku, canonicalError);
         return { ok: false as const, error: "Product pricing could not be verified. Please try again." };
+      }
+      if (data.source === "chatb2k" && !canonical) {
+        return { ok: false as const, error: `Product ${item.sku} is not mapped to a published ResoFit product and cannot enter ChatB2K checkout` };
+      }
+      if (data.source === "chatb2k" && canonical?.fulfillment_mode === "digital" && item.sku !== "res-dig-reset") {
+        return { ok: false as const, error: "This digital product is not enabled for ChatB2K checkout because its delivery readiness has not been verified." };
       }
       if (canonical && !canonical.published) {
         return { ok: false as const, error: `Product ${item.sku} is not currently available for secure checkout` };
