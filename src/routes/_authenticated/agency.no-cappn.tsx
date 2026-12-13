@@ -248,11 +248,16 @@ function NoCappnAgencyWorkspace() {
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.38em] text-gold">No Cappn · Agency Operations</p>
             <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-gold/25 bg-gold/10 px-3 py-1.5 text-[10px] uppercase tracking-[0.22em] text-gold"><span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_12px_rgba(220,180,100,0.9)]" /> Verified-host recruitment</p>
-            <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.04] text-gold-gradient sm:text-6xl">Turn live moments into <span className="text-white">creator growth.</span></h1>
-            <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">A premium workspace for agencies building BIGO host recruitment campaigns from verified creators and rights-cleared highlights. Plan, prepare and coordinate every campaign in one place.</p>
+            <h1 className="mt-4 max-w-3xl font-display text-4xl leading-[1.04] text-gold-gradient sm:text-6xl">Build a creator agency that moves <span className="text-white">at the speed of live.</span></h1>
+            <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">Turn creator discovery into a repeatable recruitment engine. Bring verified BIGO hosts, rights-cleared highlights, campaign creative, team approvals and channel distribution into one premium agency command centre.</p>
+            <div aria-label="Agency capabilities" className="mt-6 flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border border-gold/25 bg-gold/[0.08] px-3.5 py-2 text-[10px] font-medium tracking-wide text-gold"><span className="h-1.5 w-1.5 rounded-full bg-gold" /> Verified host pipeline</span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-[10px] font-medium tracking-wide text-white/75"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Rights-cleared media</span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-2 text-[10px] font-medium tracking-wide text-white/75"><span className="h-1.5 w-1.5 rounded-full bg-sky-300" /> Approval-led campaigns</span>
+            </div>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="#register" className="inline-flex items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black shadow-[0_8px_30px_rgba(198,158,83,0.22)] transition hover:-translate-y-0.5 hover:brightness-110">Start your agency workspace <span className="ml-2">↗</span></a>
-              <a href="#plans" className="inline-flex items-center justify-center rounded-full border border-white/20 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white transition hover:border-gold/50 hover:bg-white/[0.08]">Explore service plans</a>
+              <a href="#register" className="inline-flex items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black shadow-[0_8px_30px_rgba(198,158,83,0.22)] transition hover:-translate-y-0.5 hover:brightness-110">Build your agency workspace <span className="ml-2">↗</span></a>
+              <a href="#plans" className="inline-flex items-center justify-center rounded-full border border-white/20 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white transition hover:border-gold/50 hover:bg-white/[0.08]">Explore agency services</a>
             </div>
           </div>
           <div className="relative mx-auto w-full max-w-sm">
