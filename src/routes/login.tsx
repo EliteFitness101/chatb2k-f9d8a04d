@@ -136,8 +136,7 @@ function LoginPage() {
   const title = mode === "recover" ? "Reset your password" : mode === "update" ? "Choose a new password" : mode === "signin" ? product.signin : product.signup;
   const description = mode === "recover" ? product.reset : mode === "update" ? "Set and confirm a new password for your account." : product.description;
 
-  return (
-    <SiteShell>
+  const formSection = (
       <section className="mx-auto max-w-md px-4 sm:px-6 pt-12 pb-20">
         <SectionHeading eyebrow={product.eyebrow} title={title} sub={description} />
         <div className="mt-8 glass rounded-md p-6 space-y-4">
@@ -256,6 +255,19 @@ function LoginPage() {
           <Link to="/" className="hover:text-gold">{product.home}</Link>
         </div>
       </section>
-    </SiteShell>
-  );
+    );
+    return isNoCappn ? (
+      <main className="min-h-screen bg-[#080808] text-[#f4f0e7]">
+        <header className="border-b border-white/10">
+          <div className="mx-auto max-w-7xl px-5 py-5 flex items-center justify-between">
+            <Link to="/" className="text-xs text-white/50 hover:text-white">No Cappn</Link>
+            <div className="text-right">
+              <div className="text-sm font-semibold tracking-[.22em]">NO CAPPN</div>
+              <div className="text-[9px] tracking-[.32em] text-[#c9a76a]">AGENCY ACCESS</div>
+            </div>
+          </div>
+        </header>
+        {formSection}
+      </main>
+    ) : <SiteShell>{formSection}</SiteShell>;
 }
