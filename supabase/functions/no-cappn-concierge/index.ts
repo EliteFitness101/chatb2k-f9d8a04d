@@ -85,7 +85,6 @@ Deno.serve(async (req: Request) => {
         return json({ ok: false, error: "CONSENT_REQUIRED", message: "Please consent to storing your application details and using AI to assist your onboarding." }, 400, origin);
       }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: "INVALID_EMAIL" }, 400, origin);
-      const token = `${crypto.randomUUID()}.${crypto.randomUUID()}`;
       const clientIp = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",").at(-1) || "").trim();
       if (!clientIp || clientIp.length > 128) return json({ ok: false, error: "INTAKE_GUARD_UNAVAILABLE" }, 503, origin);
       const intakeBucket = await sha256(`no-cappn-intake:${SERVICE}:${clientIp}`);
@@ -185,7 +184,7 @@ Deno.serve(async (req: Request) => {
       }).eq("id", applicantId).eq("agency_id", AGENCY_ID);
       return json({ ok: true, reply: result.answer }, 200, origin);
     }
-    return json({ ok: false, error: "UNKNOWN_ACTION", allowed_actions: ["start", "message"] }, 400, origin);
+    return json({ ok: false, error: "UNKNOWN_ACTION", allowed_actions: ["start", "history", "message"] }, 400, origin);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "INTERNAL_ERROR";
     console.error("no_cappn_concierge_error", reason);
