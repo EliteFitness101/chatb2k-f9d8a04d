@@ -17,9 +17,13 @@ The production registry contains two legacy Telegram social-destination rows wit
 - Active destination: `@resonanceelite`, display name `Resonance Elite — Elite NG Recruitment`, marked verified on 2026-11-19. Its credential reference is `telegram_bot_01_token`.
 - Inactive destination: external channel ID `8040696419`, display name `Elite Academy`, marked `bot_not_authorized_to_post` on 2026-11-19.
 
-The separate `client_bot_registry` has legacy descriptor rows for EliteNGRecruitBot with `bot_id=null` and `managed_by_master=false`; there is no numeric Telegram bot identity, managed-bot provisioning job, or ChatB2K child webhook receipt associated with that username. Therefore the destination's 2026-11-19 verification is historical registry evidence, not a fresh live Telegram API verification.
+The separate `client_bot_registry` has legacy descriptor rows for EliteNGRecruitBot with `bot_id=null` and `managed_by_master=false`; there is no numeric Telegram bot identity, managed-bot provisioning job, or ChatB2K child webhook receipt associated with that username. Therefore the destination's 2026-11-19 verification is historical registry evidence, not a fresh live Telegram API verification. The same registry contains two active No Cappn child-bot records (`noble_tera_bot` and `noble_terr_bot`), but both list the internal administrator's Telegram identity as owner rather than the client. They are not evidence of client-owned recruitment automation.
 
 The supplied `https://t.me/nakamula47` relationship does not appear in the No Cappn agency, destination or managed-bot records. It cannot currently be asserted as the bot's verified owner, operator or destination.
+
+## Telegram fan-out
+
+The deployed `buffer-publisher` Edge Function (version 164) contains an idempotent Telegram fan-out stage that persists Telegram child queue items before attempting Buffer publication. This confirms the fan-out stage is decoupled from Buffer success. However, it currently selects every active, globally verified Telegram destination; it is not scoped to a No Cappn agency. The active global destinations include other ResoFit/Elite destinations. Do not enable `fanout_to_telegram` for No Cappn until an agency-specific destination allowlist and client-authorized destination are implemented. This prevents No Cappn footage from being distributed to unrelated channels.
 
 ## ManyChat
 
