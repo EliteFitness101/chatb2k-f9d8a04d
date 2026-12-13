@@ -181,6 +181,8 @@ Deno.serve(async req=>{
   const {data:d,error:de}=await db.from("social_destinations").select("*").eq("id",did).eq("active",true).single();if(de)throw de;
   const sourceType=String(item.metadata?.source_type||item.metadata?.source||"").toLowerCase();
   const noCappnScope=item.metadata?.no_cappn===true||Boolean(item.metadata?.no_cappn_agency_id)||item.metadata?.service_scope==="no_cappn";
+  const agencyScopedDestination=Boolean(d.metadata?.agency_id||d.metadata?.managed_bot_registry_id);
+  if(agencyScopedDestination&&!noCappnScope)throw Error("agency_scoped_destination_requires_matching_campaign_scope");
   if(noCappnScope){
    const agencyId=String(item.metadata?.no_cappn_agency_id||"");
    if(!/^[0-9a-f-]{36}$/i.test(agencyId)||d.metadata?.agency_id!==agencyId||!d.metadata?.managed_bot_registry_id)throw Error("no_cappn_agency_destination_required");
