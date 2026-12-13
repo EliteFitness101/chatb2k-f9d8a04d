@@ -2,7 +2,7 @@
 name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
-# Production capture/archive continues for the source inventory; external publishing is restricted to the explicitly authorized Noble_terra host.
+# Controlled recovery smoke: full inventory capture, Blob/Dropbox archive, QA, enrichment and queue only; CAPTURE_NO_PUBLISH remains true.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
@@ -31,7 +31,7 @@ concurrency:
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
-  BIGO_VERIFIED_HOST_IDS: Noble_terra
+  BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
@@ -41,7 +41,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.vercel.app/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_NO_PUBLISH: 'false'
+  CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
@@ -361,7 +361,7 @@ jobs:
             exit 0
           fi
 
-      - name: Ingest, enrich, QA and publish only explicitly allowlisted Noble_terra captures
+      - name: Ingest, enrich, QA and persist BIGO batch (publishing disabled)
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
