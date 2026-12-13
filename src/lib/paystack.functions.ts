@@ -38,7 +38,7 @@ export const initPaystackTransaction = createServerFn({ method: "POST" })
       if (data.source === "chatb2k" && !canonical) {
         return { ok: false as const, error: `Product ${item.sku} is not mapped to a published ResoFit product and cannot enter ChatB2K checkout` };
       }
-      if (data.source === "chatb2k" && canonical?.fulfillment_mode === "digital" && item.sku !== "res-dig-reset") {
+      if (data.source === "chatb2k" && canonical?.fulfillment_mode !== "physical" && item.sku !== "res-dig-reset") {
         return { ok: false as const, error: "This digital product is not enabled for ChatB2K checkout because its delivery readiness has not been verified." };
       }
       if (canonical && !canonical.published) {
