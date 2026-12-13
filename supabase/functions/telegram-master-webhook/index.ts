@@ -354,10 +354,13 @@ async function handleClientOnboardingRegister(req: Request) {
       const { data: agency, error: agencyError } = await db.from("no_cappn_agencies")
         .select("id").eq("id", agencyId).eq("status", "active").maybeSingle();
       if (agencyError || !agency) return json({ ok: false, error: "Active No Cappn agency not found." }, 404);
-      const { data: existingIdentity, error: existingIdentityError } = await db.from("no_cappn_telegram_identities")
-        .select("user_id").eq("telegram_user_id", user.id).maybeSingle();
-      if (existingIdentityError) throw new Error("TELEGRAM_IDENTITY_LOOKUP_FAILED");
+      const [{ data: existingIdentity, error: existingIdentityError }, { data: userIdentity, error: userIdentityError }] = await Promise.all([
+        db.from("no_cappn_telegram_identities").select("user_id").eq("telegram_user_id", user.id).maybeSingle(),
+        db.from("no_cappn_telegram_identities").select("telegram_user_id").eq("user_id", actor.id).maybeSingle()
+      ]);
+      if (existingIdentityError || userIdentityError) throw new Error("TELEGRAM_IDENTITY_LOOKUP_FAILED");
       if (existingIdentity && existingIdentity.user_id !== actor.id) return json({ ok: false, error: "This Telegram identity is already linked to another account." }, 409);
+      if (userIdentity && Number(userIdentity.telegram_user_id) !== user.id) return json({ ok: false, error: "This agency account already has a different Telegram identity linked. Contact support before changing it." }, 409);
       const { error: identityWriteError } = await db.from("no_cappn_telegram_identities").upsert({
         user_id: actor.id, telegram_user_id: user.id, telegram_username: user.username ?? null,
         linked_at: new Date().toISOString(), last_verified_at: new Date().toISOString()
@@ -768,8 +771,11 @@ Deno.serve(async (req: Request) => {
                 .select("id,auth_secret_ref,metadata").eq("provider", "telegram").eq("platform", "telegram")
                 .eq("external_channel_id", String(chatId)).maybeSingle();
               if (destinationLookupError) throw new Error("TELEGRAM_DESTINATION_LOOKUP_FAILED");
-              if (existingDestination && existingDestination.auth_secret_ref && existingDestination.auth_secret_ref !== child.bot_token_secret_ref) {
-                replyText = "This Telegram group is already registered to another bot. No changes were made.";
+              if (existingDestination && (
+                existingDestination.auth_secret_ref !== child.bot_token_secret_ref ||
+                existingDestination.metadata?.managed_bot_registry_id !== child.id
+              )) {
+                replyText = "This Telegram group is already registered to another bot or integration. No changes were made.";
               } else {
                 const now = new Date().toISOString();
                 const { data: destination, error: destinationWriteError } = await db.from("social_destinations").upsert({
