@@ -33,7 +33,7 @@ const NO_CAPPN_MEDIA = [
   },
 ] as const;
 
-export function NoCappnMediaShowcase() {
+export function NoCappnMediaShowcase({ publicView = false }: { publicView?: boolean }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -163,11 +163,20 @@ export function NoCappnMediaShowcase() {
         <div>
           <p className="text-[10px] uppercase tracking-[0.25em] text-gold">New host invitations</p>
           <p className="mt-2 text-sm font-semibold text-white">Bring your personality. Build your live presence.</p>
-          <p className="mt-1 text-xs leading-5 text-white/50">Explore host recruitment campaigns and agency onboarding inside your authenticated workspace.</p>
+          <p className="mt-1 text-xs leading-5 text-white/50">Explore creator recruitment, campaign planning and live-session opportunities with No Cappn.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="#campaign-builder" className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-xs font-semibold text-black transition hover:brightness-110">Explore host campaigns ↗</a>
-          <a href="#campaigns" className="inline-flex items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-xs font-medium text-white/75 transition hover:border-gold/40 hover:text-gold">Session invitations</a>
+          {publicView ? (
+            <>
+              <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-xs font-semibold text-black transition hover:brightness-110">Talk to No Cappn ↗</a>
+              <a href="#services" className="inline-flex items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-xs font-medium text-white/75 transition hover:border-gold/40 hover:text-gold">Explore services</a>
+            </>
+          ) : (
+            <>
+              <a href="#campaign-builder" className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-xs font-semibold text-black transition hover:brightness-110">Explore host campaigns ↗</a>
+              <a href="#campaigns" className="inline-flex items-center justify-center rounded-full border border-white/20 px-5 py-2.5 text-xs font-medium text-white/75 transition hover:border-gold/40 hover:text-gold">Session invitations</a>
+            </>
+          )}
         </div>
       </div>
       <p className="mt-3 text-[10px] leading-5 text-white/35">
