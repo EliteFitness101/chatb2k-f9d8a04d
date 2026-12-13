@@ -331,8 +331,8 @@ function NoCappnAgencyWorkspace() {
         </a>
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden max-w-[220px] truncate text-[11px] text-white/45 sm:inline">{user?.email ?? "Authenticated account"}</span>
-          <a href="https://resofit.fit" className="rounded-full border border-white/15 px-3 py-2 text-[11px] text-white/70 transition hover:border-gold/40 hover:text-white">ResoFit ↗</a>
-          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
+          
+          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login?redirect=%2Fagency%2Fno-cappn"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
         </div>
       </div>
       <header id="overview" className="relative isolate overflow-hidden rounded-[2rem] border border-gold/25 bg-[radial-gradient(ellipse_at_80%_10%,rgba(205,166,93,0.20),transparent_38%),linear-gradient(135deg,rgba(18,18,20,0.98),rgba(7,7,9,0.98))] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.38)] sm:px-10 sm:py-12">
@@ -368,7 +368,7 @@ function NoCappnAgencyWorkspace() {
               </div>
               <p className="mt-5 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2.5 text-[11px] leading-5 text-white/50">Publishing remains approval-gated. No asset is attached unless it passes eligibility checks.</p>
             </div>
-            <p className="mt-3 text-center text-[9px] uppercase tracking-[0.28em] text-gold/60">ResoFit · Elite Media · No Cappn</p>
+            <p className="mt-3 text-center text-[9px] uppercase tracking-[0.28em] text-gold/60">No Cappn · Creator Growth Studio</p>
           </div>
         </div>
       </header>
@@ -404,7 +404,7 @@ function NoCappnAgencyWorkspace() {
       <section id="plans" className="rounded-[1.6rem] border border-gold/20 bg-[linear-gradient(145deg,rgba(24,22,19,0.72),rgba(10,10,12,0.88))] p-6 shadow-[0_18px_55px_rgba(0,0,0,0.22)] sm:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">No Cappn · Pilot and service terms</p>
             <h2 className="mt-2 text-xl font-semibold">Choose your service level</h2>
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">No Cappn service fee: $99/month after the free seven-day pilot. Setup fee: $0. The pilot does not auto-convert or charge the client. Buffer is billed directly to the client by Buffer; no social-account connection is required before the client accepts these terms.</p>
           </div>
