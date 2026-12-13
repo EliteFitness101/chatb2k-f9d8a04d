@@ -10,6 +10,7 @@ import {
   createNoCappnCampaign,
   getNoCappnAgencyWorkspace,
   saveNoCappnCampaignCreative,
+  startNoCappnAgencyTrial,
 } from "@/lib/no-cappn-agency.functions";
 import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel";
 import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
@@ -33,6 +34,7 @@ type Workspace = {
   campaigns: Array<{ id: string; agency_id: string; host_mapping_id: string; name: string; status: string; primary_platform: string; application_url: string }>;
   assets: Array<{ id: string; campaign_id: string; highlight_id: string; approval_status: string }>;
   eligibleHighlights: Array<{ id: string; agency_id: string; host_mapping_id: string; title: string | null; host_name: string | null; created_at: string; asset: { canonical_url: string } }>;
+  trials: Array<{ agency_id: string; started_at: string; ends_at: string; terms_accepted_at: string }>;
 };
 
 
@@ -61,7 +63,8 @@ function NoCappnPublicClientExperience() {
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Talk to the No Cappn team ↗</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
+            <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Talk to the No Cappn team ↗</a>
             <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
           </div>
           <p className="mt-6 text-[10px] tracking-wide text-white/35">No membership sign-in · No XP or wellness tracking · No registration wall</p>
@@ -113,6 +116,7 @@ function NoCappnAgencyWorkspace() {
   const createCampaign = useServerFn(createNoCappnCampaign);
   const attachHighlight = useServerFn(attachNoCappnHighlight);
   const saveCreative = useServerFn(saveNoCappnCampaignCreative);
+  const startAgencyTrial = useServerFn(startNoCappnAgencyTrial);
   const { data, isLoading, error } = useQuery({
     queryKey: ["no-cappn-agency-workspace"],
     queryFn: () => getWorkspace(),
@@ -131,6 +135,7 @@ function NoCappnAgencyWorkspace() {
   const [highlightId, setHighlightId] = useState("");
   const [creativeCopy, setCreativeCopy] = useState("");
   const [busy, setBusy] = useState(false);
+  const [acceptTrialTerms, setAcceptTrialTerms] = useState(false);
 
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get("buffer");
@@ -149,6 +154,7 @@ function NoCappnAgencyWorkspace() {
   const allHighlights = workspace?.ok ? workspace.eligibleHighlights.filter((h) => h.agency_id === activeAgencyId) : [];
   const activeCampaign = useMemo(() => campaigns.find((c) => c.id === campaignId) ?? campaigns[0], [campaigns, campaignId]);
   const activeAgency = agencies.find((a) => a.id === activeAgencyId);
+  const activeTrial = workspace?.ok ? workspace.trials.find((t) => t.agency_id === activeAgencyId) : undefined;
   const highlights = activeCampaign ? allHighlights.filter((h) => h.host_mapping_id === activeCampaign.host_mapping_id) : allHighlights;
 
   async function refresh() {
@@ -159,7 +165,8 @@ function NoCappnAgencyWorkspace() {
     event.preventDefault();
     setBusy(true);
     try {
-      const result = await createAgency({ data: { name: agencyName, slug: agencySlug } });
+      if (!acceptTrialTerms) throw new Error("Accept the seven-day pilot terms before creating your workspace.");
+      const result = await createAgency({ data: { name: agencyName, slug: agencySlug, acceptTrialTerms: true } });
       if (!result.ok) throw new Error(result.error);
       toast.success("Agency workspace created.");
       setAgencyId(result.agencyId);
@@ -168,6 +175,22 @@ function NoCappnAgencyWorkspace() {
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Agency could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onStartTrial() {
+    if (!activeAgencyId) return;
+    setBusy(true);
+    try {
+      const result = await startAgencyTrial({ data: { agencyId: activeAgencyId, acceptTrialTerms: true } });
+      if (!result.ok) throw new Error(result.error);
+      toast.success("Your seven-day No Cappn pilot is active. No automatic billing will occur.");
+      setAcceptTrialTerms(false);
+      await refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The seven-day pilot could not be started.");
     } finally {
       setBusy(false);
     }
@@ -247,7 +270,7 @@ function NoCappnAgencyWorkspace() {
   if (authLoading) return <main className="min-h-screen bg-[#080808] p-8 text-sm text-white/60">Loading No Cappn…</main>;
   if (!user) return <NoCappnPublicClientExperience />;
   if (isLoading) return <main className="mx-auto max-w-6xl p-6 text-sm text-muted-foreground">Loading agency workspace…</main>;
-  if (error || !data || !data.ok) return <main className="mx-auto max-w-6xl p-6"><h1 className="text-2xl font-display">No Cappn Agency Workspace</h1><p className="mt-3 text-sm text-muted-foreground">{(data as any)?.error ?? "The workspace could not be loaded."} Apply the pending No Cappn agency migration before enabling this portal.</p></main>;
+  if (error || !data || !data.ok) return <main className="mx-auto max-w-6xl p-6"><h1 className="text-2xl font-display">No Cappn Agency Workspace</h1><p className="mt-3 text-sm text-muted-foreground">{(data as any)?.error ?? "The workspace could not be loaded."}</p><a href="https://t.me/ChatB2K_bot" className="mt-5 inline-flex rounded-full border border-gold/30 px-5 py-3 text-sm text-gold">Contact No Cappn support</a></main>;
 
   return (
     <main id="no-cappn-workspace" className="mx-auto max-w-6xl space-y-6 p-4 pb-28 sm:p-8 sm:pb-8">
@@ -446,7 +469,11 @@ function NoCappnAgencyWorkspace() {
           <form onSubmit={onCreateAgency} className="mt-4 grid gap-3 sm:grid-cols-2">
             <input required minLength={2} maxLength={120} value={agencyName} onChange={(e) => setAgencyName(e.target.value)} placeholder="Agency name" className="rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
             <input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={agencySlug} onChange={(e) => setAgencySlug(e.target.value)} placeholder="agency-slug" className="rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
-            <button disabled={busy} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50 sm:col-span-2">{busy ? "Creating…" : "Create agency workspace"}</button>
+            <label className="flex items-start gap-3 text-xs leading-5 text-muted-foreground sm:col-span-2">
+              <input type="checkbox" required checked={acceptTrialTerms} onChange={(e) => setAcceptTrialTerms(e.target.checked)} style={{ minHeight: 0, width: 16, height: 16, padding: 0, marginTop: 3 }} />
+              <span>I accept the seven-day No Cappn pilot: $0 during the pilot, no automatic conversion or charge, and the $99/month service starts only after I separately accept the written scope and billing terms.</span>
+            </label>
+            <button disabled={busy || !acceptTrialTerms} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50 sm:col-span-2">{busy ? "Creating…" : "Create workspace & start 7-day pilot"}</button>
           </form>
         </section>
       ) : (
@@ -457,6 +484,32 @@ function NoCappnAgencyWorkspace() {
               {agencies.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.status}</option>)}
             </select>
           </section>
+
+          {activeAgency ? (
+            <section className="rounded-2xl border border-gold/25 bg-[linear-gradient(135deg,rgba(201,167,106,.10),rgba(255,255,255,.025))] p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[.28em] text-gold">No Cappn · 7-day pilot</p>
+                  {activeTrial ? (
+                    <div className="mt-2">
+                      <h2 className="text-lg font-semibold">{new Date(activeTrial.ends_at).getTime() > Date.now() ? "Your pilot is active" : "Your pilot has ended"}</h2>
+                      <p className="mt-1 text-xs text-muted-foreground">Started {new Date(activeTrial.started_at).toLocaleString()} · Ends {new Date(activeTrial.ends_at).toLocaleString()}. $0 pilot, no automatic conversion or charge.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <h2 className="mt-2 text-lg font-semibold">Start your seven-day pilot</h2>
+                      <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Seven days at $0. No automatic conversion or charge. The $99/month service begins only after you separately accept the written scope and billing terms.</p>
+                      <label className="mt-3 flex items-start gap-3 text-xs leading-5 text-muted-foreground">
+                        <input type="checkbox" checked={acceptTrialTerms} onChange={(e) => setAcceptTrialTerms(e.target.checked)} style={{ minHeight: 0, width: 16, height: 16, padding: 0, marginTop: 3 }} />
+                        <span>I accept the seven-day pilot terms for this agency.</span>
+                      </label>
+                    </>
+                  )}
+                </div>
+                {!activeTrial ? <button type="button" disabled={busy || !acceptTrialTerms} onClick={onStartTrial} className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Starting…" : "Start 7-day pilot"}</button> : null}
+              </div>
+            </section>
+          ) : null}
 
           {activeAgency ? (
             <section className="rounded-2xl border border-[var(--gold)]/25 bg-[var(--ink-soft)]/45 p-5">
