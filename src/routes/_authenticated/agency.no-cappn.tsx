@@ -414,6 +414,103 @@ function NoCappnAgencyWorkspace() {
           #no-cappn-workspace .no-cappn-conversion-dock a { font-size: 14px !important; }
         }
 
+
+        /* Premium pill controls and compact, thumb-friendly navigation. */
+        #no-cappn-workspace button,
+        #no-cappn-workspace a[class*="rounded-full"] {
+          min-height: 44px;
+          padding-left: 18px;
+          padding-right: 18px;
+          border-radius: 9999px !important;
+          letter-spacing: .005em;
+          font-weight: 650;
+        }
+        #no-cappn-workspace button:not(:disabled),
+        #no-cappn-workspace a[class*="rounded-full"] {
+          box-shadow: 0 3px 12px rgba(126, 77, 91, .07);
+        }
+        #no-cappn-workspace button:not(:disabled):active,
+        #no-cappn-workspace a[class*="rounded-full"]:active {
+          transform: scale(.985);
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] {
+          top: max(8px, env(safe-area-inset-top));
+          display: flex;
+          width: fit-content;
+          max-width: 100%;
+          gap: 5px;
+          padding: 6px;
+          border: 1px solid #e8cfd3 !important;
+          border-radius: 9999px !important;
+          background: rgba(255, 253, 252, .94) !important;
+          box-shadow: 0 8px 28px rgba(93, 55, 68, .10) !important;
+          backdrop-filter: blur(18px);
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"]::-webkit-scrollbar {
+          display: none;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a {
+          display: inline-flex;
+          flex: 0 0 auto;
+          min-height: 40px;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid transparent;
+          border-radius: 9999px !important;
+          padding: 0 15px;
+          white-space: nowrap;
+          color: #74545f !important;
+          font-size: 13px !important;
+          font-weight: 650;
+          transition: background .18s ease, color .18s ease, border-color .18s ease;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a:first-child,
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a[aria-current="page"] {
+          border-color: #dfbdc5;
+          background: linear-gradient(120deg, #f2dfe0, #f8ece8) !important;
+          color: #7f4e5e !important;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a:hover {
+          background: #f8edef !important;
+          color: #704552 !important;
+        }
+        #no-cappn-workspace header,
+        #no-cappn-workspace article {
+          border-radius: 22px;
+        }
+        #no-cappn-workspace :is(button,a):focus-visible {
+          outline: 3px solid rgba(184, 122, 140, .52) !important;
+          outline-offset: 3px;
+        }
+        @media (max-width: 640px) {
+          #no-cappn-workspace nav[aria-label="Agency workspace sections"] {
+            position: sticky;
+            width: 100%;
+            max-width: calc(100vw - 32px);
+            margin-left: auto;
+            margin-right: auto;
+            overflow-x: auto;
+            justify-content: flex-start;
+          }
+          #no-cappn-workspace nav[aria-label="Agency workspace sections"] a {
+            min-height: 42px;
+            padding-left: 14px;
+            padding-right: 14px;
+            font-size: 13px !important;
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock {
+            gap: 7px;
+            padding: 7px;
+            border-radius: 9999px !important;
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock a {
+            min-height: 46px;
+            border-radius: 9999px !important;
+          }
+        }
+
       `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-white/10 bg-black/75 px-4 py-3 shadow-[0_12px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <a href="#overview" className="flex items-center gap-3">
