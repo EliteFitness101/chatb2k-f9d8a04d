@@ -86,6 +86,18 @@ Deno.serve(async (req: Request) => {
       }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: "INVALID_EMAIL" }, 400, origin);
       const token = `${crypto.randomUUID()}.${crypto.randomUUID()}`;
+      const clientIp = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",").at(-1) || "").trim();
+      if (!clientIp || clientIp.length > 128) return json({ ok: false, error: "INTAKE_GUARD_UNAVAILABLE" }, 503, origin);
+      const intakeBucket = await sha256(`no-cappn-intake:${SERVICE}:${clientIp}`);
+      const { data: intakeAllowed, error: intakeLimitError } = await db.rpc("no_cappn_consume_rate_limit", {
+        p_bucket_key: intakeBucket, p_window_seconds: 3600, p_limit: 5,
+      });
+      if (intakeLimitError || typeof intakeAllowed !== "boolean") {
+        console.error("no_cappn_intake_rate_limit_failed", intakeLimitError?.message);
+        return json({ ok: false, error: "INTAKE_GUARD_UNAVAILABLE" }, 503, origin);
+      }
+      if (!intakeAllowed) return json({ ok: false, error: "INTAKE_RATE_LIMIT", message: "Too many new applications from this connection. Please try again later." }, 429, origin);
+      const token = `${crypto.randomUUID()}.${crypto.randomUUID()}`;
       const tokenHash = await sha256(token);
       const { data: applicant, error } = await db.from("no_cappn_applicants").insert({
         agency_id: AGENCY_ID,
@@ -145,12 +157,12 @@ Deno.serve(async (req: Request) => {
       }
       const expected = str((applicant.metadata ?? {}).concierge_token_hash, 64);
       if (!expected || expected !== await sha256(token)) return json({ ok: false, error: "INVALID_APPLICANT_TOKEN" }, 403, origin);
-      const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const { count, error: countError } = await db.from("no_cappn_applicant_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("applicant_id", applicantId).eq("role", "applicant").gte("created_at", since);
-      if (countError) throw new Error("RATE_LIMIT_CHECK_FAILED");
-      if ((count ?? 0) >= 12) return json({ ok: false, error: "MESSAGE_RATE_LIMIT", message: "Please wait before sending more messages." }, 429, origin);
+      const messageBucket = await sha256(`no-cappn-message:${SERVICE}:${applicantId}`);
+      const { data: messageAllowed, error: messageLimitError } = await db.rpc("no_cappn_consume_rate_limit", {
+        p_bucket_key: messageBucket, p_window_seconds: 3600, p_limit: 12,
+      });
+      if (messageLimitError || typeof messageAllowed !== "boolean") throw new Error("RATE_LIMIT_CHECK_FAILED");
+      if (!messageAllowed) return json({ ok: false, error: "MESSAGE_RATE_LIMIT", message: "Please wait before sending more messages." }, 429, origin);
       const { data: historyRows, error: historyError } = await db.from("no_cappn_applicant_messages")
         .select("role,content").eq("applicant_id", applicantId).order("created_at", { ascending: false }).limit(12);
       if (historyError) throw new Error("HISTORY_LOAD_FAILED");
