@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
       if (!clientIp || clientIp.length > 128) return json({ ok: false, error: "INTAKE_GUARD_UNAVAILABLE" }, 503, origin);
       const intakeBucket = await sha256(`no-cappn-intake:${SERVICE}:${clientIp}`);
       const { data: intakeAllowed, error: intakeLimitError } = await db.rpc("no_cappn_consume_rate_limit", {
-        p_bucket_key: intakeBucket, p_window_seconds: 3600, p_limit: 5,
+        p_bucket_key: intakeBucket, p_window_seconds: 3600, p_limit: 20,
       });
       if (intakeLimitError || typeof intakeAllowed !== "boolean") {
         console.error("no_cappn_intake_rate_limit_failed", intakeLimitError?.message);
