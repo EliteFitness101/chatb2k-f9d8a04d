@@ -21,7 +21,7 @@ function normalizeAuthRedirect(value?: string): string {
 
   let candidate = value;
   const visited = new Set<string>();
-  for (let depth = 0; depth < 8; depth += 1) {
+  for (let depth = 0; depth < 64; depth += 1) {
     if (visited.has(candidate)) return fallback;
     visited.add(candidate);
 
