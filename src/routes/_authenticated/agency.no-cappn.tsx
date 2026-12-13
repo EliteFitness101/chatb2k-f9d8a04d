@@ -130,7 +130,7 @@ function NoCappnAgencyWorkspace() {
   const [campaignName, setCampaignName] = useState("BIGO Host Recruitment");
   const [hostMappingId, setHostMappingId] = useState("");
   const [platform, setPlatform] = useState("tiktok");
-  const [applicationUrl, setApplicationUrl] = useState("https://elite.resofit.fit");
+  const [applicationUrl, setApplicationUrl] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [highlightId, setHighlightId] = useState("");
   const [creativeCopy, setCreativeCopy] = useState("");
@@ -442,21 +442,21 @@ function NoCappnAgencyWorkspace() {
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="https://elite.resofit.fit/checkout?offer=highlight-launch-pack" target="_blank" rel="noreferrer" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Open secure checkout</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
           </article>
           <article className="relative flex flex-col rounded-2xl border border-gold/50 bg-[radial-gradient(ellipse_at_50%_0%,rgba(205,166,93,0.17),transparent_65%),rgba(255,255,255,0.035)] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.28)] transition duration-200 hover:-translate-y-1 sm:p-6"><span className="absolute right-4 top-4 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-gold">Agency starter</span>
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="https://elite.resofit.fit/checkout?offer=agency-workspace" target="_blank" rel="noreferrer" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Request proposal</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
           </article>
           <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Production</h3>
             <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Managed content production and operations</p>
-            <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
+            <p className="mt-4 text-xs text-muted-foreground">Production retainer is scoped separately after the pilot; no payment or automatic upgrade is triggered here.</p>
           </article>
         </div>
         <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.05] p-4 text-xs leading-5 text-white/75"><p className="font-semibold text-gold">Full monthly cost for four channels</p><p className="mt-1">Buffer Free supports up to three channels, so it cannot cover all four requested platforms. Buffer Essentials at $6/channel/month is approximately $24/month for four channels (one Buffer user). Buffer Team at $12/channel/month is approximately $48/month for four channels and includes team seats, permissions and approval workflows. Recommended Team total: $99 No Cappn service + $48 Buffer = <strong>$147/month</strong>. Essentials total: $123/month. Buffer bills the client directly; taxes, FX and additional channels are extra.</p><p className="mt-3"><strong>No Cappn setup fee:</strong> $0. <strong>Trial:</strong> seven days at $0, no automatic conversion. <strong>Cancellation:</strong> cancel the No Cappn monthly service at any time before the next renewal; no cancellation penalty. Access continues through the paid period. Buffer is a separate subscription that the client can manage or cancel directly; annual Buffer billing, if chosen, remains subject to Buffer’s own terms.</p><p className="mt-3"><strong>Commercial benefit:</strong> the agreed $99 service fee is No Cappn’s revenue. No percentage of BIGO gifts, creator earnings or recruitment commissions is taken under this package. The client owns the connected social accounts and Buffer workspace and may revoke access. The client retains ownership of supplied recordings and approved deliverables; No Cappn receives only the limited permission needed to edit and publish for the agreed campaign. No reuse outside that scope.</p><p className="mt-3"><strong>Recruitment and engagement:</strong> the package includes recruitment enquiry capture, basic qualification and follow-up tracking. Automated Telegram bot intake starts only after the client’s bot is provisioned and authorized. Social comment/DM moderation is not included in the $99 package; Buffer Community can be used directly for supported Facebook/Instagram engagement.</p><p className="mt-3"><strong>Optional ManyChat automation:</strong> ManyChat Free is $0 (25 active contacts/month, 2 channels); Essential starts at $17/month (250 active contacts, 2 channels); Pro starts at $39/month (2,500 active contacts, 3 channels). ManyChat prices vary by billing country and contact volume. For Telegram + Instagram + Facebook Messenger recruitment conversations, Pro is the suitable tier. Estimated total with recommended Buffer Team: $147/month without paid ManyChat, $164/month with Essential, or $186/month with Pro. ManyChat is optional, billed directly by ManyChat and not included in the $99 service fee.</p></div>
