@@ -41,6 +41,18 @@ function NoCappnPublic() {
     } catch { sessionStorage.removeItem("no-cappn-concierge-session"); }
   }, []);
 
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    void supabase.functions.invoke("no-cappn-concierge", {
+      body: { action: "history", applicant_id: session.applicantId, applicant_token: session.token },
+    }).then(({ data, error }) => {
+      if (!active || error || !data?.ok || !Array.isArray(data.messages)) return;
+      setMessages(data.messages as ChatMessage[]);
+    });
+    return () => { active = false; };
+  }, [session?.applicantId, session?.token]);
+
   async function start(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
