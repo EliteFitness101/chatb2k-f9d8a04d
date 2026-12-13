@@ -1,0 +1,44 @@
+name: No Cappn archive panel build verification
+
+on:
+  push:
+    branches:
+      - feat/no-cappn-softie-archive-panel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: no-cappn-archive-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install dependencies and reconcile the existing lockfile
+        run: npm install --legacy-peer-deps --package-lock=false --no-audit --no-fund
+      - name: Build application and generate TanStack route tree
+        run: npm run build
+      - name: Verify archive route build and authorization wiring
+        run: |
+          set -euo pipefail
+          route="src/routes/_authenticated/agency.no-cappn.archive.tsx"
+          test -f "$route"
+          grep -Fq '.middleware([requireNoCappnAuth])' "$route"
+          grep -Fq 'no_cappn_agency_memberships' "$route"
+          grep -Fq 'no_cappn_agency_asset_archive_links' "$route"
+          find .output/server/_ssr -maxdepth 1 -name 'agency.no-cappn.archive-*.mjs' -print -quit | grep -q .
+          grep -R -Fq 'no_cappn_agency_asset_archive_links' .output/server
+          echo "Archive route built; agency-auth middleware and archive query code are present in generated server output."
+          echo "Runtime authentication and production data access still require deployed-environment verification."

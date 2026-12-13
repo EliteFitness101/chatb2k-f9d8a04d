@@ -286,6 +286,7 @@ function NoCappnAgencyWorkspace() {
         <a href="#buffer" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Buffer access</a>
         <a href="#campaign-builder" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaign studio</a>
         <a href="#campaigns" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Campaigns</a>
+        <a href="/agency/no-cappn/archive" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Source archive</a>
         <a href="#membership" className="shrink-0 rounded-full px-4 py-2 text-xs text-white/65 transition hover:bg-white/10 hover:text-white">Team & approvals</a>
       </nav>
 
