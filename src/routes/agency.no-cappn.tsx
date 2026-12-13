@@ -1,0 +1,131 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { MessageCircle, Sparkles, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+
+type ChatMessage = { role: "assistant" | "applicant"; content: string };
+type Session = { applicantId: string; token: string; name: string };
+
+export const Route = createFileRoute("/agency/no-cappn")({
+  head: () => ({
+    meta: [
+      { title: "No Cappn | Creator & BIGO Host Onboarding" },
+      { name: "description", content: "Talk with the No Cappn ChatB2K concierge about BIGO host recruitment and creator onboarding." },
+      { property: "og:title", content: "No Cappn — Creator Growth Studio" },
+      { property: "og:site_name", content: "No Cappn" },
+      { property: "og:url", content: "https://chatb2k.resofit.fit/agency/no-cappn" },
+    ],
+  }),
+  component: NoCappnPublic,
+});
+
+function NoCappnPublic() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [consentStore, setConsentStore] = useState(false);
+  const [consentAI, setConsentAI] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("no-cappn-concierge-session");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Session;
+        if (parsed.applicantId && parsed.token && parsed.name) setSession(parsed);
+      }
+    } catch { sessionStorage.removeItem("no-cappn-concierge-session"); }
+  }, []);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("no-cappn-concierge", {
+        body: { action: "start", display_name: name, email, phone, consent_to_store: consentStore, consent_to_ai: consentAI },
+      });
+      if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Could not start onboarding.");
+      const next = { applicantId: data.applicant.id, token: data.applicant_token, name: data.applicant.name };
+      sessionStorage.setItem("no-cappn-concierge-session", JSON.stringify(next));
+      setSession(next);
+      setMessages([{ role: "assistant", content: data.reply }]);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not start onboarding."); }
+    finally { setBusy(false); }
+  }
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const message = draft.trim();
+    if (!session || !message || busy) return;
+    setBusy(true); setError(""); setDraft("");
+    setMessages((current) => [...current, { role: "applicant", content: message }]);
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("no-cappn-concierge", {
+        body: { action: "message", applicant_id: session.applicantId, applicant_token: session.token, message },
+      });
+      if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Message could not be sent.");
+      setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
+    } catch (e) { setError(e instanceof Error ? e.message : "Message could not be sent."); }
+    finally { setBusy(false); }
+  }
+
+  function reset() {
+    sessionStorage.removeItem("no-cappn-concierge-session");
+    setSession(null); setMessages([]); setDraft(""); setError("");
+  }
+
+  return (
+    <main className="min-h-screen bg-[radial-gradient(ellipse_at_85%_0%,rgba(220,180,164,.25),transparent_38%),linear-gradient(180deg,#fffdfb,#fff7f3_58%,#ffffff)] text-[#352925]">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+        <a href="#top" className="text-sm font-extrabold tracking-[.22em]">NO CAPPN</a>
+        <span className="rounded-full border border-[#d9b7a8] bg-white/80 px-4 py-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#875f53]">Creator Growth Studio</span>
+      </header>
+      <section id="top" className="mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-8 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:items-center lg:py-16">
+        <div>
+          <p className="inline-flex items-center gap-2 rounded-full border border-[#e5c9bd] bg-white/80 px-4 py-2 text-[11px] font-bold uppercase tracking-[.15em] text-[#8c6155]"><Sparkles size={14}/> Creator recruitment · Media · Growth</p>
+          <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">Your next chapter as a creator starts here.</h1>
+          <p className="mt-5 max-w-xl text-base leading-7 text-[#76645e]">Explore BIGO Live host opportunities, creator onboarding and media support with No Cappn. Chat with our ChatB2K concierge to understand the next steps.</p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <a href="#concierge" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[linear-gradient(120deg,#d9b39e,#b8796f)] px-6 text-sm font-bold text-white shadow-lg shadow-[#bd8b7b]/20">Start onboarding <ArrowUpRight size={16}/></a>
+            <a href="https://slink.bigovideo.tv/YZXtkE?new_source=5" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#d7b6a8] bg-white px-6 text-sm font-semibold text-[#765449]">Official BIGO invite <ArrowUpRight size={15}/></a>
+          </div>
+          <div className="mt-8 flex items-start gap-3 text-sm leading-6 text-[#806e67]"><ShieldCheck className="mt-0.5 shrink-0 text-[#a66e61]" size={18}/><p>No income or recruitment outcome is guaranteed. BIGO account acceptance and host verification must be confirmed through BIGO or an authorized operator.</p></div>
+        </div>
+
+        <section id="concierge" className="overflow-hidden rounded-[2rem] border border-[#e4c9bd] bg-white shadow-[0_28px_90px_rgba(106,68,55,.13)]">
+          <div className="bg-[linear-gradient(120deg,#fff0e8,#e9c6b7_55%,#c58d7f)] px-6 py-6 sm:px-7">
+            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-full bg-white/75 text-[#87584d]"><MessageCircle size={21}/></span><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#81594e]">Powered by ChatB2K</p><h2 className="text-xl font-semibold text-[#382923]">No Cappn concierge</h2></div></div>
+            <p className="mt-3 text-sm leading-6 text-[#674d44]">A guided conversation for prospective BIGO hosts and creators.</p>
+          </div>
+          <div className="space-y-5 p-5 sm:p-7">
+            {!session ? (
+              <form onSubmit={start} className="space-y-4">
+                <div><label className="mb-1.5 block text-xs font-semibold">Your name</label><input required maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="How should we address you?" className="h-12 w-full rounded-xl border border-[#eadbd4] bg-[#fffdfc] px-4 text-sm outline-none focus:border-[#c58d7f]"/></div>
+                <div className="grid gap-3 sm:grid-cols-2"><div><label className="mb-1.5 block text-xs font-semibold">Email (optional)</label><input type="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" className="h-12 w-full rounded-xl border border-[#eadbd4] bg-[#fffdfc] px-4 text-sm outline-none focus:border-[#c58d7f]"/></div><div><label className="mb-1.5 block text-xs font-semibold">Phone (optional)</label><input maxLength={32} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Include country code" className="h-12 w-full rounded-xl border border-[#eadbd4] bg-[#fffdfc] px-4 text-sm outline-none focus:border-[#c58d7f]"/></div></div>
+                <label className="flex items-start gap-3 text-xs leading-5 text-[#76645e]"><input type="checkbox" checked={consentStore} onChange={e=>setConsentStore(e.target.checked)} className="mt-1 accent-[#b8796f]"/><span>I agree that No Cappn may store the details I submit to manage this onboarding enquiry.</span></label>
+                <label className="flex items-start gap-3 text-xs leading-5 text-[#76645e]"><input type="checkbox" checked={consentAI} onChange={e=>setConsentAI(e.target.checked)} className="mt-1 accent-[#b8796f]"/><span>I agree to use of the ChatB2K AI concierge to respond to my onboarding questions. I can stop at any time.</span></label>
+                <button disabled={busy || !consentStore || !consentAI} className="min-h-12 w-full rounded-full bg-[linear-gradient(120deg,#d9b39e,#b8796f)] px-6 text-sm font-bold text-white disabled:opacity-50">{busy ? "Starting…" : "Begin private onboarding chat"}</button>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between"><p className="text-xs font-semibold text-[#8b6256]">Conversation with No Cappn · {session.name}</p><button type="button" onClick={reset} className="text-xs text-[#98796e] underline">End session</button></div>
+                <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl bg-[#fff9f6] p-3">
+                  {messages.map((m,i)=><div key={i} className={m.role==="applicant"?"ml-8 rounded-2xl rounded-br-md bg-[#ead1c5] px-4 py-3 text-sm text-[#49352f]":"mr-6 rounded-2xl rounded-bl-md border border-[#edddd5] bg-white px-4 py-3 text-sm leading-6 text-[#51413b]"}>{m.content}</div>)}
+                  {busy && <p className="text-xs text-[#98796e]">ChatB2K is responding…</p>}
+                </div>
+                <form onSubmit={send} className="flex gap-2"><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={2000} placeholder="Ask about host onboarding…" className="h-12 min-w-0 flex-1 rounded-full border border-[#eadbd4] bg-white px-4 text-sm outline-none focus:border-[#c58d7f]"/><button disabled={busy || !draft.trim()} className="h-12 rounded-full bg-[#765449] px-5 text-sm font-semibold text-white disabled:opacity-50">Send</button></form>
+              </div>
+            )}
+            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</p>}
+            <p className="text-[10px] leading-4 text-[#9a8982]">Your details and conversation are stored for this No Cappn enquiry only. No WhatsApp, Telegram or social messages are sent by this chat.</p>
+          </div>
+        </section>
+      </section>
+      <footer className="border-t border-[#f0e0d9] px-5 py-7 text-center text-[10px] tracking-[.12em] text-[#a28d85]">NO CAPPN · CREATOR GROWTH STUDIO</footer>
+    </main>
+  );
+}
