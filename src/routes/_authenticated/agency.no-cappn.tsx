@@ -365,7 +365,9 @@ function NoCappnAgencyWorkspace() {
         }
         #no-cappn-workspace .text-muted-foreground { color: #76656b !important; }
         #no-cappn-workspace [class*="bg-black"],
-        #no-cappn-workspace [class*="bg-white/"] {
+        #no-cappn-workspace [class*="bg-white/"],
+        #no-cappn-workspace [class*="bg-[var(--ink"],
+        #no-cappn-workspace [class*="bg-[var(--glass"] {
           background-color: #fff !important;
           background-image: none !important;
         }
