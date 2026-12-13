@@ -63,7 +63,7 @@ function NoCappnPublicClientExperience() {
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%26signup%3D1" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn&signup=1" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
             <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Talk to the No Cappn team ↗</a>
             <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
           </div>
@@ -332,7 +332,7 @@ function NoCappnAgencyWorkspace() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden max-w-[220px] truncate text-[11px] text-white/45 sm:inline">{user?.email ?? "Authenticated account"}</span>
           
-          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login?redirect=%2Fagency%2Fno-cappn%26signup%3D1"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
+          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login?redirect=%2Fagency%2Fno-cappn&signup=1"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
         </div>
       </div>
       <header id="overview" className="relative isolate overflow-hidden rounded-[2rem] border border-gold/25 bg-[radial-gradient(ellipse_at_80%_10%,rgba(205,166,93,0.20),transparent_38%),linear-gradient(135deg,rgba(18,18,20,0.98),rgba(7,7,9,0.98))] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.38)] sm:px-10 sm:py-12">
@@ -445,14 +445,14 @@ function NoCappnAgencyWorkspace() {
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%26signup%3D1" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn&signup=1" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
           </article>
           <article className="relative flex flex-col rounded-2xl border border-gold/50 bg-[radial-gradient(ellipse_at_50%_0%,rgba(205,166,93,0.17),transparent_65%),rgba(255,255,255,0.035)] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.28)] transition duration-200 hover:-translate-y-1 sm:p-6"><span className="absolute right-4 top-4 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-gold">Agency starter</span>
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%26signup%3D1" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn&signup=1" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
           </article>
           <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
