@@ -16,7 +16,7 @@ function AuthGuard() {
   const returnTo = location.pathname + location.searchStr + (location.hash || browserHash);
 
   useEffect(() => {
-    if (!loading && !user && location.pathname !== "/agency/no-cappn") {
+    if (!loading && !user && location.pathname !== "/agency/no-cappn" && location.pathname !== "/login") {
       navigate({ to: "/login", search: { redirect: returnTo } });
     }
   }, [loading, user, navigate, returnTo]);
