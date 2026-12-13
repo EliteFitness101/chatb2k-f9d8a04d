@@ -16,10 +16,13 @@ function AuthGuard() {
   const returnTo = location.pathname + location.searchStr + (location.hash || browserHash);
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && !user && location.pathname !== "/agency/no-cappn") {
       navigate({ to: "/login", search: { redirect: returnTo } });
     }
   }, [loading, user, navigate, returnTo]);
+
+  // No Cappn has a public client-facing entry. Its private agency operations remain protected by server-side authorization.
+  if (location.pathname === "/agency/no-cappn") return <Outlet />;
 
   if (loading || !user) {
     return (

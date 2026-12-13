@@ -35,8 +35,78 @@ type Workspace = {
   eligibleHighlights: Array<{ id: string; agency_id: string; host_mapping_id: string; title: string | null; host_name: string | null; created_at: string; asset: { canonical_url: string } }>;
 };
 
+
+function NoCappnPublicClientExperience() {
+  const services = [
+    ["Creator recruitment", "Host discovery, recruitment campaigns and creator onboarding support."],
+    ["Short-form production", "Vertical edits, highlight selection, hooks, captions and subtitles."],
+    ["Creator media management", "Organized media review, source traceability and rights-aware asset handling."],
+    ["Campaign growth", "Content planning and channel-specific campaign preparation for creator teams."],
+  ];
+  const stages = [
+    ["01", "Brief", "Share your creator goals, audience and campaign requirements."],
+    ["02", "Create", "We prepare the content and campaign assets for your review."],
+    ["03", "Approve", "You review the work and authorize the next action."],
+    ["04", "Grow", "Approved campaigns move into the agreed distribution workflow."],
+  ];
+  return (
+    <main className="min-h-screen bg-[#080808] px-4 pb-16 text-[#f4f0e7] sm:px-6">
+      <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-white/10 py-5">
+        <a href="#top" className="text-xs font-semibold tracking-[.22em] text-white">NO CAPPN</a>
+        <span className="text-[9px] uppercase tracking-[.3em] text-[#c9a76a]">Creator Growth Studio</span>
+      </header>
+      <section id="top" className="mx-auto max-w-7xl py-10 sm:py-16">
+        <div className="relative overflow-hidden rounded-[2rem] border border-[#c9a76a]/30 bg-[radial-gradient(ellipse_at_80%_10%,rgba(201,167,106,.22),transparent_42%),linear-gradient(135deg,#17120e,#080808_65%)] p-6 shadow-[0_35px_120px_rgba(0,0,0,.55)] sm:p-10">
+          <p className="text-[10px] uppercase tracking-[.3em] text-[#e2c990]">Creator services · Media · Campaigns</p>
+          <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
+          <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Talk to the No Cappn team ↗</a>
+            <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
+          </div>
+          <p className="mt-6 text-[10px] tracking-wide text-white/35">No membership sign-in · No XP or wellness tracking · No registration wall</p>
+        </div>
+      </section>
+      <section id="services" className="mx-auto max-w-7xl py-8">
+        <p className="text-[10px] uppercase tracking-[.3em] text-[#c9a76a]">What we do</p>
+        <h2 className="mt-3 font-serif text-3xl sm:text-4xl">Creator growth, built around your goals.</h2>
+        <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {services.map(([title, description]) => (
+            <article key={title} className="rounded-2xl border border-white/10 bg-white/[.035] p-5">
+              <h3 className="text-sm font-semibold text-[#e2c990]">{title}</h3>
+              <p className="mt-3 text-xs leading-6 text-white/55">{description}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <section className="mx-auto max-w-7xl py-8">
+        <NoCappnMediaShowcase publicView />
+      </section>
+      <section className="mx-auto max-w-7xl py-10">
+        <p className="text-[10px] uppercase tracking-[.3em] text-[#c9a76a]">How we work</p>
+        <h2 className="mt-3 font-serif text-3xl sm:text-4xl">A clear process. Your approval at every step.</h2>
+        <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {stages.map(([number, title, description]) => (
+            <article key={number} className="rounded-2xl border border-white/10 bg-white/[.035] p-5">
+              <span className="font-serif text-2xl text-[#e2c990]">{number}</span>
+              <h3 className="mt-3 text-sm font-semibold">{title}</h3>
+              <p className="mt-2 text-xs leading-6 text-white/55">{description}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <section className="mx-auto max-w-7xl rounded-[2rem] border border-[#c9a76a]/25 bg-[linear-gradient(135deg,rgba(201,167,106,.12),rgba(255,255,255,.025))] p-6 sm:p-9">
+        <h2 className="font-serif text-3xl sm:text-4xl">Ready to build your next creator campaign?</h2>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Tell us what you want to achieve. The No Cappn team will guide the next step directly—without a ResoFit membership account or a separate portal registration.</p>
+        <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start a conversation ↗</a>
+      </section>
+      <footer className="mx-auto max-w-7xl border-t border-white/10 pt-7 mt-12 text-[10px] text-white/35">NO CAPPN · Creator Growth Studio</footer>
+    </main>
+  );
+}
+
 function NoCappnAgencyWorkspace() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const getWorkspace = useServerFn(getNoCappnAgencyWorkspace);
   const createAgency = useServerFn(createNoCappnAgency);
@@ -47,6 +117,7 @@ function NoCappnAgencyWorkspace() {
     queryKey: ["no-cappn-agency-workspace"],
     queryFn: () => getWorkspace(),
     refetchInterval: 30_000,
+    enabled: Boolean(user),
   });
 
   const [agencyName, setAgencyName] = useState("");
@@ -173,6 +244,8 @@ function NoCappnAgencyWorkspace() {
     }
   }
 
+  if (authLoading) return <main className="min-h-screen bg-[#080808] p-8 text-sm text-white/60">Loading No Cappn…</main>;
+  if (!user) return <NoCappnPublicClientExperience />;
   if (isLoading) return <main className="mx-auto max-w-6xl p-6 text-sm text-muted-foreground">Loading agency workspace…</main>;
   if (error || !data || !data.ok) return <main className="mx-auto max-w-6xl p-6"><h1 className="text-2xl font-display">No Cappn Agency Workspace</h1><p className="mt-3 text-sm text-muted-foreground">{(data as any)?.error ?? "The workspace could not be loaded."} Apply the pending No Cappn agency migration before enabling this portal.</p></main>;
 
