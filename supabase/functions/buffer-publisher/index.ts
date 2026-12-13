@@ -119,7 +119,7 @@ if(item?.metadata?.fanout_to_telegram===true){
   }else{
     const{data:globalDestinations,error:te}=await supabase.from("social_destinations").select("id,provider,platform,external_channel_id,active,metadata,capabilities").eq("provider","telegram").eq("active",true);
     if(te) throw te;
-    tds=globalDestinations||[];
+    tds=(globalDestinations||[]).filter((d:any)=>!d.metadata?.agency_id&&!d.metadata?.managed_bot_registry_id);
   }
   for(const d of tds.filter((d:any)=>d.provider==="telegram"&&d.metadata?.verification_state==="verified"&&d.capabilities?.image===true)){
     const idem=`fanout:${item.id}:${d.id}`;
