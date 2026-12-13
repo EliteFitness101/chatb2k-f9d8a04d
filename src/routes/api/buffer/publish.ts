@@ -62,7 +62,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
   if (campaignError || assetError || !campaign || !asset) return json({ ok: false, error: "CAMPAIGN_OR_ASSET_LOOKUP_FAILED" }, 500);
   if (campaign.status !== "approved") return json({ ok: false, error: "CAMPAIGN_APPROVAL_REQUIRED" }, 409);
   const platform = String(campaign.primary_platform || "").toLowerCase();
-  if (!["tiktok", "youtube"].includes(platform)) return json({ ok: false, error: "BUFFER_SUPPORTS_TIKTOK_OR_YOUTUBE_FOR_THIS_WORKFLOW" }, 409);
+  if (!["tiktok", "youtube", "instagram", "facebook"].includes(platform)) return json({ ok: false, error: "SUPPORTED_CHANNEL_REQUIRED" }, 409);
 
   const mediaUrl = String(asset.canonical_url || "");
   const trustedMedia = isTrustedMediaUrl(mediaUrl);
@@ -95,7 +95,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
   if (connectionError || !connection) return json({ ok: false, error: "CLIENT_BUFFER_ACCOUNT_MUST_BE_CONNECTED" }, 409);
 
   const { data: channels, error: channelError } = await db.from("buffer_channels")
-    .select("id,channel_id,organization_id,platform,name,handle,active,is_verified,publishing_enabled,provider_disconnected,provider_locked")
+    .select("id,channel_id,organization_id,platform,name,handle,channel_type,active,is_verified,publishing_enabled,provider_disconnected,provider_locked")
     .eq("connection_id", connection.id).eq("platform", platform).eq("active", true)
     .eq("is_verified", true).eq("publishing_enabled", true)
     .eq("provider_disconnected", false).eq("provider_locked", false);
@@ -224,7 +224,7 @@ export const Route = createFileRoute("/api/buffer/publish")({
         const title = String(body.title ?? "ResoFlex live highlight");
         const caption = String(body.caption ?? "");
         const duration = Number(body.duration_seconds ?? 0);
-        if (!/^[0-9a-f-]{36}$/i.test(queueId) || !["tiktok", "youtube"].includes(platform) ||
+        if (!/^[0-9a-f-]{36}$/i.test(queueId) || !["tiktok", "youtube", "instagram", "facebook"].includes(platform) ||
             !channel.channel_id || !channel.organization_id || !connection.token_ciphertext ||
             !connection.token_iv || !connection.token_tag ||
             !isTrustedMediaUrl(assetUrl))
