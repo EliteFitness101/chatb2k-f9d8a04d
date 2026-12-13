@@ -50,19 +50,8 @@ function PaystackPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const canonicalProduct = canonicalBySku.get(selectedSku);
-  const selectedProductEligible = checkoutProducts.some((p) => p.slug === selectedSku);
-  const staticProduct = productBySku(selectedSku) ?? products[0];
-  const product = canonicalProduct
-    ? {
-        sku: canonicalProduct.slug,
-        title: canonicalProduct.name,
-        ngnMinor: Math.round(canonicalProduct.price_ngn * 100),
-      }
-    : staticProduct;
 
-  // Preserve a requested server-catalog SKU even when the canonical database
-  // list is populated but does not yet contain this product.
+  // Build the allowed checkout list before using it to validate the selection.
   const checkoutProducts = canonicalProducts.length
     ? [...canonicalProducts]
     : products.map((p) => ({
@@ -81,6 +70,17 @@ function PaystackPage() {
     }
   }
 
+  const canonicalProduct = canonicalBySku.get(selectedSku);
+  const selectedProductEligible = checkoutProducts.some((p) => p.slug === selectedSku);
+  const staticProduct = productBySku(selectedSku) ?? products[0];
+  const product = canonicalProduct
+    ? {
+        sku: canonicalProduct.slug,
+        title: canonicalProduct.name,
+        ngnMinor: Math.round(canonicalProduct.price_ngn * 100),
+      }
+    : staticProduct;
+
   async function pay() {
     setErr(null);
     if (!name || !email) { setErr("Name and email are required."); return; }
@@ -91,7 +91,6 @@ function PaystackPage() {
       if (!res.ok) { setErr(res.error); setLoading(false); return; }
       await loadPaystackScript();
       if (!window.PaystackPop || !res.publicKey) {
-        // Fallback: redirect to Paystack hosted page
         window.location.href = res.authorization_url;
         return;
       }
