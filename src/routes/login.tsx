@@ -15,9 +15,39 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+function normalizeAuthRedirect(value?: string): string {
+  const fallback = "/dashboard";
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
+
+  let candidate = value;
+  const visited = new Set<string>();
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (visited.has(candidate)) return fallback;
+    visited.add(candidate);
+
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate, "https://chatb2k.invalid");
+    } catch {
+      return fallback;
+    }
+    if (parsed.origin !== "https://chatb2k.invalid") return fallback;
+
+    if (parsed.pathname.replace(/\\/+$/, "") === "/login") {
+      const nested = parsed.searchParams.get("redirect");
+      if (!nested) return fallback;
+      candidate = nested;
+      continue;
+    }
+
+    return parsed.pathname + parsed.search + parsed.hash;
+  }
+  return fallback;
+}
+
 function LoginPage() {
   const { redirect: rawRedirect } = Route.useSearch();
-  const redirect = rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") ? rawRedirect : "/dashboard";
+  const redirect = normalizeAuthRedirect(rawRedirect);
   const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
   const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
   const product = isNoCappn
