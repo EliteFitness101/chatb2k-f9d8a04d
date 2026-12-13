@@ -6,12 +6,13 @@ export type CanonicalProduct = {
   name: string;
   price_ngn: number;
   active: boolean;
+  fulfillment_mode: string | null;
 };
 
 export const listProducts = createServerFn({ method: "GET" }).handler(async () => {
   const { data, error } = await supabaseAdmin
     .from("products")
-    .select("sku,title,variant_price,published")
+    .select("sku,title,variant_price,published,fulfillment_mode")
     .eq("published", true)
     .order("title", { ascending: true });
 
@@ -28,6 +29,7 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
         name: p.title,
         price_ngn: Number(p.variant_price),
         active: p.published === true,
+        fulfillment_mode: p.fulfillment_mode ?? null,
       })),
   };
 });
