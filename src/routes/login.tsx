@@ -16,7 +16,15 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const { redirect } = Route.useSearch();
+  const { redirect: rawRedirect } = Route.useSearch();
+  const redirect = rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") ? rawRedirect : "/dashboard";
+  const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
+  const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
+  const product = isNoCappn
+    ? { eyebrow: "No Cappn · Agency Access", signin: "Welcome to your agency workspace.", signup: "Create your agency access.", description: "Sign in or create your operator account to continue to No Cappn.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
+    : isEnterprise
+      ? { eyebrow: "ResoFlex Enterprise", signin: "Operator sign in.", signup: "Request operator access.", description: "Secure access for authorized ResoFlex Enterprise operators.", reset: "Reset your ResoFlex operator password.", home: "Return to ResoFlex" }
+      : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
   const navigate = useNavigate();
   const { user } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">("signin");
@@ -43,7 +51,7 @@ function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (user && mode !== "update") navigate({ to: redirect ?? "/dashboard" });
+    if (user && mode !== "update") navigate({ to: redirect });
   }, [user, mode, navigate, redirect]);
 
   function changeMode(next: typeof mode) {
@@ -71,7 +79,7 @@ function LoginPage() {
     try {
       if (mode === "recover") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + "/login",
+          redirectTo: window.location.origin + "/login?redirect=" + encodeURIComponent(redirect),
         });
         if (error) throw error;
         setNotice("If an account exists for that email, a password-reset link has been sent. Check your inbox and spam folder.");
@@ -87,7 +95,7 @@ function LoginPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin + "/dashboard",
+            emailRedirectTo: window.location.origin + redirect,
             data: { full_name: name },
           },
         });
@@ -112,7 +120,7 @@ function LoginPage() {
     setBusy(true);
     try {
       const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin + (redirect ?? "/dashboard"),
+        redirect_uri: window.location.origin + redirect,
       });
       if (result.error) setErr(result.error.message ?? "Google sign-in failed.");
     } catch (e) {
@@ -125,13 +133,12 @@ function LoginPage() {
   const needsPassword = mode !== "recover";
   const needsConfirmation = mode === "signup" || mode === "update";
   const passwordLabel = mode === "update" ? "New password" : "Password";
-  const title = mode === "recover" ? "Reset your password" : mode === "update" ? "Choose a new password" : mode === "signin" ? "Welcome back." : "Join the Sanctuary.";
-  const description = mode === "recover" ? "We'll email you a secure password-reset link." : mode === "update" ? "Set and confirm a new password for your ResoFit account." : "Track XP, log weight, climb the leaderboard.";
+  const title = mode === "recover" ? "Reset your password" : mode === "update" ? "Choose a new password" : mode === "signin" ? product.signin : product.signup;
+  const description = mode === "recover" ? product.reset : mode === "update" ? "Set and confirm a new password for your account." : product.description;
 
-  return (
-    <SiteShell>
+  const formSection = (
       <section className="mx-auto max-w-md px-4 sm:px-6 pt-12 pb-20">
-        <SectionHeading eyebrow="Membership" title={title} sub={description} />
+        <SectionHeading eyebrow={product.eyebrow} title={title} sub={description} />
         <div className="mt-8 glass rounded-md p-6 space-y-4">
           {mode === "signin" && (
             <>
@@ -221,7 +228,7 @@ function LoginPage() {
               disabled={busy}
               className="w-full px-4 py-3 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold text-sm disabled:opacity-60"
             >
-              {busy ? "Please wait…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? "Please wait…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : isEnterprise ? "Request operator account" : "Create account"}
             </button>
           </form>
           {mode === "signin" && (
@@ -240,14 +247,27 @@ function LoginPage() {
               onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
               className="w-full text-xs text-muted-foreground hover:text-gold"
             >
-              {mode === "signin" ? "Need an account? Sign up" : "Have an account? Sign in"}
+              {mode === "signin" ? (isEnterprise ? "Need operator access? Request an account" : "Need an account? Create one") : "Have an account? Sign in"}
             </button>
           )}
         </div>
         <div className="mt-6 text-center text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-gold">← Back home</Link>
+          <Link to="/" className="hover:text-gold">{product.home}</Link>
         </div>
       </section>
-    </SiteShell>
-  );
+    );
+    return isNoCappn ? (
+      <main className="min-h-screen bg-[#080808] text-[#f4f0e7]">
+        <header className="border-b border-white/10">
+          <div className="mx-auto max-w-7xl px-5 py-5 flex items-center justify-between">
+            <Link to="/" className="text-xs text-white/50 hover:text-white">No Cappn</Link>
+            <div className="text-right">
+              <div className="text-sm font-semibold tracking-[.22em]">NO CAPPN</div>
+              <div className="text-[9px] tracking-[.32em] text-[#c9a76a]">AGENCY ACCESS</div>
+            </div>
+          </div>
+        </header>
+        {formSection}
+      </main>
+    ) : <SiteShell>{formSection}</SiteShell>;
 }

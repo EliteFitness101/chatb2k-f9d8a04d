@@ -10,12 +10,13 @@ function AuthGuard() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const returnTo = location.pathname + location.searchStr + location.hash;
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate({ to: "/login", search: { redirect: location.pathname } });
+      navigate({ to: "/login", search: { redirect: returnTo } });
     }
-  }, [loading, user, navigate, location.pathname]);
+  }, [loading, user, navigate, returnTo]);
 
   if (loading || !user) {
     return (
@@ -25,7 +26,7 @@ function AuthGuard() {
           <p className="mt-3 text-sm text-muted-foreground">Sign in to continue to this workspace.</p>
           <Link
             to="/login"
-            search={{ redirect: location.pathname }}
+            search={{ redirect: returnTo }}
             className="inline-flex mt-5 rounded-full bg-gold-gradient px-5 py-3 text-sm font-semibold text-[var(--ink)]"
           >
             Continue to sign in

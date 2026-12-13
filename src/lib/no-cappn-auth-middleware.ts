@@ -36,16 +36,16 @@ function accessTokenFromCookie(header: string): string | null {
   }
 }
 
-/** Authenticates No Cappn server actions using the shared ResoFit session cookie
- * or an explicit Bearer token. The caller's JWT remains the authorization source;
- * service-role access is never used to establish the caller's identity.
+/** Authenticate with the same canonical ChatB2K Supabase project used by
+ * production browser auth. The caller JWT remains the authorization source.
  */
 export const requireNoCappnAuth = createMiddleware({ type: "function" }).server(
   async ({ next }) => {
     const request = getRequest();
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+    const url = process.env.CHATB2K_SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const key = process.env.CHATB2K_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
     if (!url || !key) {
+      console.error("[no-cappn-auth] Canonical ChatB2K Supabase URL or publishable key is not configured.");
       throw new Response("No Cappn authentication is not configured.", { status: 500 });
     }
     if (!request?.headers) {
@@ -65,6 +65,7 @@ export const requireNoCappnAuth = createMiddleware({ type: "function" }).server(
     const { data, error } = await supabase.auth.getClaims(token);
     const userId = data?.claims?.sub;
     if (error || typeof userId !== "string" || !userId) {
+      console.error("[no-cappn-auth] Caller token validation failed.", error?.message ?? "Missing subject claim.");
       throw new Response("Unauthorized: session is invalid or expired.", { status: 401 });
     }
     return next({ context: { supabase, userId, claims: data.claims } });
