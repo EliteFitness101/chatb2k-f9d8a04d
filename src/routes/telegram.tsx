@@ -48,6 +48,15 @@ function TelegramOnboardingPage() {
       if (!webApp) return;
       webApp.ready();
       webApp.expand();
+      const launchParam = (
+        new URLSearchParams(window.location.search).get("tgWebAppStartParam") ||
+        new URLSearchParams(window.location.search).get("startapp") ||
+        ""
+      ).trim().toLowerCase();
+      if (launchParam !== "provision") {
+        window.location.replace("/chatb2k");
+        return;
+      }
       setInitData(webApp.initData || "");
     };
     const script = document.createElement("script");
