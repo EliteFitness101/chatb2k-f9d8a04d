@@ -18,7 +18,7 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
     }
 
     const agencyIds = (memberships ?? []).map((m: any) => m.agency_id);
-    if (!agencyIds.length) return { ok: true as const, agencies: [], memberships: [], hosts: [], campaigns: [], eligibleHighlights: [], assets: [] };
+    if (!agencyIds.length) return { ok: true as const, agencies: [], memberships: [], hosts: [], campaigns: [], eligibleHighlights: [], assets: [], trials: [] };
 
     const [agencies, hosts, campaigns, campaignAssets, trials] = await Promise.all([
       db.from("no_cappn_agencies").select("id,name,slug,status,created_at").in("id", agencyIds),
