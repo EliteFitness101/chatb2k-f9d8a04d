@@ -72,10 +72,11 @@ function NoCappnPublicClientExperience() {
         <h2 className="mt-3 font-serif text-3xl sm:text-4xl">Creator growth, built around your goals.</h2>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {services.map(([title, description]) => (
-            <article key={title} className="rounded-2xl border border-white/10 bg-white/[.035] p-5">
-              <h3 className="text-sm font-semibold text-[#e2c990]">{title}</h3>
+            <a key={title} href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" aria-label={`Discuss ${title} with No Cappn on Telegram`} className="group block rounded-2xl border border-white/10 bg-white/[.035] p-5 transition hover:-translate-y-1 hover:border-[#c9a76a]/60 hover:bg-white/[.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e2c990]">
+              <span className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold text-[#e2c990]">{title}</h3><span aria-hidden="true" className="text-[#c9a76a] transition group-hover:translate-x-1">↗</span></span>
               <p className="mt-3 text-xs leading-6 text-white/55">{description}</p>
-            </article>
+              <span className="mt-5 inline-flex text-[10px] font-semibold uppercase tracking-[.18em] text-[#e2c990]">Enquire about this service</span>
+            </a>
           ))}
         </div>
       </section>
@@ -87,11 +88,12 @@ function NoCappnPublicClientExperience() {
         <h2 className="mt-3 font-serif text-3xl sm:text-4xl">A clear process. Your approval at every step.</h2>
         <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stages.map(([number, title, description]) => (
-            <article key={number} className="rounded-2xl border border-white/10 bg-white/[.035] p-5">
-              <span className="font-serif text-2xl text-[#e2c990]">{number}</span>
+            <a key={number} href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" aria-label={`Discuss the ${title} stage with No Cappn`} className="group block rounded-2xl border border-white/10 bg-white/[.035] p-5 transition hover:-translate-y-1 hover:border-[#c9a76a]/60 hover:bg-white/[.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e2c990]">
+              <span className="flex items-center justify-between"><span className="font-serif text-2xl text-[#e2c990]">{number}</span><span aria-hidden="true" className="text-[#c9a76a] transition group-hover:translate-x-1">↗</span></span>
               <h3 className="mt-3 text-sm font-semibold">{title}</h3>
               <p className="mt-2 text-xs leading-6 text-white/55">{description}</p>
-            </article>
+              <span className="mt-5 inline-flex text-[10px] font-semibold uppercase tracking-[.18em] text-[#e2c990]">Discuss this step</span>
+            </a>
           ))}
         </div>
       </section>
