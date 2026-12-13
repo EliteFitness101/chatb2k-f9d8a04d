@@ -22,7 +22,7 @@ export function ProductCard({
   product: Product;
   currency?: "NGN" | "USD";
 }) {
-  const price = currency === "NGN" ? formatNGN(product.ngnMinor) : formatUSD(product.usdMinor);
+  const price = currency === "NGN" ? formatNGN(product.ngnMinor) : product.usdMinor > 0 ? formatUSD(product.usdMinor) : "NGN only";
   const gallery = useGalleryBySlot("products");
   const galleryImg = findGalleryImage(gallery, [product.sku, product.slug, product.title]);
   const brandImg = PRODUCT_IMAGES[product.slug];
