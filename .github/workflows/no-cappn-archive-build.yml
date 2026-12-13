@@ -1,0 +1,31 @@
+name: No Cappn archive panel build verification
+
+on:
+  push:
+    branches:
+      - feat/no-cappn-softie-archive-panel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: no-cappn-archive-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build application and generate TanStack route tree
+        run: npm run build
