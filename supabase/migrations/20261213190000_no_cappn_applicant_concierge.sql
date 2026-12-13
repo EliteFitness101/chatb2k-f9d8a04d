@@ -137,9 +137,14 @@ begin
   do update set hits = public.no_cappn_rate_limits.hits + 1,
                 updated_at = clock_timestamp()
   returning hits into v_hits;
+  -- Opportunistic bounded cleanup: run at most once per 100-second epoch.
+  if mod(extract(epoch from clock_timestamp())::bigint, 100) = 0 then
+    delete from public.no_cappn_rate_limits
+    where updated_at < clock_timestamp() - interval '48 hours';
+  end if;
   return v_hits <= p_limit;
 end;
-$$;
+$;
 revoke all on function public.no_cappn_consume_rate_limit(text, integer, integer) from public, anon, authenticated;
 grant execute on function public.no_cappn_consume_rate_limit(text, integer, integer) to service_role;
 
