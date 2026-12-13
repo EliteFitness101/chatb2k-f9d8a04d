@@ -337,23 +337,47 @@ async function handleClientOnboardingRegister(req: Request) {
   const clientName = typeof body?.clientName === "string" ? body.clientName.trim() : "";
   const niche = typeof body?.niche === "string" ? body.niche.trim() : "";
   const proposedBotUsername = typeof body?.proposedBotUsername === "string" ? body.proposedBotUsername.trim().replace(/^@/, "").toLowerCase() : "";
+  const agencyId = typeof body?.agencyId === "string" ? body.agencyId.trim() : "";
   const initData = typeof body?.initData === "string" ? body.initData : "";
-  if (clientName.length < 2 || clientName.length > 120 || niche.length < 2 || niche.length > 120 || !/^[a-z0-9_]{5,32}bot$/i.test(proposedBotUsername)) {
+  if (clientName.length < 2 || clientName.length > 120 || niche.length < 2 || niche.length > 120 || !/^[a-z0-9_]{5,32}bot$/i.test(proposedBotUsername) || (agencyId && !/^[0-9a-f-]{36}$/i.test(agencyId))) {
     return json({ ok: false, error: "Enter a valid client name, business niche, and bot username ending in bot." }, 400);
   }
   try {
     const { user, authDate } = await verifyTelegramInitData(initData, MASTER_TOKEN);
-    const { data: admin, error: adminError } = await db.from("chatb2k_telegram_admins")
-      .select("telegram_user_id, role_code, status").eq("telegram_user_id", user.id)
-      .eq("status", "active").maybeSingle();
-    if (adminError || !admin || admin.role_code !== "super_admin") {
-      return json({ ok: false, error: "This Telegram account is not authorized to register managed client bots." }, 403);
+    if (agencyId) {
+      const actor = await authenticatedUser(req);
+      if (!actor) return json({ ok: false, error: "Sign in to your No Cappn agency account before registering its recruitment bot." }, 401);
+      const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
+        .select("role").eq("agency_id", agencyId).eq("user_id", actor.id)
+        .eq("status", "active").in("role", ["owner", "admin"]).maybeSingle();
+      if (membershipError || !membership) return json({ ok: false, error: "Active No Cappn agency owner or administrator permission is required." }, 403);
+      const { data: agency, error: agencyError } = await db.from("no_cappn_agencies")
+        .select("id").eq("id", agencyId).eq("status", "active").maybeSingle();
+      if (agencyError || !agency) return json({ ok: false, error: "Active No Cappn agency not found." }, 404);
+      const { data: existingIdentity, error: existingIdentityError } = await db.from("no_cappn_telegram_identities")
+        .select("user_id").eq("telegram_user_id", user.id).maybeSingle();
+      if (existingIdentityError) throw new Error("TELEGRAM_IDENTITY_LOOKUP_FAILED");
+      if (existingIdentity && existingIdentity.user_id !== actor.id) return json({ ok: false, error: "This Telegram identity is already linked to another account." }, 409);
+      const { error: identityWriteError } = await db.from("no_cappn_telegram_identities").upsert({
+        user_id: actor.id, telegram_user_id: user.id, telegram_username: user.username ?? null,
+        linked_at: new Date().toISOString(), last_verified_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (identityWriteError) throw new Error("TELEGRAM_IDENTITY_LINK_FAILED");
+    } else {
+      const { data: admin, error: adminError } = await db.from("chatb2k_telegram_admins")
+        .select("telegram_user_id, role_code, status").eq("telegram_user_id", user.id)
+        .eq("status", "active").maybeSingle();
+      if (adminError || !admin || admin.role_code !== "super_admin") {
+        return json({ ok: false, error: "This Telegram account is not authorized to register managed client bots." }, 403);
+      }
     }
     const manager = await telegram("getMe", {});
     const managerPermissionEnabled = manager?.can_manage_bots === true;
-    const { data: existing, error: existingError } = await db.from("client_bot_provisioning_jobs")
+    let existingQuery = db.from("client_bot_provisioning_jobs")
       .select("id, status").eq("requested_by_telegram_id", user.id)
-      .ilike("proposed_bot_username", proposedBotUsername).eq("status", "requested")
+      .ilike("proposed_bot_username", proposedBotUsername).eq("status", "requested");
+    existingQuery = agencyId ? existingQuery.eq("agency_id", agencyId) : existingQuery.is("agency_id", null);
+    const { data: existing, error: existingError } = await existingQuery
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (existingError) throw new Error("Could not check existing onboarding requests.");
     let requestId = existing?.id ?? null;
@@ -361,11 +385,12 @@ async function handleClientOnboardingRegister(req: Request) {
       const { data: inserted, error: insertError } = await db.from("client_bot_provisioning_jobs").insert({
         idempotency_key: "telegram-client-request:" + crypto.randomUUID(),
         requested_by_telegram_id: user.id,
+        agency_id: agencyId || null,
         client_name: clientName,
         niche,
         proposed_bot_username: proposedBotUsername,
         status: "requested",
-        metadata: { source: "chatb2k_telegram_mini_app", requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot", manager_permission_enabled_at_request: managerPermissionEnabled, manager_permission_checked_at: new Date().toISOString() },
+        metadata: { source: "chatb2k_telegram_mini_app", agency_id: agencyId || null, requested_by_admin_telegram_id: user.id, requester_username: user.username ?? null, telegram_auth_date: authDate, manager_bot: "ChatB2K_bot", manager_permission_enabled_at_request: managerPermissionEnabled, manager_permission_checked_at: new Date().toISOString() },
       }).select("id").single();
       if (insertError || !inserted) {
         if (String(insertError?.code) === "23505") return json({ ok: false, error: "That bot username already has a pending onboarding request." }, 409);
@@ -389,11 +414,12 @@ async function handleManagedBot(update: Record<string, unknown>) {
   const botId = Number(bot.id);
   const ownerId = Number(owner?.id ?? 0) || null;
   const username = typeof bot.username === "string" ? bot.username.replace(/^@/, "").toLowerCase() : null;
-  let pendingRequest: { idempotency_key: string; client_name: string; niche: string | null } | null = null;
+  let pendingRequest: { idempotency_key: string; client_name: string; niche: string | null; agency_id: string | null; requested_by_telegram_id: number } | null = null;
   if (ownerId && username) {
     const { data, error } = await db!.from("client_bot_provisioning_jobs")
-      .select("idempotency_key, client_name, niche, requested_by_telegram_id")
+      .select("idempotency_key, client_name, niche, agency_id, requested_by_telegram_id")
       .eq("proposed_bot_username", username)
+      .eq("requested_by_telegram_id", ownerId)
       .eq("status", "requested")
       .order("created_at", { ascending: false })
       .limit(1)
@@ -440,6 +466,7 @@ async function handleManagedBot(update: Record<string, unknown>) {
   const { data: registryRow, error: registryError } = await db!.from("client_bot_registry").upsert({
     bot_id: botId,
     bot_username: username,
+    agency_id: pendingRequest?.agency_id ?? null,
     client_name: registeredClientName,
     owner_telegram_id: ownerId,
     bot_token_secret_ref: secretName,
@@ -455,10 +482,11 @@ async function handleManagedBot(update: Record<string, unknown>) {
   const jobWrite = pendingRequest
     ? await db!.from("client_bot_provisioning_jobs").update({
         managed_bot_id: botId,
+        agency_id: pendingRequest.agency_id,
         status: "vault_stored",
         bot_registry_id: registryRow.id,
         requested_by_telegram_id: ownerId,
-        metadata: { source: "telegram_managed_bot_update", requested_by_admin_telegram_id: pendingRequest.requested_by_telegram_id, owner_telegram_id: ownerId, vault_secret_ref: secretName, niche: pendingRequest.niche },
+        metadata: { source: "telegram_managed_bot_update", agency_id: pendingRequest.agency_id, requested_by_admin_telegram_id: pendingRequest.requested_by_telegram_id, owner_telegram_id: ownerId, vault_secret_ref: secretName, niche: pendingRequest.niche },
         updated_at: jobTimestamp,
       }).eq("idempotency_key", jobIdempotencyKey)
     : await db!.from("client_bot_provisioning_jobs").upsert({
@@ -663,7 +691,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[0-9]{1,20}$/.test(childBotIdParam)) return json({ ok: false, error: "INVALID_MANAGED_BOT_ID" }, 400);
     const childBotId = Number(childBotIdParam);
     const { data: child, error: childLookupError } = await db.from("client_bot_registry")
-      .select("bot_id, bot_token_secret_ref, webhook_secret_ref, lifecycle_status")
+      .select("id, bot_id, agency_id, owner_telegram_id, bot_username, managed_by_master, bot_token_secret_ref, webhook_secret_ref, lifecycle_status")
       .eq("bot_id", childBotId).eq("managed_by_master", true).maybeSingle();
     if (childLookupError || !child || !["active","suspended"].includes(String(child.lifecycle_status)) || !child.bot_token_secret_ref || !child.webhook_secret_ref) {
       return json({ ok: false, error: "MANAGED_BOT_NOT_ACTIVE" }, 404);
@@ -716,11 +744,60 @@ Deno.serve(async (req: Request) => {
         let replyText = "";
         let replyMarkup: Record<string, unknown> | undefined;
         if (isPaused && !["/resume","/status","/help","/start"].includes(command)) {
-          replyText = "ResoFlex Command is paused. An authorized administrator can restore service with /resume.";
+          replyText = "This managed bot is paused. An authorized administrator can restore service with /resume.";
+        } else if (command === "/connect") {
+          if (!child.agency_id || !child.managed_by_master || !["group","supergroup"].includes(String(childUpdate.message.chat?.type))) {
+            replyText = "This bot is not configured for a No Cappn recruitment group. Add it to the client’s group and retry there.";
+          } else {
+            const { data: identity, error: identityError } = await db.from("no_cappn_telegram_identities")
+              .select("user_id").eq("telegram_user_id", senderId).maybeSingle();
+            const { data: membership, error: membershipError } = identity?.user_id
+              ? await db.from("no_cappn_agency_memberships").select("role").eq("agency_id", child.agency_id)
+                  .eq("user_id", identity.user_id).eq("status", "active").in("role", ["owner","admin"]).maybeSingle()
+              : { data: null, error: null };
+            const [botMember, senderMember] = await Promise.all([
+              telegram("getChatMember", { chat_id: chatId, user_id: childBotId }, childToken),
+              telegram("getChatMember", { chat_id: chatId, user_id: senderId }, childToken)
+            ]);
+            const botIsAdmin = ["administrator","creator"].includes(String(botMember?.status));
+            const senderIsAdmin = ["administrator","creator"].includes(String(senderMember?.status));
+            if (identityError || membershipError || !identity?.user_id || !membership || !senderIsAdmin || !botIsAdmin) {
+              replyText = "Connection not approved. The command must be sent by a linked No Cappn agency owner/admin, and this bot must be an administrator in the group.";
+            } else {
+              const { data: existingDestination, error: destinationLookupError } = await db.from("social_destinations")
+                .select("id,auth_secret_ref,metadata").eq("provider", "telegram").eq("platform", "telegram")
+                .eq("external_channel_id", String(chatId)).maybeSingle();
+              if (destinationLookupError) throw new Error("TELEGRAM_DESTINATION_LOOKUP_FAILED");
+              if (existingDestination && existingDestination.auth_secret_ref && existingDestination.auth_secret_ref !== child.bot_token_secret_ref) {
+                replyText = "This Telegram group is already registered to another bot. No changes were made.";
+              } else {
+                const now = new Date().toISOString();
+                const { data: destination, error: destinationWriteError } = await db.from("social_destinations").upsert({
+                  provider: "telegram", platform: "telegram", external_channel_id: String(chatId),
+                  display_name: String(childUpdate.message.chat?.title || "No Cappn recruitment group"),
+                  active: true, auth_secret_ref: child.bot_token_secret_ref,
+                  capabilities: { image: true, video: true, text: true },
+                  metadata: { verification_state: "verified", agency_id: child.agency_id, managed_bot_registry_id: child.id,
+                    bot_username: child.bot_username, chat_type: childUpdate.message.chat?.type, verification_method: "telegram_getChatMember" },
+                  last_verified_at: now, updated_at: now
+                }, { onConflict: "provider,platform,external_channel_id" }).select("id").single();
+                if (destinationWriteError || !destination) throw new Error("TELEGRAM_DESTINATION_REGISTER_FAILED");
+                const { error: mappingWriteError } = await db.from("no_cappn_telegram_destinations").upsert({
+                  agency_id: child.agency_id, social_destination_id: destination.id, managed_bot_registry_id: child.id,
+                  owner_user_id: identity.user_id, telegram_chat_id: chatId, status: "active",
+                  verified_at: now, verified_by_user_id: identity.user_id,
+                  metadata: { verified_by_telegram_id: senderId, group_title: childUpdate.message.chat?.title ?? null }
+                }, { onConflict: "agency_id,social_destination_id,telegram_chat_id" });
+                if (mappingWriteError) throw new Error("NO_CAPPN_TELEGRAM_MAPPING_WRITE_FAILED");
+                replyText = "No Cappn recruitment group connected. This group is now an agency-scoped Telegram destination for approved campaign content.";
+              }
+            }
+          }
         } else if (command === "/start" || command === "/help") {
           await telegram("setMyCommands", { commands: [
             { command: "start", description: "Start Coach B2K" },
             { command: "help", description: "Show available commands" },
+            { command: "connect", description: "Connect this group to the No Cappn agency" },
             { command: "buy", description: "Buy ResoFit digital plans and coaching" },
             { command: "status", description: "Bot production status" },
             { command: "revenue", description: "Verified payment summary" },
