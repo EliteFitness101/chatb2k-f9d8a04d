@@ -136,6 +136,8 @@ function ChatB2KPage() {
   const [step, setStep] = useState(0);
   const [result, setResult] = useState<Recommendation | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [telegramSession, setTelegramSession] = useState<TelegramSession | null>(null);
   const submit = useServerFn(submitAssessment);
 
@@ -215,6 +217,7 @@ function ChatB2KPage() {
     setResult(recommend(input));
     setStage("result");
     setSaving(true);
+    setSaveError(null);
     try {
       const { rsid } = getAttribution();
       const res = await submit({
@@ -222,12 +225,15 @@ function ChatB2KPage() {
           rsid,
           anon_id: rsid || null,
           session_id: getSessionId() || null,
+          health_profile_consent: true,
+          telegram_init_data: window.Telegram?.WebApp?.initData?.trim() || null,
           answers: input,
         },
       });
       if (res?.recommendation) setResult(res.recommendation);
-    } catch {
-      /* recommendation already computed client-side */
+      else throw new Error("Profile persistence was not confirmed.");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Your profile could not be saved. Please retry.");
     } finally {
       setSaving(false);
     }
@@ -288,7 +294,24 @@ function ChatB2KPage() {
               programme, the equipment that fits your space, a nutrition protocol and — where it is
               warranted — a coaching membership. Every recommendation carries a confidence score.
             </p>
-            <button type="button" onClick={() => setStage("assessment")} className="mt-8 px-6 py-3 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold">
+            <label className="mt-6 flex items-start gap-3 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={consentAccepted}
+                onChange={(event) => setConsentAccepted(event.target.checked)}
+                className="mt-1 accent-[var(--gold)]"
+              />
+              <span>
+                I consent to ResoFlex storing and using these fitness and health-profile answers
+                to personalize my recommendations and order journey. I can request deletion later.
+              </span>
+            </label>
+            <button
+              type="button"
+              disabled={!consentAccepted || telegramSession?.status === "failed"}
+              onClick={() => setStage("assessment")}
+              className="mt-8 px-6 py-3 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+            >
               Begin assessment →
             </button>
           </div>
@@ -313,7 +336,7 @@ function ChatB2KPage() {
             {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className="mt-8 text-sm text-muted-foreground hover:text-gold">← Back</button>}
           </div>
         )}
-        {stage === "result" && result && <ResultPanel result={result} answers={answers as AssessmentInput} saving={saving} onRestart={restart} />}
+        {stage === "result" && result && <ResultPanel result={result} answers={answers as AssessmentInput} saving={saving} saveError={saveError} onRestart={restart} />}
       </section>
     </SiteShell>
   );
@@ -331,7 +354,7 @@ function JourneyTimeline({ activeIndex }: { activeIndex: number }) {
   );
 }
 
-function ResultPanel({ result, answers, saving, onRestart }: { result: Recommendation; answers: AssessmentInput; saving: boolean; onRestart: () => void }) {
+function ResultPanel({ result, answers, saving, saveError, onRestart }: { result: Recommendation; answers: AssessmentInput; saving: boolean; saveError: string | null; onRestart: () => void }) {
   const primary = productBySku(result.primary_program_sku);
   const cart = result.ranked_skus.map((sku) => productBySku(sku)).filter(Boolean);
   const crypto = cryptoEligible(result.subtotal_ngn_minor, "NGN", FALLBACK_ROUTE.cryptoThresholdMinor);
@@ -359,12 +382,21 @@ function ResultPanel({ result, answers, saving, onRestart }: { result: Recommend
         <p className="text-sm text-muted-foreground mt-2">{primary?.description ?? "Your primary protocol."}</p>
         <div className="mt-6 grid sm:grid-cols-2 gap-3">
           {cart.map((p) => p && (
+            {saveError ? (
+              <div key={p.sku} className="glass rounded-sm p-4 opacity-60" aria-disabled="true">
+                <div className="text-xs tracking-widest uppercase text-gold">{p.category}</div>
+                <div className="font-display mt-1">{p.title}</div>
+                <div className="text-sm mt-2">{formatNGN(p.ngnMinor)}</div>
+                <div className="text-xs text-muted-foreground mt-2">Checkout paused until profile saving is verified.</div>
+              </div>
+            ) : (
             <Link key={p.sku} to="/checkout" search={{ sku: p.sku }} className="glass rounded-sm p-4 hover:border-[var(--gold)] transition">
               <div className="text-xs tracking-widest uppercase text-gold">{p.category}</div>
               <div className="font-display mt-1">{p.title}</div>
               <div className="text-sm mt-2">{formatNGN(p.ngnMinor)}</div>
               <div className="text-xs text-muted-foreground mt-2">Continue to checkout →</div>
             </Link>
+            )}
           ))}
         </div>
         {crypto && (
@@ -373,6 +405,7 @@ function ResultPanel({ result, answers, saving, onRestart }: { result: Recommend
         <button type="button" onClick={onRestart} className="mt-6 text-sm text-muted-foreground hover:text-gold">Retake assessment</button>
       </div>
       {saving && <div className="text-xs text-muted-foreground text-center">Saving your intelligence profile…</div>}
+      {saveError && <div role="alert" className="glass rounded-sm border border-amber-500/40 p-4 text-sm text-amber-200">{saveError} Checkout remains paused until the profile is securely saved.</div>}
     </div>
   );
 }
