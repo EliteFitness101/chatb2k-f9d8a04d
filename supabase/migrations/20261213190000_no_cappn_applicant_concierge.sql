@@ -144,7 +144,7 @@ begin
   end if;
   return v_hits <= p_limit;
 end;
-$;
+$$;
 revoke all on function public.no_cappn_consume_rate_limit(text, integer, integer) from public, anon, authenticated;
 grant execute on function public.no_cappn_consume_rate_limit(text, integer, integer) to service_role;
 
