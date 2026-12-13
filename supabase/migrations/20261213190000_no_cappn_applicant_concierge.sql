@@ -97,3 +97,51 @@ comment on table public.no_cappn_applicant_messages is
   'Persistent No Cappn concierge transcript. Provider is ChatB2K; messages are scoped to agency and applicant.';
 comment on table public.no_cappn_applicant_followups is
   'Consent-gated follow-up queue. Dispatchers must re-check channel opt-in at send time.';
+
+
+-- Atomic server-side fixed-window rate limiting for public intake and chat.
+-- Keys are SHA-256 digests; raw client IPs and applicant identifiers are not stored.
+create table if not exists public.no_cappn_rate_limits (
+  bucket_key text not null check (length(bucket_key) = 64),
+  window_start bigint not null,
+  hits integer not null default 0 check (hits >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (bucket_key, window_start)
+);
+alter table public.no_cappn_rate_limits enable row level security;
+revoke all on public.no_cappn_rate_limits from public, anon, authenticated;
+grant all on public.no_cappn_rate_limits to service_role;
+
+create or replace function public.no_cappn_consume_rate_limit(
+  p_bucket_key text,
+  p_window_seconds integer,
+  p_limit integer
+) returns boolean
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+declare
+  v_window_start bigint;
+  v_hits integer;
+begin
+  if p_bucket_key is null or length(p_bucket_key) <> 64
+     or p_window_seconds < 60 or p_window_seconds > 86400
+     or p_limit < 1 or p_limit > 100 then
+    raise exception 'invalid_rate_limit_arguments';
+  end if;
+  v_window_start := floor(extract(epoch from clock_timestamp()) / p_window_seconds)::bigint * p_window_seconds;
+  insert into public.no_cappn_rate_limits (bucket_key, window_start, hits, updated_at)
+  values (p_bucket_key, v_window_start, 1, clock_timestamp())
+  on conflict (bucket_key, window_start)
+  do update set hits = public.no_cappn_rate_limits.hits + 1,
+                updated_at = clock_timestamp()
+  returning hits into v_hits;
+  return v_hits <= p_limit;
+end;
+$$;
+revoke all on function public.no_cappn_consume_rate_limit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.no_cappn_consume_rate_limit(text, integer, integer) to service_role;
+
+comment on table public.no_cappn_rate_limits is
+  'Hashed fixed-window abuse-control buckets for No Cappn public concierge; raw IPs are never stored.';
