@@ -224,7 +224,7 @@ function NoCappnCommandCenter() {
           <div>
             <p className="text-sm font-medium">Agency tenancy exists; host and campaign activation is pending.</p>
             <p className="text-xs text-muted-foreground mt-1">
-              This route is restricted to ResoFit content operators. Agency host mappings and campaign assets are tenant-scoped. Host ownership must be verified with HTTPS evidence before campaign use. The shared BIGO registry remains operator-managed; this workspace now surfaces persisted capture, archive, approval and publish receipts separately.
+              Host and campaign activation requires verified ownership, cleared rights and approval.
             </p>
           </div>
         </div>
@@ -243,8 +243,9 @@ function NoCappnCommandCenter() {
       <NoCappnAdminPerformancePanel />
       <NoCappnAffiliateRevenuePanel />
 
-      <Panel title="End-to-end production architecture">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <details className={panelClass + " p-4"}>
+        <summary className="cursor-pointer text-sm font-medium">Workflow diagnostics</summary>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {stages.map((stage, index) => {
             const Icon = stage.icon;
             return (
@@ -259,7 +260,7 @@ function NoCappnCommandCenter() {
             );
           })}
         </div>
-      </Panel>
+      </details>
 
       <div className="grid xl:grid-cols-2 gap-6">
         <Panel title="Recent BIGO highlights">
@@ -329,7 +330,7 @@ function NoCappnCommandCenter() {
           <button type="button" onClick={generateDraft} disabled={!selected} className="inline-flex items-center gap-2 rounded-sm bg-gold-gradient px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--ink)] disabled:opacity-40">
             <Sparkles className="h-4 w-4" /> Generate creative draft
           </button>
-          <span className="text-[10px] text-muted-foreground">Only rights + QA-cleared assets · local preview only</span>
+          <span className="text-[10px] text-muted-foreground">Cleared assets only</span>
         </div>
         {draft ? (
           <div className="mt-5 rounded-sm border border-[var(--glass-border)] bg-[var(--ink)] p-4">
@@ -340,24 +341,22 @@ function NoCappnCommandCenter() {
             <pre className="whitespace-pre-wrap font-sans text-sm leading-6 mt-3">{draft}</pre>
           </div>
         ) : null}
-        <div className="mt-5 border-t border-[var(--glass-border)] pt-4 flex items-start gap-3">
-          <ShieldCheck className="h-4 w-4 text-gold mt-0.5 shrink-0" />
-          <p className="text-xs text-muted-foreground">
-            Campaign persistence and automation remain gated until agency tenancy, agency-to-host authorization, per-asset commercial rights,
-            technical QA, approval records and publishing receipts are linked. The existing publisher remains the only publishing path.
-          </p>
+        <div className="mt-5 border-t border-[var(--glass-border)] pt-4 flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-gold shrink-0" />
+          <p className="text-xs text-muted-foreground">Drafts do not publish. Existing approval and publishing controls remain unchanged.</p>
         </div>
       </Panel>
 
       {data.errors.length ? (
-        <Panel title="Data-source exceptions">
-          <ul className="space-y-2 text-xs text-muted-foreground">
+        <details className={panelClass + " p-4"}>
+          <summary className="cursor-pointer text-sm font-medium">Data diagnostics ({data.errors.length})</summary>
+          <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
             {data.errors.map((e) => <li key={e.source}><strong>{e.source}:</strong> {e.message}</li>)}
           </ul>
-        </Panel>
+        </details>
       ) : null}
 
-      <p className="text-[10px] text-muted-foreground">Source refresh: {new Date(data.generated_at).toLocaleString()} · UI refreshed {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : "—"}. Live Supabase records refresh every 60 seconds. Host authorization and asset-review actions persist operator decisions; creative generation remains a local preview.</p>
+      <p className="text-[10px] text-muted-foreground">Updated {new Date(data.generated_at).toLocaleString()} · auto-refresh 60 sec</p>
     </div>
   );
 }
