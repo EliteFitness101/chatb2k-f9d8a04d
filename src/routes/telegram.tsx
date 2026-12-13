@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createTelegramClientOnboardingRequest } from "@/lib/telegram-client-onboarding.functions";
+import { useAuth } from "@/hooks/use-auth";
 
 declare global {
   interface Window {
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/telegram")({
 });
 
 function TelegramOnboardingPage() {
+  const { session } = useAuth();
   const submitRequest = useServerFn(createTelegramClientOnboardingRequest);
   const [clientName, setClientName] = useState("");
   const [niche, setNiche] = useState("");
@@ -62,7 +64,7 @@ function TelegramOnboardingPage() {
     setError("");
     setRequest(null);
     try {
-      const result = await submitRequest({ data: { initData, clientName, niche, proposedBotUsername: username, ...(agencyId ? { agencyId } : {}) } });
+      const result = await submitRequest({ data: { initData, clientName, niche, proposedBotUsername: username, ...(agencyId ? { agencyId, sessionToken: session?.access_token ?? "" } : {}) } });
       if (!result.ok) throw new Error(result.error);
       setRequest({ requestId: result.requestId, status: result.status, telegramCreateUrl: result.telegramCreateUrl, managerPermissionEnabled: result.managerPermissionEnabled === true });
     } catch (err) {
@@ -97,7 +99,7 @@ function TelegramOnboardingPage() {
         <div className="text-[10px] uppercase tracking-[0.35em] text-gold">ChatB2K101 · Managed services</div>
         <h1 className="mt-4 font-display text-4xl sm:text-5xl">Client bot onboarding.</h1>
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-          Register the client first. ChatB2K validates the signed Telegram identity and administrator access, persists the request, then opens Telegram’s native managed-bot creation flow.
+          For No Cappn, open this page from the agency workspace while signed in to the agency-owner account. ChatB2K verifies the account's agency role and signed Telegram identity, then records the bot request against that agency. The client must complete Telegram’s native managed-bot creation from their own Telegram account.
           BotFather captures show Bot Management Mode enabled for @ChatB2K_bot. Telegram’s Bot API must also acknowledge that permission before managed-bot creation can complete.
           The bot becomes active only after Telegram sends its managed-bot confirmation and the master webhook verifies its credentials.
         </p>
