@@ -10,7 +10,10 @@ function AuthGuard() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const returnTo = location.pathname + location.searchStr + location.hash;
+  // URL fragments are never sent in HTTP requests, so recover the browser fragment
+  // during client rendering when the router location was initialized by SSR.
+  const browserHash = typeof window !== "undefined" ? window.location.hash : "";
+  const returnTo = location.pathname + location.searchStr + (location.hash || browserHash);
 
   useEffect(() => {
     if (!loading && !user) {
