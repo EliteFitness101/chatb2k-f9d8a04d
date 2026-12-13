@@ -33,7 +33,7 @@ function normalizeAuthRedirect(value?: string): string {
     }
     if (parsed.origin !== "https://chatb2k.invalid") return fallback;
 
-    if (parsed.pathname.replace(/\\/+$/, "") === "/login") {
+    if (parsed.pathname === "/login" || parsed.pathname === "/login/") {
       const nested = parsed.searchParams.get("redirect");
       if (!nested) return fallback;
       candidate = nested;
