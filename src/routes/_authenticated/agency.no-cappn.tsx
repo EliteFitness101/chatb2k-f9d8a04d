@@ -64,7 +64,7 @@ function NoCappnAgencyWorkspace() {
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get("buffer");
     if (!status) return;
-    if (status === "connected") toast.success("Buffer connected. TikTok and YouTube channel status has been synchronized.");
+    if (status === "connected") toast.success("Buffer connected. TikTok, YouTube, Instagram and Facebook channel status has been synchronized.");
     else if (status === "cancelled") toast.message("Buffer connection was cancelled.");
     else toast.error("Buffer could not be connected. Reopen Connect your Buffer account and try again.");
     window.history.replaceState(null, "", window.location.pathname);
@@ -296,7 +296,7 @@ function NoCappnAgencyWorkspace() {
           <h2 className="mt-1 text-lg font-semibold">New to Buffer, or need to sign in?</h2>
           <p className="mt-1 text-sm text-muted-foreground">Join Buffer through the Elite Media referral link, or sign in to your existing Buffer account.</p>
         </div>
-        <a href="https://buffer.com/join/6e25d93399cb928882626a02b149cf755a2556e4723364c4c86ffe63fa6d0fcb" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Join or log in to Buffer ↗</a>
+        <a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Open Buffer ↗</a>
       </section>
 
       <section id="plans" className="rounded-[1.6rem] border border-gold/20 bg-[linear-gradient(145deg,rgba(24,22,19,0.72),rgba(10,10,12,0.88))] p-6 shadow-[0_18px_55px_rgba(0,0,0,0.22)] sm:p-8">
@@ -304,7 +304,7 @@ function NoCappnAgencyWorkspace() {
           <div>
             <p className="text-[10px] uppercase tracking-[0.3em] text-gold">ResoFit · Secure billing</p>
             <h2 className="mt-2 text-xl font-semibold">Choose your service level</h2>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Payments are handled through the existing Elite checkout and Paystack flow. Agency plans begin with a consultation and written proposal; no agency charge is taken before the scope and fee are accepted.</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">No Cappn service fee: $99/month after the free seven-day pilot. Setup fee: $0. The pilot does not auto-convert or charge the client. Buffer is billed directly to the client by Buffer; no social-account connection is required before the client accepts these terms.</p>
           </div>
         </div>
 
@@ -357,7 +357,7 @@ function NoCappnAgencyWorkspace() {
             <a href="https://elite.resofit.fit/checkout?offer=agency-production-retainer" target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-full border border-[var(--glass-border)] px-4 py-2 text-sm font-semibold">Request proposal</a>
           </article>
         </div>
-        <p className="mt-4 text-xs leading-5 text-muted-foreground">Buffer and any optional third-party subscriptions are separate and billed by their providers; the exact plan and total must be confirmed before activation. No Cappn does not currently initiate an automatic paid conversion from the seven-day pilot. Cancellation, renewal date and any refund treatment must be stated in the client agreement before the first paid invoice. The final NGN amount is confirmed at checkout.</p>
+        <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.05] p-4 text-xs leading-5 text-white/75"><p className="font-semibold text-gold">Full monthly cost for four channels</p><p className="mt-1">Buffer Free supports up to three channels, so it cannot cover all four requested platforms. Buffer Essentials at $6/channel/month is approximately $24/month for four channels (one Buffer user). Buffer Team at $12/channel/month is approximately $48/month for four channels and includes team seats, permissions and approval workflows. Recommended Team total: $99 No Cappn service + $48 Buffer = <strong>$147/month</strong>. Essentials total: $123/month. Buffer bills the client directly; taxes, FX and additional channels are extra.</p><p className="mt-3"><strong>No Cappn setup fee:</strong> $0. <strong>Trial:</strong> seven days at $0, no automatic conversion. <strong>Cancellation:</strong> cancel the No Cappn monthly service at any time before the next renewal; no cancellation penalty. Access continues through the paid period. Buffer is a separate subscription that the client can manage or cancel directly; annual Buffer billing, if chosen, remains subject to Buffer’s own terms.</p><p className="mt-3"><strong>Commercial benefit:</strong> the agreed $99 service fee is No Cappn/ResoFit’s revenue. No percentage of BIGO gifts, creator earnings or recruitment commissions is taken under this package. The client owns the connected social accounts and Buffer workspace and may revoke access. The client retains ownership of supplied recordings and approved deliverables; No Cappn receives only the limited permission needed to edit and publish for the agreed campaign. No reuse outside that scope.</p><p className="mt-3"><strong>Recruitment and engagement:</strong> the package includes recruitment enquiry capture, basic qualification and follow-up tracking. Automated Telegram bot intake starts only after the client’s bot is provisioned and authorized. Social comment/DM moderation is not included in the $99 package; Buffer Community can be used directly for supported Facebook/Instagram engagement, while ManyChat requires its own client account and separate authorization.</p></div>
       </section>
 
       {!agencies.length ? (
@@ -384,7 +384,7 @@ function NoCappnAgencyWorkspace() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-lg font-semibold">Connect your Buffer account</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Authorize your own Buffer workspace. No Cappn will sync your TikTok and YouTube channels for campaign publishing.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Authorize your own Buffer workspace. No Cappn will sync TikTok, YouTube, Instagram Business/Creator accounts and Facebook Pages. Instagram personal profiles and Facebook Groups may require notification publishing.</p>
                 </div>
                 <a href={`/api/buffer/oauth/start?agency_id=${encodeURIComponent(activeAgencyId)}`} aria-label="Connect this agency to its own Buffer account" className="inline-flex items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Connect your Buffer account</a>
               </div>
@@ -409,7 +409,7 @@ function NoCappnAgencyWorkspace() {
                   {hosts.map((h) => <option key={h.id} value={h.id}>Verified source · {h.source_id.slice(0, 8)}</option>)}
                 </select>
                 <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
-                  <option value="tiktok">TikTok</option><option value="youtube">YouTube</option>
+                  <option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="instagram">Instagram</option><option value="facebook">Facebook Page</option>
                 </select>
                 <input required type="url" value={applicationUrl} onChange={(e) => setApplicationUrl(e.target.value)} placeholder="HTTPS application URL" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
                 <button disabled={busy || !hosts.length} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Saving…" : "Save campaign draft"}</button>
