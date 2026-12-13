@@ -1032,7 +1032,7 @@ Deno.serve(async (req: Request) => {
         await telegram("sendMessage", {
           chat_id: chatId,
           text: "Client bot onboarding is managed through Telegram's native managed-bot confirmation flow. Submit the client name and niche in the ChatB2K dashboard; token retrieval and registry provisioning begin only after Telegram confirms bot creation.",
-          reply_markup: { inline_keyboard: [[{ text: "Open client provisioning", web_app: { url: "https://chatb2k.resofit.fit/telegram" } }]] },
+          reply_markup: { inline_keyboard: [[{ text: "Open client provisioning", web_app: { url: "https://chatb2k.resofit.fit/telegram?startapp=provision" } }]] },
         });
       } else if (command === "/buy" || command === "/order") {
         const offer = requestedSalesOffer(messageText);
@@ -1089,7 +1089,7 @@ Deno.serve(async (req: Request) => {
         await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Opening ChatB2K client provisioning." });
         const chatId = callback.message?.chat?.id;
         if (chatId && callback.data === "provision_new") {
-          await telegram("sendMessage", { chat_id: Number(chatId), text: "Open the ChatB2K dashboard to register the client and begin the managed-bot confirmation flow: https://chatb2k.resofit.fit/telegram" });
+          await telegram("sendMessage", { chat_id: Number(chatId), text: "Open the ChatB2K dashboard to register the client and begin the managed-bot confirmation flow: https://chatb2k.resofit.fit/telegram?startapp=provision" });
         }
       }
     }
