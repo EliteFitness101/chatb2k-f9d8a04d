@@ -21,7 +21,7 @@ function LoginPage() {
   const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
   const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
   const product = isNoCappn
-    ? { eyebrow: "No Cappn · Agency Access", signin: "Welcome to your agency workspace.", signup: "Create your agency access.", description: "Sign in or create your operator account to continue to No Cappn.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
+    ? { eyebrow: "No Cappn · Client Access", signin: "Welcome to your No Cappn workspace.", signup: "Start your seven-day pilot.", description: "Create a secure No Cappn client account to onboard your agency. No ResoFit membership, XP or wellness profile is required.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
     : isEnterprise
       ? { eyebrow: "ResoFlex Enterprise", signin: "Operator sign in.", signup: "Request operator access.", description: "Secure access for authorized ResoFlex Enterprise operators.", reset: "Reset your ResoFlex operator password.", home: "Return to ResoFlex" }
       : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
@@ -140,7 +140,7 @@ function LoginPage() {
       <section className="mx-auto max-w-md px-4 sm:px-6 pt-12 pb-20">
         <SectionHeading eyebrow={product.eyebrow} title={title} sub={description} />
         <div className="mt-8 glass rounded-md p-6 space-y-4">
-          {mode === "signin" && (
+          {mode === "signin" && !isNoCappn && (
             <>
               <button
                 type="button"
