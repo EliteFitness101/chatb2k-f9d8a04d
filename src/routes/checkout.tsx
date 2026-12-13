@@ -96,7 +96,8 @@ function CheckoutPage() {
   }, [product]);
 
   const isNG = geo?.currency === "NGN";
-  const price = isNG ? formatNGN(product.ngnMinor) : formatUSD(product.usdMinor);
+  const usdAvailable = product.usdMinor > 0;
+  const price = isNG || !usdAvailable ? formatNGN(product.ngnMinor) : formatUSD(product.usdMinor);
   // High-ticket trigger: crypto settlement is unlocked at or above ₦380,000.
   const HIGH_TICKET_MINOR = 38_000_000;
   const isHighTicket = product.ngnMinor >= HIGH_TICKET_MINOR;
@@ -143,7 +144,7 @@ function CheckoutPage() {
                 })
               }
             />
-            <RailButton
+            {usdAvailable && <RailButton
               to="/shopify"
               label="Shopify"
               note="USD / GBP / EUR"
@@ -158,7 +159,7 @@ function CheckoutPage() {
                   variant: "shopify",
                 })
               }
-            />
+            />}
             {isHighTicket && (
               <RailButton
                 to="/crypto"
