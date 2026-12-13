@@ -11,7 +11,7 @@ import { pageMeta } from "@/lib/site-meta";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (s) => z.object({ redirect: z.string().optional(), signup: z.enum(["1"]).optional() }).parse(s),
-  head: () => ({ meta: pageMeta({ title: "Sign in", description: "Access your ResoFlex dashboard." }) }),
+  head: () => ({ meta: pageMeta({ title: "Secure Account Access", description: "Sign in or create an account to continue to your requested workspace." }) }),
   component: LoginPage,
 });
 
@@ -36,6 +36,15 @@ function LoginPage() {
   const [err, setErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isNoCappn) return;
+    document.title = "No Cappn — Client Access";
+    document.querySelector('meta[name="description"]')?.setAttribute("content", "Secure client access for No Cappn agency onboarding and creator campaigns.");
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", "No Cappn — Client Access");
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", "Secure client access for No Cappn agency onboarding and creator campaigns.");
+    document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", "No Cappn");
+  }, [isNoCappn]);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
