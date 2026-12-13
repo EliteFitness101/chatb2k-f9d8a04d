@@ -4,6 +4,7 @@ import { z } from "zod";
 export const createTelegramClientOnboardingRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({
     initData: z.string().min(1).max(8192),
+    agencyId: z.string().uuid().optional(),
     clientName: z.string().trim().min(2).max(120),
     niche: z.string().trim().min(2).max(120),
     proposedBotUsername: z.string().trim().regex(/^[A-Za-z0-9_]{5,32}bot$/i),
