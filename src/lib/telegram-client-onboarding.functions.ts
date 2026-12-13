@@ -5,6 +5,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
   .validator((input: unknown) => z.object({
     initData: z.string().min(1).max(8192),
     agencyId: z.string().uuid().optional(),
+    sessionToken: z.string().min(20).max(8192).optional(),
     clientName: z.string().trim().min(2).max(120),
     niche: z.string().trim().min(2).max(120),
     proposedBotUsername: z.string().trim().regex(/^[A-Za-z0-9_]{5,32}bot$/i),
@@ -23,7 +24,7 @@ export const createTelegramClientOnboardingRequest = createServerFn({ method: "P
           headers: {
             "content-type": "application/json",
             apikey: publishableKey,
-            authorization: "Bearer " + publishableKey,
+            authorization: "Bearer " + (data.sessionToken || publishableKey),
           },
           body: JSON.stringify(data),
           signal: AbortSignal.timeout(20000),
