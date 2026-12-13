@@ -14,7 +14,7 @@ export const Route = createFileRoute("/paystack")({
   loader: async () => {
     try {
       const { products: canonical } = await listProducts();
-      return { canonicalProducts: canonical.filter((p) => p.active && p.price_ngn > 0) };
+      return { canonicalProducts: canonical.filter((p) => p.active && p.price_ngn > 0 && (p.fulfillment_mode !== "digital" || p.slug === "res-dig-reset")) };
     } catch {
       return { canonicalProducts: [] };
     }
@@ -51,6 +51,7 @@ function PaystackPage() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const canonicalProduct = canonicalBySku.get(selectedSku);
+  const selectedProductEligible = checkoutProducts.some((p) => p.slug === selectedSku);
   const staticProduct = productBySku(selectedSku) ?? products[0];
   const product = canonicalProduct
     ? {
@@ -137,8 +138,9 @@ function PaystackPage() {
             <span className="text-sm text-muted-foreground">Total</span>
             <span className="font-display text-3xl text-gold-gradient">{formatNGN(product.ngnMinor)}</span>
           </div>
+          {!selectedProductEligible && <div role="alert" className="text-sm text-destructive">This item is not enabled for ChatB2K checkout. Choose an eligible published product.</div>}
           {err && <div className="text-sm text-destructive">{err}</div>}
-          <button onClick={pay} disabled={loading} className="w-full px-6 py-4 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold disabled:opacity-60">
+          <button onClick={pay} disabled={loading || !selectedProductEligible} className="w-full px-6 py-4 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold disabled:opacity-60">
             {loading ? "Verifying…" : "Pay with Paystack"}
           </button>
           <p className="text-xs text-muted-foreground text-center">Secured by Paystack · Moniepoint, PalmPay, cards & bank transfer.</p>
