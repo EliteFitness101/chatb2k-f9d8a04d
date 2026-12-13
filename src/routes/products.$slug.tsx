@@ -129,7 +129,7 @@ function ProductPage() {
           </ul>
           <div className="mt-8 flex items-baseline gap-4 border-t border-[var(--glass-border)] pt-6">
             <span className="font-display text-4xl text-gold-gradient">{formatNGN(product.ngnMinor)}</span>
-            <span className="text-sm text-muted-foreground">/ {formatUSD(product.usdMinor)}</span>
+            <span className="text-sm text-muted-foreground">{product.usdMinor > 0 ? `/ ${formatUSD(product.usdMinor)}` : "NGN only"}</span>
           </div>
           <div className="mt-5 text-xs text-muted-foreground">SKU: {product.sku}</div>
           <NigerianEcommerceTrustCheck className="mt-6" />
