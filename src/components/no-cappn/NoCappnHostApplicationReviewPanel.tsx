@@ -39,16 +39,19 @@ export function NoCappnHostApplicationReviewPanel() {
           <div><h3 className="font-medium">{row.full_name}</h3><p className="mt-1 text-xs text-muted-foreground">{row.city}{row.state ? ", " + row.state : ""} · {row.country} · Age {row.age}</p><p className="mt-1 text-xs text-muted-foreground">Submitted {new Date(row.created_at).toLocaleString()}</p></div>
           <span className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] uppercase tracking-wider text-amber-300">Pending</span>
         </div>
-        <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <p><span className="text-muted-foreground">Email:</span> {row.email}</p><p><span className="text-muted-foreground">Phone:</span> {row.phone}</p>
-          <p><span className="text-muted-foreground">BIGO username:</span> {row.bigo_username || "Not supplied"}</p><p><span className="text-muted-foreground">BIGO UID:</span> {row.bigo_uid || "Not supplied"}</p>
-          <p><span className="text-muted-foreground">TikTok:</span> {row.tiktok || "Not supplied"}</p><p><span className="text-muted-foreground">Telegram:</span> {row.telegram_handle || "Not supplied"}</p>
-          <p><span className="text-muted-foreground">Availability:</span> {row.availability || "Not supplied"}</p><p><span className="text-muted-foreground">Experience:</span> {row.experience || "Not supplied"}</p>
-          <p><span className="text-muted-foreground">Languages:</span> {row.languages || "Not supplied"}</p><p><span className="text-muted-foreground">Device:</span> {row.device || "Not supplied"}</p>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-          <span>18+ consent: {row.consent_age ? "Yes" : "No"}</span><span>Identity consent: {row.consent_identity ? "Yes" : "No"}</span><span>Terms consent: {row.consent_terms ? "Yes" : "No"}</span>
-        </div>
+        <details className="mt-3 rounded-md border border-[var(--glass-border)] px-3 py-2">
+          <summary className="cursor-pointer text-xs text-muted-foreground">Applicant details & consent</summary>
+          <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+            <p><span className="text-muted-foreground">Email:</span> {row.email}</p><p><span className="text-muted-foreground">Phone:</span> {row.phone}</p>
+            <p><span className="text-muted-foreground">BIGO username:</span> {row.bigo_username || "Not supplied"}</p><p><span className="text-muted-foreground">BIGO UID:</span> {row.bigo_uid || "Not supplied"}</p>
+            <p><span className="text-muted-foreground">TikTok:</span> {row.tiktok || "Not supplied"}</p><p><span className="text-muted-foreground">Telegram:</span> {row.telegram_handle || "Not supplied"}</p>
+            <p><span className="text-muted-foreground">Availability:</span> {row.availability || "Not supplied"}</p><p><span className="text-muted-foreground">Experience:</span> {row.experience || "Not supplied"}</p>
+            <p><span className="text-muted-foreground">Languages:</span> {row.languages || "Not supplied"}</p><p><span className="text-muted-foreground">Device:</span> {row.device || "Not supplied"}</p>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+            <span>18+ consent: {row.consent_age ? "Yes" : "No"}</span><span>Identity consent: {row.consent_identity ? "Yes" : "No"}</span><span>Terms consent: {row.consent_terms ? "Yes" : "No"}</span>
+          </div>
+        </details>
         <textarea value={notes[row.id] ?? ""} onChange={(e) => setNotes((old) => ({ ...old, [row.id]: e.target.value }))} maxLength={1000} placeholder="Review note / verification conditions" className="mt-3 w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-xs" rows={2} />
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={() => void decide(row.id, "approved")} disabled={busy === row.id || !row.consent_age || !row.consent_identity || !row.consent_terms || Number(row.age) < 18} className="rounded-full bg-gold px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">{busy === row.id ? "Saving…" : "Approve application"}</button>
