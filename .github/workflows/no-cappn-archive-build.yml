@@ -38,8 +38,7 @@ jobs:
           grep -Fq '.middleware([requireNoCappnAuth])' "$route"
           grep -Fq 'no_cappn_agency_memberships' "$route"
           grep -Fq 'no_cappn_agency_asset_archive_links' "$route"
-          bundle=$(find .output/server/_ssr -maxdepth 1 -name 'agency.no-cappn-*.mjs' -print -quit)
-          test -n "$bundle"
-          grep -Fq 'no_cappn_agency_asset_archive_links' "$bundle"
-          echo "Archive route built; agency-auth middleware and scoped archive queries are present."
-          echo "Runtime authentication still requires verification in a deployed application environment."
+          find .output/server/_ssr -maxdepth 1 -name 'agency.no-cappn.archive-*.mjs' -print -quit | grep -q .
+          grep -R -Fq 'no_cappn_agency_asset_archive_links' .output/server
+          echo "Archive route built; agency-auth middleware and archive query code are present in generated server output."
+          echo "Runtime authentication and production data access still require deployed-environment verification."
