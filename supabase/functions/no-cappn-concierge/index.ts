@@ -115,6 +115,21 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, applicant: { id: applicant.id, name: applicant.display_name, stage: applicant.stage }, applicant_token: token, reply: greeting }, 201, origin);
     }
 
+    if (action === "history") {
+      const applicantId = str(body.applicant_id, 64);
+      const token = str(body.applicant_token, 100);
+      if (!/^[0-9a-f-]{36}$/i.test(applicantId) || token.length < 40) return json({ ok: false, error: "INVALID_HISTORY_REQUEST" }, 400, origin);
+      const { data: applicant, error: applicantError } = await db.from("no_cappn_applicants")
+        .select("id,agency_id,metadata,status").eq("id", applicantId).eq("agency_id", AGENCY_ID).maybeSingle();
+      if (applicantError || !applicant || applicant.status === "closed") return json({ ok: false, error: "APPLICANT_NOT_AVAILABLE" }, 404, origin);
+      const expected = str((applicant.metadata ?? {}).concierge_token_hash, 64);
+      if (!expected || expected !== await sha256(token)) return json({ ok: false, error: "INVALID_APPLICANT_TOKEN" }, 403, origin);
+      const { data: rows, error: historyError } = await db.from("no_cappn_applicant_messages")
+        .select("role,content").eq("applicant_id", applicantId).order("created_at", { ascending: true }).limit(60);
+      if (historyError) throw new Error("HISTORY_LOAD_FAILED");
+      return json({ ok: true, messages: (rows ?? []).map((m: any) => ({ role: m.role === "applicant" ? "applicant" : "assistant", content: str(m.content, 2000) })) }, 200, origin);
+    }
+
     if (action === "message") {
       const applicantId = str(body.applicant_id, 64);
       const token = str(body.applicant_token, 100);
