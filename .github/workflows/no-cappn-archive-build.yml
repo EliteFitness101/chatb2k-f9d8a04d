@@ -30,3 +30,24 @@ jobs:
         run: npm install --legacy-peer-deps --package-lock=false --no-audit --no-fund
       - name: Build application and generate TanStack route tree
         run: npm run build
+      - name: Smoke-test archive route authentication gate
+        env:
+          CHATB2K_SUPABASE_URL: https://example.supabase.co
+          CHATB2K_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/no-cappn-preview.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          status=000
+          for attempt in $(seq 1 30); do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4173/agency/no-cappn/archive || true)
+            if [ "$status" != "000" ]; then break; fi
+            sleep 1
+          done
+          if [ "$status" != "401" ]; then
+            cat /tmp/no-cappn-preview.log
+            echo "Expected unauthenticated archive request to return HTTP 401; received $status."
+            exit 1
+          fi
+          echo "Archive route is present and rejects unauthenticated requests with HTTP 401."
