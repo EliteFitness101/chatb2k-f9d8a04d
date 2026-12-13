@@ -382,7 +382,7 @@ function ResultPanel({ result, answers, saving, saveError, onRestart }: { result
         <p className="text-sm text-muted-foreground mt-2">{primary?.description ?? "Your primary protocol."}</p>
         <div className="mt-6 grid sm:grid-cols-2 gap-3">
           {cart.map((p) => p && (
-            {saveError ? (
+            saveError ? (
               <div key={p.sku} className="glass rounded-sm p-4 opacity-60" aria-disabled="true">
                 <div className="text-xs tracking-widest uppercase text-gold">{p.category}</div>
                 <div className="font-display mt-1">{p.title}</div>
@@ -396,7 +396,7 @@ function ResultPanel({ result, answers, saving, saveError, onRestart }: { result
               <div className="text-sm mt-2">{formatNGN(p.ngnMinor)}</div>
               <div className="text-xs text-muted-foreground mt-2">Continue to checkout →</div>
             </Link>
-            )}
+            )
           ))}
         </div>
         {crypto && (
