@@ -281,7 +281,7 @@ function NoCappnAgencyWorkspace() {
   return (
     <main id="no-cappn-workspace" className="mx-auto max-w-6xl space-y-6 p-4 pb-28 sm:p-8 sm:pb-8">
       <style>{`
-        #no-cappn-workspace { color-scheme: dark; }
+        #no-cappn-workspace { color-scheme: light; }
         #no-cappn-workspace :is(input,select,textarea) {
           min-height: 46px; border-radius: 14px; border: 1px solid rgba(212,175,55,.22);
           background: rgba(255,255,255,.045); color: #f8f7f3; padding: .75rem .9rem;
@@ -329,6 +329,89 @@ function NoCappnAgencyWorkspace() {
             #no-cappn-workspace * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
           }
         }
+
+        /* No Cappn light luxury refresh: white canvas, rose-gold accents, readable type. */
+        #no-cappn-workspace {
+          min-height: 100vh;
+          width: 100%;
+          color: #382a30;
+          background:
+            radial-gradient(ellipse at 92% 0%, rgba(224, 181, 187, .24), transparent 38%),
+            radial-gradient(ellipse at 0% 18%, rgba(245, 224, 216, .52), transparent 42%),
+            linear-gradient(180deg, #fffdfc 0%, #fff 54%, #fffaf9 100%);
+          font-size: 16px;
+        }
+        #no-cappn-workspace :is(input, select, textarea) {
+          color: #382a30 !important;
+          background: #fff !important;
+          border-color: #dfc2c8 !important;
+          box-shadow: 0 2px 8px rgba(107, 66, 77, .045);
+        }
+        #no-cappn-workspace :is(input, select, textarea)::placeholder { color: #9b858b !important; }
+        #no-cappn-workspace select option { color: #382a30; background: #fff; }
+        #no-cappn-workspace :is(input, select, textarea):focus-visible {
+          border-color: #bd8797 !important;
+          box-shadow: 0 0 0 3px rgba(190, 137, 153, .18) !important;
+        }
+        #no-cappn-workspace [class~="text-white"],
+        #no-cappn-workspace [class*="text-white/"] { color: #493940 !important; }
+        #no-cappn-workspace [class~="text-gold"],
+        #no-cappn-workspace [class*="text-gold/"] { color: #a66e7d !important; }
+        #no-cappn-workspace [class~="text-gold-gradient"] {
+          background-image: linear-gradient(110deg, #9f6877 0%, #c58d8f 46%, #b77e68 100%) !important;
+          -webkit-background-clip: text !important;
+          background-clip: text !important;
+          color: transparent !important;
+        }
+        #no-cappn-workspace .text-muted-foreground { color: #76656b !important; }
+        #no-cappn-workspace [class*="bg-black"],
+        #no-cappn-workspace [class*="bg-white/"] {
+          background-color: #fff !important;
+          background-image: none !important;
+        }
+        #no-cappn-workspace [class*="bg-[radial-gradient"],
+        #no-cappn-workspace [class*="bg-[linear-gradient"] {
+          background-color: #fff !important;
+          background-image: linear-gradient(125deg, rgba(248, 235, 232, .96), rgba(255, 255, 255, .99) 52%, rgba(244, 225, 226, .78)) !important;
+        }
+        #no-cappn-workspace [class*="border-white/"],
+        #no-cappn-workspace [class*="border-gold"],
+        #no-cappn-workspace [class*="border-[var(--glass-border)"] {
+          border-color: #e6cbd0 !important;
+        }
+        #no-cappn-workspace article,
+        #no-cappn-workspace section[id],
+        #no-cappn-workspace section > div[class*="rounded"] {
+          box-shadow: 0 10px 28px rgba(91, 57, 67, .055);
+        }
+        #no-cappn-workspace [class~="bg-gold"],
+        #no-cappn-workspace [class~="bg-gold-gradient"] {
+          background-image: linear-gradient(115deg, #c38b91 0%, #e4c0b4 52%, #b77d88 100%) !important;
+          background-color: #c38b91 !important;
+          color: #35232a !important;
+        }
+        #no-cappn-workspace .no-cappn-conversion-dock {
+          border-color: #e4c4cb !important;
+          background: rgba(255, 253, 252, .96) !important;
+          box-shadow: 0 12px 38px rgba(91, 57, 67, .16) !important;
+        }
+        #no-cappn-workspace .no-cappn-conversion-dock a:last-child {
+          border-color: #dfc2c8 !important;
+          color: #694a55 !important;
+        }
+        #no-cappn-workspace [class*="text-[9px]"] { font-size: 12px !important; }
+        #no-cappn-workspace [class*="text-[10px]"] { font-size: 12.5px !important; }
+        #no-cappn-workspace [class*="text-[11px]"] { font-size: 13px !important; }
+        #no-cappn-workspace [class*="text-[12px]"] { font-size: 14px !important; }
+        #no-cappn-workspace .text-xs { font-size: 14px !important; line-height: 1.6 !important; }
+        #no-cappn-workspace .text-sm { font-size: 15.5px !important; line-height: 1.6 !important; }
+        #no-cappn-workspace :is(h1,h2,h3) { color: #392a31; }
+        #no-cappn-workspace :is(button,a):focus-visible { outline-color: #b97d8d !important; }
+        @media (max-width: 640px) {
+          #no-cappn-workspace { padding-left: 16px; padding-right: 16px; }
+          #no-cappn-workspace .no-cappn-conversion-dock a { font-size: 14px !important; }
+        }
+
       `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-white/10 bg-black/75 px-4 py-3 shadow-[0_12px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <a href="#overview" className="flex items-center gap-3">
