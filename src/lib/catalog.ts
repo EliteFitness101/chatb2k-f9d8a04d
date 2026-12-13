@@ -20,21 +20,32 @@ export interface Product {
 
 export const products: Product[] = [
   {
+    slug: "7-day-reset",
+    sku: "res-dig-reset",
+    title: "ResoFit 7-Day Meal & Workout Reset",
+    tagline: "Seven-day digital starter plan.",
+    description: "A practical seven-day Nigerian meal-and-workout reset. Generated and delivered after verified payment through the existing ResoFit digital fulfilment flow.",
+    category: "digital",
+    ngnMinor: 100000,
+    usdMinor: 0,
+    highlights: ["7-day plan", "Nigerian meal guidance", "Digital fulfilment after verified payment"],
+  },
+  {
     slug: "cast-iron-15kg",
-    sku: "res-iron-15",
+    sku: "SHOPIFY-PRODUCT-10453780463896",
     title: "Cast Iron Set — 15 kg",
     tagline: "Foundation set. Buchi-Approved.",
     description:
       "Solid cast iron plates with chrome-finished spinlock bar. Engineered for the home sanctuary. The starting weight that initiates a lifetime of mechanical authority.",
     category: "iron",
     weightKg: 15,
-    ngnMinor: 6000000, // ₦85,000
+    ngnMinor: 6000000, // ₦60,000 canonical published price
     usdMinor: 13900,
     highlights: ["Solid cast iron", "Chrome spinlock bar", "Lifetime warranty"],
   },
   {
     slug: "cast-iron-30kg",
-    sku: "res-iron-30",
+    sku: "SHOPIFY-PRODUCT-10403923132696",
     title: "Cast Iron Set — 30 kg",
     tagline: "The intermediate authority.",
     description:
@@ -47,7 +58,7 @@ export const products: Product[] = [
   },
   {
     slug: "cast-iron-50kg",
-    sku: "res-iron-50",
+    sku: "SHOPIFY-PRODUCT-10403923198232",
     title: "Cast Iron Set — 50 kg",
     tagline: "Full ancestral load.",
     description:
@@ -61,25 +72,25 @@ export const products: Product[] = [
   },
   {
     slug: "elite-bench",
-    sku: "RF-BENCH-01",
+    sku: "SHOPIFY-PRODUCT-10453780529432",
     title: "Elite Adjustable Bench",
     tagline: "3 mm industrial steel.",
     description:
       "Seven-position adjustable bench cut from 3 mm industrial steel. Marine-grade leather. Engineered for two centuries of pressing.",
     category: "bench",
-    ngnMinor: 8500000,
+    ngnMinor: 8500000, // ₦85,000 canonical published price
     usdMinor: 29900,
     highlights: ["3 mm steel frame", "7 positions", "Marine leather"],
   },
   {
     slug: "ancestral-nutrition",
-    sku: "res-dig-nut",
+    sku: "SHOPIFY-PRODUCT-10403924738328",
     title: "Ancestral Nutrition Protocol",
     tagline: "Digital. Lifetime access.",
     description:
       "Our complete nutritional doctrine — meal architecture, macronutrient sequencing, and the ancestral fuel framework. Delivered instantly.",
     category: "digital",
-    ngnMinor: 1500000, // ₦14,900
+    ngnMinor: 1500000, // ₦15,000 canonical published price
     usdMinor: 4900,
     highlights: ["PDF + video", "Lifetime updates", "Instant delivery"],
   },
@@ -91,7 +102,7 @@ export const products: Product[] = [
     description:
       "Twelve weeks of programmed mechanical work. Periodised, audited, and delivered as a digital programme paired with form-check video.",
     category: "digital",
-    ngnMinor: 999900, // ₦19,900
+    ngnMinor: 999900, // ₦9,999 canonical published price
     usdMinor: 6900,
     highlights: ["12-week structured plan", "Video form library", "Digital download"],
   },
