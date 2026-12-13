@@ -14,7 +14,7 @@ export const Route = createFileRoute("/paystack")({
   loader: async () => {
     try {
       const { products: canonical } = await listProducts();
-      return { canonicalProducts: canonical.filter((p) => p.active && p.price_ngn > 0 && (p.fulfillment_mode !== "digital" || p.slug === "res-dig-reset")) };
+      return { canonicalProducts: canonical.filter((p) => p.active && p.price_ngn > 0 && (p.fulfillment_mode === "physical" || p.slug === "res-dig-reset")) };
     } catch {
       return { canonicalProducts: [] };
     }
