@@ -380,6 +380,18 @@ function NoCappnAgencyWorkspace() {
           </section>
 
           {activeAgency ? (
+            <section className="rounded-2xl border border-[var(--gold)]/25 bg-[var(--ink-soft)]/45 p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold">Client-owned Telegram recruitment bot</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">The agency owner must open the managed-bot flow from their own linked Telegram account. ChatB2K provisions the webhook only after Telegram confirms bot creation. Add and verify the bot in the client’s recruitment group before enabling agency fan-out.</p>
+                </div>
+                <a href={`/telegram?agency_id=${encodeURIComponent(activeAgencyId)}`} className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold-gradient px-5 py-3 text-sm font-semibold text-[var(--ink)]">Provision client bot</a>
+              </div>
+            </section>
+          ) : null}
+
+          {activeAgency ? (
             <section className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
