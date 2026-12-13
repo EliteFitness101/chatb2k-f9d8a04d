@@ -10,13 +10,13 @@ import { SectionHeading } from "@/components/site/SectionHeading";
 import { pageMeta } from "@/lib/site-meta";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s) => z.object({ redirect: z.string().optional() }).parse(s),
+  validateSearch: (s) => z.object({ redirect: z.string().optional(), signup: z.enum(["1"]).optional() }).parse(s),
   head: () => ({ meta: pageMeta({ title: "Sign in", description: "Access your ResoFlex dashboard." }) }),
   component: LoginPage,
 });
 
 function LoginPage() {
-  const { redirect: rawRedirect } = Route.useSearch();
+  const { redirect: rawRedirect, signup: signupIntent } = Route.useSearch();
   const redirect = rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") ? rawRedirect : "/dashboard";
   const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
   const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
@@ -27,7 +27,7 @@ function LoginPage() {
       : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
