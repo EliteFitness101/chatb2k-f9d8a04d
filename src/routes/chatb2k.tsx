@@ -102,7 +102,7 @@ const TELEGRAM_ACTIONS: Record<string, { title: string; description: string; hre
   provision: {
     title: "Client bot onboarding",
     description: "Register a client and begin Telegram’s native managed-bot confirmation flow. The client retains ownership of the bot.",
-    href: "https://chatb2k.resofit.fit/telegram",
+    href: "https://chatb2k.resofit.fit/telegram?startapp=provision",
     label: "Open Client Onboarding",
   },
   support: {
