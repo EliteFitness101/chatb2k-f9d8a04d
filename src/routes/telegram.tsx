@@ -32,6 +32,7 @@ function TelegramOnboardingPage() {
   const [niche, setNiche] = useState("");
   const [username, setUsername] = useState("");
   const [initData, setInitData] = useState("");
+  const [agencyId, setAgencyId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
@@ -40,6 +41,8 @@ function TelegramOnboardingPage() {
   useEffect(() => {
     const initialize = () => {
       const webApp = window.Telegram?.WebApp;
+      const requestedAgencyId = new URLSearchParams(window.location.search).get("agency_id") || "";
+      if (/^[0-9a-f-]{36}$/i.test(requestedAgencyId)) setAgencyId(requestedAgencyId);
       if (!webApp) return;
       webApp.ready();
       webApp.expand();
@@ -59,7 +62,7 @@ function TelegramOnboardingPage() {
     setError("");
     setRequest(null);
     try {
-      const result = await submitRequest({ data: { initData, clientName, niche, proposedBotUsername: username } });
+      const result = await submitRequest({ data: { initData, clientName, niche, proposedBotUsername: username, ...(agencyId ? { agencyId } : {}) } });
       if (!result.ok) throw new Error(result.error);
       setRequest({ requestId: result.requestId, status: result.status, telegramCreateUrl: result.telegramCreateUrl, managerPermissionEnabled: result.managerPermissionEnabled === true });
     } catch (err) {
