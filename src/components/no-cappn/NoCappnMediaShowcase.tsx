@@ -155,6 +155,11 @@ export function NoCappnMediaShowcase({ publicView = false }: { publicView?: bool
                 <p className="mt-2 text-[10px] font-semibold leading-5 tracking-[0.12em] text-white/75">{item.copy}</p>
               </div>
             </div>
+            {publicView && (
+              <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" aria-label={`Discuss ${item.title} with No Cappn`} className="flex min-h-11 items-center justify-between border-t border-white/10 px-4 text-[10px] font-semibold uppercase tracking-[.16em] text-[#e2c990] transition hover:bg-white/[.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e2c990]">
+                Discuss this feature <span aria-hidden="true">↗</span>
+              </a>
+            )}
           </article>
         ))}
       </div>
