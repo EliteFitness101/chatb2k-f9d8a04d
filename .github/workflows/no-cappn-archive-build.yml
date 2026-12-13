@@ -27,6 +27,6 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install dependencies and reconcile the existing lockfile
-        run: npm install --package-lock=false --no-audit --no-fund
+        run: npm install --legacy-peer-deps --package-lock=false --no-audit --no-fund
       - name: Build application and generate TanStack route tree
         run: npm run build
