@@ -9,7 +9,7 @@
 
 import { productBySku, type Product } from "@/lib/catalog";
 
-export const ENGINE_VERSION = "v3.1";
+export const ENGINE_VERSION = "v3.2";
 
 export type PrimaryGoal = "cut" | "recomp" | "bulk" | "longevity";
 export type Experience = "beginner" | "intermediate" | "advanced";
@@ -39,7 +39,7 @@ export const ASSESSMENT_QUESTIONS: { key: keyof AssessmentInput; label: string; 
   { key: "mobility", label: "07 · Mobility considerations", options: [{ value: "none", label: "None" }, { value: "knee", label: "Knee" }, { value: "shoulder", label: "Shoulder" }, { value: "back", label: "Lower back" }] },
 ];
 
-export interface Recommendation { engine_version: string; primary_program_sku: string; equipment_skus: string[]; membership_sku: string | null; nutrition_sku: string; upsell_score: number; confidence_score: number; rationale: string[]; ranked_skus: string[]; subtotal_ngn_minor: number; }
+export interface Recommendation { engine_version: string; primary_program_sku: string; equipment_skus: string[]; membership_sku: string | null; nutrition_sku: string | null; upsell_score: number; confidence_score: number; rationale: string[]; ranked_skus: string[]; subtotal_ngn_minor: number; }
 
 function scoreProduct(p: Product, a: AssessmentInput): number {
   let s = 0;
@@ -53,25 +53,25 @@ function scoreProduct(p: Product, a: AssessmentInput): number {
   if (a.time_availability === "lt3" && p.category === "coaching") s -= 1;
   return s;
 }
-const PROGRAM_BY_GOAL: Record<PrimaryGoal, string> = { cut: "RF-PROG-90", recomp: "RF-PROG-90", bulk: "RF-PROG-90", longevity: "res-dig-nut" };
-const EQUIPMENT_LADDER: Record<Equipment, string[]> = { none: ["res-iron-15"], home_basic: ["res-iron-30", "RF-BENCH-01"], home_full: ["res-iron-50", "RF-BENCH-01"], gym: [] };
+const PROGRAM_BY_GOAL: Record<PrimaryGoal, string> = { cut: "res-dig-reset", recomp: "res-dig-reset", bulk: "res-dig-reset", longevity: "res-dig-reset" };
+const EQUIPMENT_LADDER: Record<Equipment, string[]> = { none: ["SHOPIFY-PRODUCT-10453780463896"], home_basic: ["SHOPIFY-PRODUCT-10403923132696", "SHOPIFY-PRODUCT-10453780529432"], home_full: ["SHOPIFY-PRODUCT-10403923198232", "SHOPIFY-PRODUCT-10453780529432"], gym: [] };
 
 export function recommend(a: AssessmentInput): Recommendation {
   const rationale: string[] = [], primary_program_sku = PROGRAM_BY_GOAL[a.primary_goal];
   rationale.push(`Programme selected for a ${a.primary_goal} objective.`);
   let equipment_skus = [...EQUIPMENT_LADDER[a.equipment]];
   if (a.budget === "lean") equipment_skus = equipment_skus.slice(0, 1);
-  if (a.budget === "apex") equipment_skus = ["res-bundle-apex"];
+  if (a.budget === "apex") equipment_skus = ["SHOPIFY-PRODUCT-10403923198232", "SHOPIFY-PRODUCT-10453780529432"];
   if (equipment_skus.length === 0) rationale.push("Commercial gym access detected — no equipment required."); else rationale.push(`Equipment matched to your ${a.equipment.replace("_", " ")} setup.`);
-  const membership_sku = a.budget === "apex" || (a.budget === "committed" && a.experience === "beginner") ? "res-coach-01" : null;
-  if (membership_sku) rationale.push("1-on-1 coaching added for accountability.");
-  const nutrition_sku = "res-dig-nut";
-  rationale.push(`Nutrition protocol adapted to a ${a.nutrition} preference.`);
+  const membership_sku = null;
+  rationale.push("Coaching and additional digital protocols are withheld until their published checkout and delivery readiness are verified.");
+  const nutrition_sku = null;
+  rationale.push(`Nutrition preference recorded (${a.nutrition}); a separate paid nutrition protocol is not offered until its delivery mapping is verified.`);
   if (a.mobility !== "none") rationale.push(`Programming will regress loading around your ${a.mobility} history.`);
   const upsell_score = Math.min(1, (a.budget === "apex" ? 0.5 : a.budget === "committed" ? 0.3 : 0.1) + (a.time_availability === "five_plus" ? 0.25 : 0.1) + (a.experience === "advanced" ? 0.2 : 0.05));
   const answered = Object.values(a).filter(Boolean).length;
   const confidence_score = Math.min(1, answered / 7 - (a.mobility !== "none" ? 0.08 : 0) - (a.equipment === "none" ? 0.05 : 0));
-  const selected = [primary_program_sku, ...equipment_skus, nutrition_sku].concat(membership_sku ? [membership_sku] : []).filter((v, i, arr) => arr.indexOf(v) === i);
+  const selected = [primary_program_sku, ...equipment_skus].concat(membership_sku ? [membership_sku] : []).filter((v, i, arr) => arr.indexOf(v) === i);
   const ranked_skus = selected.map((sku) => productBySku(sku)).filter((p): p is Product => Boolean(p)).sort((x, y) => scoreProduct(y, a) - scoreProduct(x, a)).map((p) => p.sku);
   const subtotal_ngn_minor = ranked_skus.reduce((sum, sku) => sum + (productBySku(sku)?.ngnMinor ?? 0), 0);
   return { engine_version: ENGINE_VERSION, primary_program_sku, equipment_skus, membership_sku, nutrition_sku, upsell_score: Number(upsell_score.toFixed(2)), confidence_score: Number(Math.max(0, confidence_score).toFixed(2)), rationale, ranked_skus, subtotal_ngn_minor };
