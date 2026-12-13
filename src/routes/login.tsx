@@ -7,11 +7,19 @@ import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/hooks/use-auth";
 import { SiteShell } from "@/components/site/SiteShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
-import { pageMeta } from "@/lib/site-meta";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (s) => z.object({ redirect: z.string().optional(), signup: z.enum(["1"]).optional() }).parse(s),
-  head: () => ({ meta: pageMeta({ title: "Secure Account Access", description: "Sign in or create an account to continue to your requested workspace." }) }),
+  head: () => ({
+    meta: [
+      { title: "Secure Account Access" },
+      { name: "description", content: "Sign in or create an account to continue to your requested workspace." },
+      { property: "og:title", content: "Secure Account Access" },
+      { property: "og:description", content: "Secure sign-in and client onboarding for your requested workspace." },
+      { property: "og:site_name", content: "No Cappn" },
+      { name: "application-name", content: "No Cappn" },
+    ],
+  }),
   component: LoginPage,
 });
 
