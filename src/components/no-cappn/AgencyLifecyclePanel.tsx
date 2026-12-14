@@ -25,6 +25,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
   const [busy, setBusy] = useState(false);
   const [telegramLinked, setTelegramLinked] = useState(false);
   const canManage = ["owner", "manager", "admin"].includes(role);
+  const canApproveTelegram = ["owner", "admin"].includes(role);
   const canInviteManager = role === "owner";
   const pendingAssets = useMemo(
     () => assets.filter((asset) => asset.approval_status === "pending_review"),
@@ -186,7 +187,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
         </div>
       </div>
 
-      {canManage && <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-5 lg:col-span-2">
+      {canApproveTelegram && <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-5 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold">Telegram asset approval</h2>
             <p className="mt-1 text-xs text-muted-foreground">Link an agency owner/admin Telegram identity, then send cleared highlights to Telegram for an auditable approve/reject decision.</p>
