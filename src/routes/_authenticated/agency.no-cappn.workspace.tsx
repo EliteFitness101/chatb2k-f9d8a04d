@@ -291,12 +291,14 @@ function NoCappnAgencyWorkspace() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("buffer");
-    if (!status) return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("buffer");
+    const authorizationReturn = params.get("authorization") === "return";
     if (status === "connected") toast.success("Buffer connected. TikTok, YouTube, Instagram and Facebook channel status has been synchronized.");
     else if (status === "cancelled") toast.message("Buffer connection was cancelled.");
-    else toast.error("Buffer could not be connected. Reopen Connect your Buffer account and try again.");
-    window.history.replaceState(null, "", window.location.pathname);
+    else if (status) toast.error("Buffer could not be connected. Reopen Connect your Buffer account and try again.");
+    if (authorizationReturn) toast.message("Paystack returned your card-verification result. No Cappn is checking the authorization and refund before activating your seven-day trial.");
+    if (status || authorizationReturn) window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
   const workspace = data as Workspace | undefined;
