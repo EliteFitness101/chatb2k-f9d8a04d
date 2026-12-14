@@ -247,7 +247,7 @@ function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; email
                 <div className="text-right text-[10px] leading-5 text-muted-foreground"><p>FX: 1 USD = ₦{Number(quote.fx_rate).toFixed(2)}</p><p>Source: {quote.fx_source}</p><p>Updated: {new Date(quote.fx_updated_at).toLocaleString()}</p></div>
               </div>
               <div className="mt-4 rounded-xl border border-white/10 bg-white/[.035] p-3 text-xs leading-5 text-white/75">
-                A ₦50 card-verification transaction is initiated now and submitted for refund after Paystack confirms a reusable authorization. The monthly NGN amount shown above is fixed for this subscription. Your seven-day trial starts only after the authorization refund is confirmed. The first recurring monthly debit is scheduled for the end of day seven.
+                A ₦50 card-verification transaction is initiated now and submitted for refund after Paystack verifies it. If Paystack cannot provide a reusable authorization, the verification amount is still refunded and no trial or subscription is created. If reusable, the monthly NGN amount shown above is fixed for this subscription. Your seven-day trial starts only after the authorization refund is confirmed. The first recurring monthly debit is scheduled for the end of day seven.
               </div>
               <label className="mt-4 flex items-start gap-3 text-xs leading-5 text-white/80">
                 <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#d2b477]" />
