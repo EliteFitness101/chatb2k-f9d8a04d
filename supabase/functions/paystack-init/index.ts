@@ -19,6 +19,17 @@ async function noCappnFxQuote(){
  return {rate,source:"open.er-api.com",updated_at:new Date(updated*1000).toISOString()};
 }
 function noCappnSlug(value:string){const base=value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"no-cappn-agency";return base+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,8);}
+
+function noCappnFromHex(value:string){if(!/^[0-9a-f]{64}$/i.test(value))throw new Error("authorization_encryption_key_invalid");return new Uint8Array(value.match(/.{2}/g)!.map(v=>parseInt(v,16)));}
+function noCappnFromBase64(value:string){return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}
+async function noCappnDecrypt(ciphertext:string,iv:string,admin:any){
+ const {data,error}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"PAYSTACK_AUTH_ENCRYPTION_KEY"});
+ if(error||typeof data!=="string"||!data)throw new Error("authorization_encryption_key_unavailable");
+ const key=await crypto.subtle.importKey("raw",noCappnFromHex(data),"AES-GCM",false,["decrypt"]);
+ const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:noCappnFromBase64(iv)},key,noCappnFromBase64(ciphertext));
+ return new TextDecoder().decode(clear);
+}
+
 async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:any){
  if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
  const action=String(body?.no_cappn_action??"");
@@ -41,6 +52,31 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
   const {error}=await admin.from("no_cappn_billing_checkouts").insert({reference,auth_user_id:authUserId,email:String(authUser.email).trim().toLowerCase(),agency_name:agencyName,agency_slug:noCappnSlug(agencyName),usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,amount_ngn:amountNgn,currency:"NGN",paystack_plan_code:plan.paystack_plan_code,status:"quote_pending",recurring_consent:false,metadata:{fx_updated_at:fx.updated_at,quote_created_at:new Date().toISOString()}});
   if(error)throw error;
   return json(200,{ok:true,reference,usd_monthly:99,amount_ngn:amountNgn,currency:"NGN",fx_rate:fx.rate,fx_source:fx.source,fx_updated_at:fx.updated_at,authorization_amount_ngn:50,authorization_refundable:true,expires_in_minutes:45});
+ }
+ if(action==="status"||action==="cancel"){
+  const agencyId=String(body?.agency_id??"").trim();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(agencyId))return json(400,{error:"valid_agency_id_required"});
+  const {data:subscription,error:subscriptionError}=await admin.from("no_cappn_agency_subscriptions")
+   .select("agency_id,checkout_reference,status,usd_monthly,amount_ngn,trial_ends_at,first_charge_at,paystack_subscription_code")
+   .eq("agency_id",agencyId).eq("user_id",authUserId).maybeSingle();
+  if(subscriptionError)throw subscriptionError;
+  if(!subscription)return json(200,{ok:true,subscription:null});
+  if(action==="status")return json(200,{ok:true,subscription});
+  if(!["trialing","active","non_renewing"].includes(String(subscription.status)))return json(409,{error:"subscription_not_cancellable",status:subscription.status});
+  if(subscription.status==="non_renewing")return json(200,{ok:true,cancellation_status:"already_non_renewing"});
+  const {data:auth,error:authError}=await admin.from("no_cappn_billing_authorizations")
+   .select("paystack_email_token_ciphertext,paystack_email_token_iv")
+   .eq("checkout_reference",subscription.checkout_reference).maybeSingle();
+  if(authError)throw authError;
+  if(!auth?.paystack_email_token_ciphertext||!auth?.paystack_email_token_iv)return json(409,{error:"self_service_cancellation_token_unavailable",support_email:"agency@resofit.fit"});
+  const emailToken=await noCappnDecrypt(auth.paystack_email_token_ciphertext,auth.paystack_email_token_iv,admin);
+  await noCappnPaystack("/subscription/disable",{code:subscription.paystack_subscription_code,token:emailToken});
+  const now=new Date().toISOString();
+  const {error:updateError}=await admin.from("no_cappn_agency_subscriptions").update({status:"non_renewing",updated_at:now}).eq("agency_id",agencyId).eq("user_id",authUserId);
+  if(updateError)throw updateError;
+  const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:"non_renewing",updated_at:now}).eq("reference",subscription.checkout_reference);
+  if(checkoutUpdateError)throw checkoutUpdateError;
+  return json(200,{ok:true,cancellation_status:"non_renewing",message:"Paystack accepted the cancellation request. The next recurring debit is disabled."});
  }
  if(action==="authorize"){
   const reference=String(body?.reference??"").trim();
