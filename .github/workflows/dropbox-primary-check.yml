@@ -84,7 +84,7 @@ jobs:
           assert not missing, f'Missing dual-store controls: {missing}'
           assert 'BLOB_READ_WRITE_TOKEN' in workflow
           assert 'INVENTORY_MODE="public_room_fallback"' in workflow
-          assert 'BIGO token/live-state probe failed' in workflow
+          assert 'BIGO inventory probe did not produce a fully verified live/offline result.' in workflow
           assert 'token_error=None' in probe and 'legacy_api' in probe
           assert 'BIGO_COOKIE_HEADER' in workflow
           assert 'ApiGoogleDriveMcpBigoUploadSessionRoute' in route_tree
