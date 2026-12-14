@@ -199,10 +199,10 @@ jobs:
         shell: bash
         run: |
           if [ -z "${BIGO_COOKIE_HEADER:-}" ]; then
-            echo "::error::AUTH_REQUIRED: BIGO_COOKIE_HEADER is missing. Capture is stopped before host discovery; no host will be classified offline."
-            exit 1
+            echo "::notice::No BIGO cookie configured; continuing with the established public-room discovery and capture path."
+          else
+            echo "::notice::Optional BIGO session secret is present; secret value is not logged."
           fi
-          echo "::notice::BIGO session secret is present; secret value is not logged."
 
       - name: Install capture tools
         run: |
@@ -288,8 +288,9 @@ jobs:
           print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
           else
-            echo "::error::BIGO_PROBE_UNVERIFIED: authenticated inventory probe failed. Stopping this cycle; no unverified hosts will be treated as offline or sent to capture."
-            exit 1
+            echo "::warning::BIGO inventory probe did not produce a fully verified live/offline result. Preserving the established public-room fallback; uncertain probe results are not recorded as offline."
+            INVENTORY_MODE="public_room_fallback"
+            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
           fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
           if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
