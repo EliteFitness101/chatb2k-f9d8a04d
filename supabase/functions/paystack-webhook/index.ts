@@ -290,11 +290,7 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
      String(verified?.customer?.email??"").trim().toLowerCase()!==checkout.email)
    return {status:422,body:{error:"no_cappn_paystack_verification_mismatch"}};
   const reusable=verified.authorization?.reusable===true&&Boolean(verified.authorization?.authorization_code);
-  if(!reusable){
-   await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
-   return {status:200,body:{received:true,no_cappn_authorization:"not_reusable"}};
-  }
-  const encrypted=await agencyEncryptAuthorization(String(verified.authorization.authorization_code),admin);
+  const encrypted=await agencyEncryptAuthorization(reusable?String(verified.authorization.authorization_code):"",admin);
   const now=new Date().toISOString();
   const {error:insertError}=await admin.from("no_cappn_billing_authorizations").upsert({
    checkout_reference:checkoutReference,customer_email:checkout.email,...encrypted,reusable:true,
@@ -302,7 +298,7 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
    exp_month:verified.authorization?.exp_month??null,exp_year:verified.authorization?.exp_year??null,
    bank:verified.authorization?.bank??null,country_code:verified.authorization?.country_code??null,
    signature_hash:verified.authorization?.signature?await sha256(String(verified.authorization.signature)):null,
-   verification_transaction_reference:reference,refund_status:"pending",subscription_status:"pending",
+   verification_transaction_reference:reference,refund_status:"pending",subscription_status:reusable?"pending":"failed",
    recurring_consent_at:checkout.recurring_consent_at,recurring_consent_version:"no-cappn-recurring-v1",
    verified_at:now,updated_at:now
   },{onConflict:"checkout_reference",ignoreDuplicates:true});
@@ -327,8 +323,11 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
    if(authUpdateError)throw authUpdateError;
    const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:refundStatus==="processed"?"refund_processed":"refund_pending",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
    if(checkoutUpdateError)throw checkoutUpdateError;
-   if(refundStatus==="processed")return await activateNoCappnTrial(checkoutReference,admin);
-   return {status:200,body:{received:true,refund_status:refundStatus,reusable_authorization:true}};
+   if(refundStatus==="processed"){
+    if(!reusable){await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);return {status:200,body:{received:true,no_cappn_authorization:"not_reusable_refunded"}};}
+    return await activateNoCappnTrial(checkoutReference,admin);
+   }
+   return {status:200,body:{received:true,refund_status:refundStatus,reusable_authorization:reusable}};
   }catch(error){
    await admin.from("no_cappn_billing_authorizations").update({refund_status:"failed",updated_at:new Date().toISOString()}).eq("id",auth.id);
    await admin.from("no_cappn_billing_checkouts").update({status:"refund_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
@@ -338,7 +337,7 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
  if(typeof event?.event==="string"&&event.event.startsWith("refund.")){
   const transactionReference=String(data.transaction_reference??data.transaction?.reference??"").trim();
   if(!transactionReference)return {status:200,body:{received:true,ignored:true}};
-  const {data:auth,error}=await admin.from("no_cappn_billing_authorizations").select("id,checkout_reference,refund_reference,refund_status").eq("verification_transaction_reference",transactionReference).maybeSingle();
+  const {data:auth,error}=await admin.from("no_cappn_billing_authorizations").select("id,checkout_reference,refund_reference,refund_status,reusable").eq("verification_transaction_reference",transactionReference).maybeSingle();
   if(error)throw error;if(!auth)return {status:200,body:{received:true,ignored:true}};
   const refundStatus=String(data.status??event.event.slice("refund.".length)).toLowerCase();
   if(["pending","processing","processed","failed","needs-attention"].includes(refundStatus)){
@@ -346,6 +345,11 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
    if(updateError)throw updateError;
   }
   if(refundStatus==="processed"){
+   if(auth.reusable!==true){
+    await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
+    await admin.from("no_cappn_billing_authorizations").update({subscription_status:"failed",updated_at:new Date().toISOString()}).eq("id",auth.id);
+    return {status:200,body:{received:true,no_cappn_authorization:"not_reusable_refunded"}};
+   }
    await admin.from("no_cappn_billing_checkouts").update({status:"refund_processed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
    return await activateNoCappnTrial(auth.checkout_reference,admin);
   }
