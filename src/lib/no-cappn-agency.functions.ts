@@ -168,40 +168,6 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
     };
   });
 
-export const createNoCappnAgency = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({
-    name: z.string().trim().min(2).max(120),
-    slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80),
-    acceptTrialTerms: z.literal(true),
-  }).parse(d))
-  .handler(async ({ data, context }) => {
-    const db = context.supabase as any;
-    const { data: agencyId, error } = await db.rpc("create_no_cappn_agency_with_trial", {
-      p_name: data.name,
-      p_slug: data.slug,
-      p_accept_trial_terms: data.acceptTrialTerms,
-    });
-    if (error) return { ok: false as const, error: error.message };
-    return { ok: true as const, agencyId };
-  });
-
-export const startNoCappnAgencyTrial = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({
-    agencyId: z.string().uuid(),
-    acceptTrialTerms: z.literal(true),
-  }).parse(d))
-  .handler(async ({ data, context }) => {
-    const db = context.supabase as any;
-    const { data: trialEndsAt, error } = await db.rpc("start_no_cappn_agency_trial", {
-      p_agency_id: data.agencyId,
-      p_accept_terms: data.acceptTrialTerms,
-    });
-    if (error) return { ok: false as const, error: error.message };
-    return { ok: true as const, trialEndsAt };
-  });
-
 export const createNoCappnCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({
