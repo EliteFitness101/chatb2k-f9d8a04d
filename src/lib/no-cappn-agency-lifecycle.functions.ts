@@ -9,12 +9,16 @@ const hashToken = async (token: string) => {
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
 
 export const createNoCappnAgencyInvite = createServerFn({ method: "POST" }).middleware([requireNoCappnAuth])
-.inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid(), email: z.string().trim().email().max(254), role: z.enum(["admin","member"]) }).parse(d))
+.inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid(), email: z.string().trim().email().max(254), role: z.enum(["manager","staff","admin","member"]) }).parse(d))
 .handler(async ({ data, context }) => {
   const db = context.supabase as any;
   const { data: member } = await db.from("no_cappn_agency_memberships").select("role")
     .eq("agency_id", data.agencyId).eq("user_id", context.userId).eq("status","active").maybeSingle();
-  if (!member || !["owner","admin"].includes(member.role)) return denied;
+  if (!member) return denied;
+  const isOwner = member.role === "owner";
+  const canInviteStaff = ["owner","manager","admin"].includes(member.role);
+  const requestedManager = ["manager","admin"].includes(data.role);
+  if (!canInviteStaff || (requestedManager && !isOwner)) return denied;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any, email = data.email.trim().toLowerCase(), now = new Date().toISOString();
   await admin.from("no_cappn_agency_invites").update({status:"expired",updated_at:now})
