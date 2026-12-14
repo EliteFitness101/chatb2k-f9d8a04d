@@ -30,8 +30,8 @@ export default async function handler(req: any, res: any) {
   const dispatchSecret = process.env.BUFFER_PUBLISH_DISPATCH_SECRET;
   if (!clientId || !redirectUri || !supabaseUrl || !dispatchSecret || !process.env.BUFFER_CLIENT_SECRET || !process.env.BUFFER_TOKEN_ENCRYPTION_KEY) return redirect(res, "configuration-error");
   const { data: membership } = await auth.supabase.from("no_cappn_agency_memberships")
-    .select("agency_id").eq("agency_id", oauth.agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
-  if (!membership) return redirect(res, "unauthorized");
+    .select("agency_id,role").eq("agency_id", oauth.agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
+  if (!membership || !["owner","manager","admin"].includes(membership.role)) return redirect(res, "unauthorized");
   try {
     const tokenResponse = await fetch("https://auth.buffer.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
