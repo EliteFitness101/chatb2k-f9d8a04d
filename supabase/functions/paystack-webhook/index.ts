@@ -427,6 +427,47 @@ const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
+
+const noCappnSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
+if(["subscription.disable","subscription.not_renew","invoice.payment_failed"].includes(String(event.event))&&noCappnSubscriptionCode){
+ const {data:ncSub,error:ncSubError}=await eliteAdmin.from("no_cappn_agency_subscriptions").select("id,agency_id,checkout_reference,status").eq("paystack_subscription_code",noCappnSubscriptionCode).maybeSingle();
+ if(ncSubError)throw ncSubError;
+ if(ncSub){
+  const status=event.event==="subscription.disable"?"cancelled":event.event==="subscription.not_renew"?"non_renewing":"past_due";
+  const now=new Date().toISOString(),patch:any={status,updated_at:now};if(status==="cancelled")patch.cancelled_at=now;
+  const {error:updateError}=await eliteAdmin.from("no_cappn_agency_subscriptions").update(patch).eq("id",ncSub.id);
+  if(updateError)throw updateError;
+  const {error:checkoutError}=await eliteAdmin.from("no_cappn_billing_checkouts").update({status,updated_at:now}).eq("reference",ncSub.checkout_reference);
+  if(checkoutError)throw checkoutError;
+  if(status==="cancelled"||status==="past_due"){
+   const {error:membershipError}=await eliteAdmin.from("no_cappn_agency_memberships").update({status:"suspended"}).eq("agency_id",ncSub.agency_id);
+   if(membershipError)throw membershipError;
+   const {error:agencyError}=await eliteAdmin.from("no_cappn_agencies").update({status:"suspended",updated_at:now}).eq("id",ncSub.agency_id);
+   if(agencyError)throw agencyError;
+  }
+  return json({received:true,no_cappn_subscription_status:status});
+ }
+}
+if(event.event==="charge.success"&&noCappnSubscriptionCode){
+ const {data:ncSub,error:ncSubError}=await eliteAdmin.from("no_cappn_agency_subscriptions").select("id,agency_id,checkout_reference,customer_email,amount_ngn").eq("paystack_subscription_code",noCappnSubscriptionCode).maybeSingle();
+ if(ncSubError)throw ncSubError;
+ if(ncSub){
+  const amount=Number(eliteData.amount),expected=Number(ncSub.amount_ngn)*100;
+  if(eliteData.status!=="success"||eliteData.currency!=="NGN"||amount!==expected||String(eliteData.customer?.email??"").trim().toLowerCase()!==ncSub.customer_email)
+   return json({error:"No Cappn recurring payment verification mismatch"},422);
+  const now=eliteData.paid_at??new Date().toISOString(),updatedAt=new Date().toISOString();
+  const {error:subUpdateError}=await eliteAdmin.from("no_cappn_agency_subscriptions").update({status:"active",last_payment_at:now,updated_at:updatedAt}).eq("id",ncSub.id);
+  if(subUpdateError)throw subUpdateError;
+  const {error:checkoutUpdateError}=await eliteAdmin.from("no_cappn_billing_checkouts").update({status:"active",updated_at:updatedAt}).eq("reference",ncSub.checkout_reference);
+  if(checkoutUpdateError)throw checkoutUpdateError;
+  const {error:membershipError}=await eliteAdmin.from("no_cappn_agency_memberships").update({status:"active"}).eq("agency_id",ncSub.agency_id);
+  if(membershipError)throw membershipError;
+  const {error:agencyError}=await eliteAdmin.from("no_cappn_agencies").update({status:"active",updated_at:updatedAt}).eq("id",ncSub.agency_id);
+  if(agencyError)throw agencyError;
+  return json({received:true,no_cappn_renewal:"recorded"});
+ }
+}
+
 if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
  const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
  if(typeof event.event==="string"&&event.event.startsWith("refund.")&&agencyResult.body?.ignored===true){
