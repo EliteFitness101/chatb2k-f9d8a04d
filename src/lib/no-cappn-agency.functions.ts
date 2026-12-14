@@ -4,6 +4,82 @@ import { requireNoCappnAuth as requireSupabaseAuth } from "@/lib/no-cappn-auth-m
 
 const denied = { ok: false as const, error: "Agency access is not authorized." };
 
+/** Client owner/manager access to the agency's own No Cappn applicant pipeline. Staff are denied. */
+export const getNoCappnAgencyApplicants = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as any;
+    const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
+      .select("role").eq("agency_id", data.agencyId).eq("user_id", context.userId).eq("status", "active").maybeSingle();
+    if (membershipError || !membership || !["owner", "manager", "admin"].includes(membership.role)) return denied;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: applicants, error } = await admin.from("no_cappn_applicants")
+      .select("id,display_name,email,phone,source,stage,status,consent_to_store,consent_to_ai,consent_recorded_at,last_message_at,next_followup_at,followup_status,created_at")
+      .eq("agency_id", data.agencyId).order("created_at", { ascending: false }).limit(100);
+    if (error) return { ok: false as const, error: "Applicant pipeline could not be loaded." };
+    return { ok: true as const, applicants: applicants ?? [] };
+  });
+
+export const getNoCappnApplicantConversation = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid(), applicantId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as any;
+    const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
+      .select("role").eq("agency_id", data.agencyId).eq("user_id", context.userId).eq("status", "active").maybeSingle();
+    if (membershipError || !membership || !["owner", "manager", "admin"].includes(membership.role)) return denied;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: applicant } = await admin.from("no_cappn_applicants")
+      .select("id,agency_id").eq("id", data.applicantId).eq("agency_id", data.agencyId).maybeSingle();
+    if (!applicant) return denied;
+    const { data: messages, error } = await admin.from("no_cappn_applicant_messages")
+      .select("id,role,content,delivery_channel,created_at").eq("agency_id", data.agencyId)
+      .eq("applicant_id", data.applicantId).order("created_at", { ascending: true }).limit(60);
+    if (error) return { ok: false as const, error: "Applicant conversation could not be loaded." };
+    return { ok: true as const, messages: messages ?? [] };
+  });
+
+/** Schedules an in-app return reminder only. It never sends email, Telegram, WhatsApp or SMS. */
+export const scheduleNoCappnApplicantFollowup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    agencyId: z.string().uuid(), applicantId: z.string().uuid(), dueAt: z.string().min(10).max(40),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = context.supabase as any;
+    const { data: membership, error: membershipError } = await db.from("no_cappn_agency_memberships")
+      .select("role").eq("agency_id", data.agencyId).eq("user_id", context.userId).eq("status", "active").maybeSingle();
+    if (membershipError || !membership || !["owner", "manager", "admin"].includes(membership.role)) return denied;
+    const dueAt = new Date(data.dueAt);
+    if (!Number.isFinite(dueAt.getTime()) || dueAt.getTime() < Date.now() + 5 * 60_000 || dueAt.getTime() > Date.now() + 30 * 86400_000) {
+      return { ok: false as const, error: "Choose a follow-up time between five minutes and 30 days from now." };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+    const { data: applicant } = await admin.from("no_cappn_applicants")
+      .select("id,agency_id,consent_to_store,status").eq("id", data.applicantId).eq("agency_id", data.agencyId).maybeSingle();
+    if (!applicant || applicant.status === "closed" || applicant.consent_to_store !== true) return denied;
+    const now = new Date().toISOString();
+    const cancelled = await admin.from("no_cappn_applicant_followups").update({ status: "cancelled", updated_at: now })
+      .eq("agency_id", data.agencyId).eq("applicant_id", data.applicantId).eq("channel", "web").eq("status", "queued");
+    if (cancelled.error) return { ok: false as const, error: "Existing follow-up could not be safely rescheduled." };
+    const { error } = await admin.from("no_cappn_applicant_followups").insert({
+      agency_id: data.agencyId, applicant_id: data.applicantId, channel: "web", due_at: dueAt.toISOString(),
+      status: "queued", dedupe_key: "agency-web-followup:" + data.applicantId + ":" + Date.now(),
+      message_template: "When this applicant returns to the No Cappn web concierge, show a reminder to continue the conversation. Do not send an external message.",
+    });
+    if (error) return { ok: false as const, error: "Follow-up could not be scheduled." };
+    const { error: updateError } = await admin.from("no_cappn_applicants").update({
+      next_followup_at: dueAt.toISOString(), followup_status: "queued", updated_at: now,
+    }).eq("id", data.applicantId).eq("agency_id", data.agencyId);
+    if (updateError) return { ok: false as const, error: "Follow-up was queued but applicant status could not be updated." };
+    return { ok: true as const, dueAt: dueAt.toISOString() };
+  });
+
+
 export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
