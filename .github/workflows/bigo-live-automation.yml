@@ -41,7 +41,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.vercel.app/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_NO_PUBLISH: 'false'
+  CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
@@ -188,19 +188,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           python3 - <<'PY' > /tmp/no-cappn-run-start.json
           import json,os,datetime
           print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":"running","started_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
           PY
-          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-start.json >/dev/null
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 45 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-start.json >/dev/null
 
       - name: Validate established BIGO session configuration
         shell: bash
         run: |
           if [ -z "${BIGO_COOKIE_HEADER:-}" ]; then
-            echo "::warning::BIGO_COOKIE_HEADER is empty; attempting public-room discovery without a session cookie. Private rooms may remain unavailable."
+            echo "::error::AUTH_REQUIRED: BIGO_COOKIE_HEADER is missing. Capture is stopped before host discovery; no host will be classified offline."
+            exit 1
           fi
+          echo "::notice::BIGO session secret is present; secret value is not logged."
 
       - name: Install capture tools
         run: |
@@ -227,7 +229,7 @@ jobs:
           done
           echo "::notice::Dropbox primary-store credentials are present; values are not logged."
           mkdir -p /tmp/bigo-results
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export OIDC_TOKEN
           if curl -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
@@ -286,9 +288,8 @@ jobs:
           print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
           else
-            INVENTORY_MODE="public_room_fallback"
-            echo "::warning::BIGO token/live-state probe failed; falling back to per-host public-room HLS discovery from the freshly loaded source registry. No cookie, proxy, egress or host-allowlist settings were changed."
-            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+            echo "::error::BIGO_PROBE_UNVERIFIED: authenticated inventory probe failed. Stopping this cycle; no unverified hosts will be treated as offline or sent to capture."
+            exit 1
           fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
           if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
@@ -366,7 +367,7 @@ jobs:
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
           if [ "$COUNT" -lt 1 ]; then exit 0; fi
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_PATTERN="$(printf "%s" "${BIGO_VERIFIED_HOST_IDS:-}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
           jq --argjson verified "$VERIFIED_PATTERN" --arg no_publish "${CAPTURE_NO_PUBLISH:-true}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, no_publish: ($no_publish == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
           curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json -o /tmp/bigo-pipeline-response.json
@@ -379,7 +380,7 @@ jobs:
           RUN_STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           CAPTURED=0
           FAILURES=0
           ARCHIVED=0
