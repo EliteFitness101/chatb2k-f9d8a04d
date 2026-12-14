@@ -266,6 +266,58 @@ function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; email
   );
 }
 
+
+function NoCappnBillingControls({ agencyId, role }: { agencyId: string; role: string }) {
+  const [subscription, setSubscription] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    if (!["owner", "admin"].includes(role)) return () => { mounted = false; };
+    void supabase.functions.invoke("paystack-init", { body: { no_cappn_action: "status", agency_id: agencyId } })
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error) { toast.error("Billing status could not be loaded."); return; }
+        if (data?.ok) setSubscription(data.subscription ?? null);
+      });
+    return () => { mounted = false; };
+  }, [agencyId, role]);
+
+  if (!["owner", "admin"].includes(role) || !subscription) return null;
+  const amount = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(Number(subscription.amount_ngn));
+  const canCancel = ["trialing", "active"].includes(String(subscription.status));
+  async function cancelSubscription() {
+    if (!window.confirm("Cancel this No Cappn subscription and stop the next recurring debit? Paystack may disable access immediately.")) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("paystack-init", { body: { no_cappn_action: "cancel", agency_id: agencyId } });
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error === "self_service_cancellation_token_unavailable" ? "Self-service cancellation is unavailable. Contact agency@resofit.fit." : data?.error || "Cancellation could not be completed.");
+      setSubscription((current: any) => ({ ...current, status: "non_renewing" }));
+      toast.success("Cancellation accepted. The next recurring debit is disabled.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Cancellation could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="rounded-2xl border border-gold/25 bg-[var(--ink-soft)]/55 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] uppercase tracking-[.22em] text-gold">Billing · No Cappn Agency Starter</p>
+          <h2 className="mt-1 text-sm font-semibold">{amount} / month · USD $99 reference</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Subscription status: {String(subscription.status).replaceAll("_", " ")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">First renewal date: {new Date(subscription.first_charge_at).toLocaleString()}</p>
+        </div>
+        {canCancel ? (
+          <button type="button" disabled={busy} onClick={cancelSubscription} className="rounded-full border border-red-400/35 px-5 py-2.5 text-xs font-semibold text-red-300 disabled:opacity-50">{busy ? "Cancelling…" : "Cancel subscription"}</button>
+        ) : null}
+      </div>
+      {subscription.status === "non_renewing" ? <p className="mt-3 text-xs text-emerald-300">Cancellation accepted. No next recurring debit is scheduled.</p> : null}
+    </section>
+  );
+}
+
 function NoCappnAgencyWorkspace() {
   const { user, signOut, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
@@ -309,6 +361,7 @@ function NoCappnAgencyWorkspace() {
   const allHighlights = workspace?.ok ? workspace.eligibleHighlights.filter((h) => h.agency_id === activeAgencyId) : [];
   const activeCampaign = useMemo(() => campaigns.find((c) => c.id === campaignId) ?? campaigns[0], [campaigns, campaignId]);
   const activeAgency = agencies.find((a) => a.id === activeAgencyId);
+  const activeRole = workspace?.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member";
   const highlights = activeCampaign ? allHighlights.filter((h) => h.host_mapping_id === activeCampaign.host_mapping_id) : allHighlights;
 
   async function refresh() {
@@ -801,6 +854,7 @@ function NoCappnAgencyWorkspace() {
             </section>
           ) : null}
           {activeAgency ? <div id="membership"><AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /></div> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
+          {activeAgency ? <NoCappnBillingControls agencyId={activeAgencyId} role={activeRole} /> : null}
           {activeAgency ? <NoCappnApplicantsPanel agencyId={activeAgencyId} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} /> : null}
           {activeAgency ? <NoCappnAgencyPerformancePanel agencyId={activeAgencyId} /> : null}
 
