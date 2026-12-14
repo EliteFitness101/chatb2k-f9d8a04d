@@ -61,7 +61,8 @@ def main():
                 data=(r.json() or {}).get("data") or {}
                 method="tokenized_api"
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                status=getattr(getattr(exc,"response",None),"status_code",None)
+                errors.append(f"HTTP{status}" if status else type(exc).__name__)
         hls=data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or ""
         if not hls:
             try:
@@ -74,27 +75,41 @@ def main():
                 elif not data:
                     errors.append("LegacyResponseMissingRoomData")
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                status=getattr(getattr(exc,"response",None),"status_code",None)
+                errors.append(f"HTTP{status}" if status else type(exc).__name__)
         hls=data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or ""
         live=truth(data.get("alive")) or bool(hls)
         if data:
+            alive_value=data.get("alive")
+            if live:
+                probe_status="live"
+            elif alive_value is not None:
+                probe_status="offline"
+            else:
+                probe_status="unknown"
             results.append({"bigo_id":host,"display_name":data.get("nick_name") or host,
                             "is_live":live,"hls_available":bool(hls),
-                            "probe_status":"live" if live else "offline",
+                            "probe_status":probe_status,
                             "discovery_method":method})
         else:
+            # Missing optional cookies do not prove authentication is required.
+            # Classify auth only when the upstream explicitly rejects the request.
+            auth_rejected=any(str(e) in {"HTTP401","HTTP403"} for e in errors)
             results.append({"bigo_id":host,"display_name":host,"is_live":False,
-                            "hls_available":False,"probe_status":"probe_error",
+                            "hls_available":False,
+                            "probe_status":"auth_required" if auth_rejected else "probe_error",
                             "error_type":errors[-1] if errors else (token_error or "RoomDataUnavailable")})
         if i < len(hosts)-1: time.sleep(0.6)
     report={"status":"complete","tested":len(results),
             "token_available":bool(token),"token_error_type":token_error,
             "live_count":sum(x["is_live"] for x in results),
             "offline_count":sum(x["probe_status"]=="offline" for x in results),
+            "unknown_count":sum(x["probe_status"]=="unknown" for x in results),
+            "auth_required_count":sum(x["probe_status"]=="auth_required" for x in results),
             "error_count":sum(x["probe_status"]=="probe_error" for x in results),
             "results":results}
     print(json.dumps(report))
-    if report["error_count"] and report["live_count"]==0: raise SystemExit(2)
+    if (report["error_count"] or report["unknown_count"] or report["auth_required_count"]) and report["live_count"]==0: raise SystemExit(2)
 
 if __name__=="__main__":
     main()
