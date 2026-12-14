@@ -20,6 +20,7 @@ export const Route = createFileRoute("/_authenticated/agency/no-cappn/workspace"
   head: () => ({
     meta: [
       { title: "No Cappn — Agency Recruitment Workspace" },
+      { name: "theme-color", content: "#fff7f3" },
       { name: "description", content: "No Cappn helps creators and agencies build recruitment campaigns, produce short-form media and grow engaged communities." },
       { name: "application-name", content: "No Cappn" },
       { property: "og:title", content: "No Cappn — Agency Recruitment Workspace" },
