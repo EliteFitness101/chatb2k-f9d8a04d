@@ -33,12 +33,12 @@ function NoCappnPublic() {
 
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem("no-cappn-concierge-session");
+      const saved = localStorage.getItem("no-cappn-concierge-session");
       if (saved) {
         const parsed = JSON.parse(saved) as Session;
         if (parsed.applicantId && parsed.token && parsed.name) setSession(parsed);
       }
-    } catch { sessionStorage.removeItem("no-cappn-concierge-session"); }
+    } catch { localStorage.removeItem("no-cappn-concierge-session"); }
   }, []);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ function NoCappnPublic() {
       });
       if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Could not start onboarding.");
       const next = { applicantId: data.applicant.id, token: data.applicant_token, name: data.applicant.name };
-      sessionStorage.setItem("no-cappn-concierge-session", JSON.stringify(next));
+      localStorage.setItem("no-cappn-concierge-session", JSON.stringify(next));
       setSession(next);
       setMessages([{ role: "assistant", content: data.reply }]);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not start onboarding."); }
@@ -86,7 +86,7 @@ function NoCappnPublic() {
   }
 
   function reset() {
-    sessionStorage.removeItem("no-cappn-concierge-session");
+    localStorage.removeItem("no-cappn-concierge-session");
     setSession(null); setMessages([]); setDraft(""); setError("");
   }
 
