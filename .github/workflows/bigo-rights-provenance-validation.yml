@@ -57,7 +57,7 @@ jobs:
           assert 'return {accepted:true,highlight_id:old.id' in pipeline
           assert 'pipeline_policy_version' not in workflow
           assert 'provenance-config.outcome' not in workflow
-          assert 'CAPTURE_STORAGE_ONLY' in workflow
+          assert 'CAPTURE_NO_PUBLISH' in workflow
           assert 'action==="record_workflow_run"' in pipeline
           assert 'dropbox_object_readback_verified' in capture
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
