@@ -192,7 +192,7 @@ async function noCappnHandle(req:Request,p:any){
       await db.from("no_cappn_applicants").update({next_followup_at:due,followup_status:"queued"}).eq("id",applicant.id).eq("agency_id",NO_CAPPN_AGENCY_ID);
       const followup=await db.from("no_cappn_applicant_followups").insert({agency_id:NO_CAPPN_AGENCY_ID,applicant_id:applicant.id,channel:"web",due_at:due,status:"queued",dedupe_key:"no-cappn-web-welcome:"+applicant.id,message_template:"Show a return-to-conversation prompt when this applicant revisits the No Cappn page. Do not send an external message."});
       if(followup.error)console.error("no_cappn_followup_queue_failed",followup.error.message);
-      return noCappnJson({ok:true,applicant:{id:applicant.id,name:applicant.display_name,stage:applicant.stage},applicant_token:token,reply:greeting},201,origin);
+      return noCappnJson({ok:true,applicant:{id:applicant.id,name:applicant.display_name,stage:applicant.stage},applicant_token:token,reply:greeting,next_followup_at:due},201,origin);
     }
     const applicantId=noCappnText(p.applicant_id,64),token=noCappnText(p.applicant_token,100);
     if(!/^[0-9a-f-]{36}$/i.test(applicantId)||token.length<40)return noCappnJson({ok:false,error:"INVALID_APPLICANT_SESSION"},400,origin);
@@ -226,7 +226,7 @@ async function noCappnHandle(req:Request,p:any){
       const followup=await db.from("no_cappn_applicant_followups").insert({agency_id:NO_CAPPN_AGENCY_ID,applicant_id:applicantId,channel:"web",due_at:due,status:"queued",dedupe_key:"no-cappn-web-return:"+applicantId+":"+Date.now(),message_template:"Show a return-to-conversation prompt when this applicant revisits the No Cappn page. Do not send an external message."});
       if(followup.error)console.error("no_cappn_followup_queue_failed",followup.error.message);
       await db.from("no_cappn_applicants").update({status:"engaged",stage:"qualification",last_message_at:new Date().toISOString(),next_followup_at:due,followup_status:"queued",updated_at:new Date().toISOString()}).eq("id",applicantId).eq("agency_id",NO_CAPPN_AGENCY_ID);
-      return noCappnJson({ok:true,reply},200,origin);
+      return noCappnJson({ok:true,reply,next_followup_at:due},200,origin);
     }
     return noCappnJson({ok:false,error:"UNKNOWN_ACTION",allowed_actions:["no_cappn_start","no_cappn_history","no_cappn_message"]},400,origin);
   }catch(error){
