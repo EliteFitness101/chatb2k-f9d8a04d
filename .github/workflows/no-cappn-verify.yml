@@ -28,6 +28,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Pin npm to a peer-resolution-fixed release
+        run: |
+          npm install --global npm@11.6.0
+          npm --version
       - name: Install dependencies
         run: npm ci
       - name: Build (includes TanStack route generation)
