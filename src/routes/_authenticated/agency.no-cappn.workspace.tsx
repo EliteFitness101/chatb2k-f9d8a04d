@@ -695,15 +695,6 @@ function NoCappnAgencyWorkspace() {
           </section>
 
           {activeAgency ? (
-            <section className="rounded-2xl border border-gold/25 bg-[linear-gradient(135deg,rgba(201,167,106,.10),rgba(255,255,255,.025))] p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-    undefined
-              </div>
-            </section>
-          ) : null}
-
-          {activeAgency ? (
             <section className="rounded-2xl border border-[var(--gold)]/25 bg-[var(--ink-soft)]/45 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
