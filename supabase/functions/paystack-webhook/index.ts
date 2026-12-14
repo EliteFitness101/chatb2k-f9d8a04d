@@ -293,7 +293,7 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
   const encrypted=await agencyEncryptAuthorization(reusable?String(verified.authorization.authorization_code):"",admin);
   const now=new Date().toISOString();
   const {error:insertError}=await admin.from("no_cappn_billing_authorizations").upsert({
-   checkout_reference:checkoutReference,customer_email:checkout.email,...encrypted,reusable:true,
+   checkout_reference:checkoutReference,customer_email:checkout.email,...encrypted,reusable,
    card_type:verified.authorization?.card_type??null,last4:verified.authorization?.last4??null,
    exp_month:verified.authorization?.exp_month??null,exp_year:verified.authorization?.exp_year??null,
    bank:verified.authorization?.bank??null,country_code:verified.authorization?.country_code??null,
