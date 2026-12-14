@@ -5,14 +5,75 @@ if(!PAYSTACK_SECRET_KEY||!PAYSTACK_SECRET_KEY.startsWith("sk_live_"))throw new E
 const admin=createClient(SUPABASE_URL,SERVICE_KEY,{auth:{persistSession:false}});
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+
+async function noCappnPaystack(path:string,body:unknown){
+ const response=await fetch("https://api.paystack.co"+path,{method:"POST",headers:{Authorization:`Bearer ${PAYSTACK_SECRET_KEY}`,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ const payload=await response.json().catch(()=>null);
+ if(!response.ok||payload?.status!==true){console.error("No Cappn Paystack request failed",{path,status:response.status,message:payload?.message??null});throw new Error("no_cappn_paystack_request_failed");}
+ return payload.data;
+}
+async function noCappnFxQuote(){
+ const response=await fetch("https://open.er-api.com/v6/latest/USD",{signal:AbortSignal.timeout(8000)});
+ const payload=await response.json().catch(()=>null),rate=Number(payload?.rates?.NGN),updated=Number(payload?.time_last_update_unix);
+ if(!response.ok||payload?.result!=="success"||!Number.isFinite(rate)||rate<=0||!Number.isFinite(updated)||Date.now()-updated*1000>48*60*60*1000)throw new Error("no_cappn_fx_quote_unavailable");
+ return {rate,source:"open.er-api.com",updated_at:new Date(updated*1000).toISOString()};
+}
+function noCappnSlug(value:string){const base=value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"no-cappn-agency";return base+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,8);}
+async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:any){
+ if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
+ const action=String(body?.no_cappn_action??"");
+ if(action==="quote"){
+  const agencyName=String(body?.agency_name??"").trim().slice(0,120);
+  if(agencyName.length<2)return json(400,{error:"agency_name_required"});
+  const fx=await noCappnFxQuote(),amountNgn=Math.round(99*fx.rate);
+  if(!Number.isSafeInteger(amountNgn)||amountNgn<100)return json(503,{error:"invalid_fx_quote"});
+  let {data:plan,error:planLookupError}=await admin.from("no_cappn_billing_plans").select("paystack_plan_code").eq("amount_ngn",amountNgn).maybeSingle();
+  if(planLookupError)throw planLookupError;
+  if(!plan){
+   const created=await noCappnPaystack("/plan",{name:"No Cappn Agency Workspace — USD 99 equivalent",amount:amountNgn*100,interval:"monthly",currency:"NGN"});
+   const planCode=String(created?.plan_code??"");if(!planCode)throw new Error("no_cappn_plan_code_missing");
+   const {error:insertError}=await admin.from("no_cappn_billing_plans").insert({amount_ngn:amountNgn,usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,paystack_plan_code:planCode});
+   if(insertError&&insertError.code!=="23505")throw insertError;
+   const {data:saved,error:savedError}=await admin.from("no_cappn_billing_plans").select("paystack_plan_code").eq("amount_ngn",amountNgn).single();
+   if(savedError)throw savedError;plan=saved;
+  }
+  const reference="NC-"+Date.now()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
+  const {error}=await admin.from("no_cappn_billing_checkouts").insert({reference,auth_user_id:authUserId,email:String(authUser.email).trim().toLowerCase(),agency_name:agencyName,agency_slug:noCappnSlug(agencyName),usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,amount_ngn:amountNgn,currency:"NGN",paystack_plan_code:plan.paystack_plan_code,status:"quote_pending",recurring_consent:false,metadata:{fx_updated_at:fx.updated_at,quote_created_at:new Date().toISOString()}});
+  if(error)throw error;
+  return json(200,{ok:true,reference,usd_monthly:99,amount_ngn:amountNgn,currency:"NGN",fx_rate:fx.rate,fx_source:fx.source,fx_updated_at:fx.updated_at,authorization_amount_ngn:50,authorization_refundable:true,expires_in_minutes:45});
+ }
+ if(action==="authorize"){
+  const reference=String(body?.reference??"").trim();
+  if(!/^NC-[A-Z0-9-]{12,80}$/.test(reference)||body?.recurring_consent!==true)return json(400,{error:"explicit_recurring_consent_and_checkout_reference_required"});
+  const {data:checkout,error:lookupError}=await admin.from("no_cappn_billing_checkouts").select("reference,auth_user_id,email,amount_ngn,paystack_plan_code,status,expires_at").eq("reference",reference).eq("auth_user_id",authUserId).maybeSingle();
+  if(lookupError)throw lookupError;
+  if(!checkout||checkout.email!==String(authUser.email).trim().toLowerCase())return json(404,{error:"checkout_not_found"});
+  if(checkout.status!=="quote_pending"||new Date(checkout.expires_at).getTime()<=Date.now())return json(409,{error:"quote_expired_or_already_used"});
+  const consentAt=new Date().toISOString();
+  const {data:claimed,error:claimError}=await admin.from("no_cappn_billing_checkouts").update({recurring_consent:true,recurring_consent_at:consentAt,recurring_consent_version:"no-cappn-recurring-v1",status:"authorization_pending",metadata:{consent_source:"client_enrollment"},updated_at:consentAt}).eq("reference",reference).eq("auth_user_id",authUserId).eq("status","quote_pending").select("reference").maybeSingle();
+  if(claimError)throw claimError;if(!claimed)return json(409,{error:"checkout_already_submitted"});
+  try{
+   const initialized=await noCappnPaystack("/transaction/initialize",{email:checkout.email,amount:5000,currency:"NGN",callback_url:"https://chatb2k.resofit.fit/agency/no-cappn/workspace?authorization=return",channels:["card"],metadata:{checkout_channel:"no_cappn_card_auth",checkout_reference:reference,authorization_amount_kobo:5000,recurring_consent:true,recurring_consent_at:consentAt,recurring_consent_version:"no-cappn-recurring-v1",monthly_amount_ngn:checkout.amount_ngn,monthly_currency:"NGN",monthly_usd_reference:99,paystack_plan_code:checkout.paystack_plan_code,auth_user_id:authUserId}});
+   const transactionReference=String(initialized?.reference??""),authorizationUrl=String(initialized?.authorization_url??"");
+   if(!transactionReference||!authorizationUrl)throw new Error("no_cappn_authorization_url_missing");
+   const {error:updateError}=await admin.from("no_cappn_billing_checkouts").update({verification_transaction_reference:transactionReference,updated_at:new Date().toISOString()}).eq("reference",reference);
+   if(updateError)throw updateError;
+   return json(200,{ok:true,authorization_url:authorizationUrl,reference,authorization_amount_ngn:50});
+  }catch(error){await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",reference).eq("status","authorization_pending");throw error;}
+ }
+ return json(400,{error:"unsupported_no_cappn_action"});
+}
+
 Deno.serve(async(req:Request)=>{try{
  let authUserId:string|null=null;
+ let authUser:any=null;
  let identity:any=null;
  const bearer=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]??null;
  if(bearer){
    const {data:{user}}=await admin.auth.getUser(bearer);
    if(user){
      authUserId=user.id;
+     authUser=user;
      const {data:identityRow}=await admin.from("resofit_ecosystem_identity")
        .select("email,full_name,phone,rsid")
        .eq("auth_user_id",user.id).maybeSingle();
@@ -22,6 +83,7 @@ Deno.serve(async(req:Request)=>{try{
 
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors}); if(req.method!=="POST")return json(405,{error:"method_not_allowed"});
  let body:any;try{body=await req.json()}catch{return json(400,{error:"invalid_json"})}
+ if(body?.no_cappn_action){if(!authUserId||!authUser)return json(401,{error:"authentication_required"});return await handleNoCappnInit(body,authUser,authUserId,admin)}
  let email=String(body?.email||"").trim().toLowerCase().slice(0,255);
 let name=String(body?.name||"").trim().slice(0,120);
 let phone=String(body?.phone||"").trim().slice(0,32);
