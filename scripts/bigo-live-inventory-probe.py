@@ -61,7 +61,8 @@ def main():
                 data=(r.json() or {}).get("data") or {}
                 method="tokenized_api"
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                status=getattr(getattr(exc,"response",None),"status_code",None)
+                errors.append(f"HTTP{status}" if status else type(exc).__name__)
         hls=data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or ""
         if not hls:
             try:
@@ -74,7 +75,8 @@ def main():
                 elif not data:
                     errors.append("LegacyResponseMissingRoomData")
             except Exception as exc:
-                errors.append(type(exc).__name__)
+                status=getattr(getattr(exc,"response",None),"status_code",None)
+                errors.append(f"HTTP{status}" if status else type(exc).__name__)
         hls=data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or ""
         live=truth(data.get("alive")) or bool(hls)
         if data:
@@ -92,7 +94,7 @@ def main():
         else:
             # Missing optional cookies do not prove authentication is required.
             # Classify auth only when the upstream explicitly rejects the request.
-            auth_rejected=any("HTTPError" in str(e) and ("401" in str(e) or "403" in str(e)) for e in errors)
+            auth_rejected=any(str(e) in {"HTTP401","HTTP403"} for e in errors)
             results.append({"bigo_id":host,"display_name":host,"is_live":False,
                             "hls_available":False,
                             "probe_status":"auth_required" if auth_rejected else "probe_error",
