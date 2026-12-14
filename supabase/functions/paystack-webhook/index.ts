@@ -458,13 +458,26 @@ if(["subscription.disable","subscription.not_renew","invoice.payment_failed"].in
  }
 }
 if(event.event==="charge.success"&&noCappnSubscriptionCode){
- const {data:ncSub,error:ncSubError}=await eliteAdmin.from("no_cappn_agency_subscriptions").select("id,agency_id,checkout_reference,customer_email,amount_ngn").eq("paystack_subscription_code",noCappnSubscriptionCode).maybeSingle();
+ const {data:ncSub,error:ncSubError}=await eliteAdmin.from("no_cappn_agency_subscriptions").select("id,agency_id,checkout_reference,user_id,customer_email,amount_ngn,usd_monthly,fx_rate").eq("paystack_subscription_code",noCappnSubscriptionCode).maybeSingle();
  if(ncSubError)throw ncSubError;
  if(ncSub){
   const amount=Number(eliteData.amount),expected=Number(ncSub.amount_ngn)*100;
   if(eliteData.status!=="success"||eliteData.currency!=="NGN"||amount!==expected||String(eliteData.customer?.email??"").trim().toLowerCase()!==ncSub.customer_email)
    return json({error:"No Cappn recurring payment verification mismatch"},422);
   const now=eliteData.paid_at??new Date().toISOString(),updatedAt=new Date().toISOString();
+  const gatewayFeeKobo=Math.max(0,Number(eliteData.fees??0)),netKobo=Math.max(0,amount-gatewayFeeKobo);
+  const {error:paymentError}=await eliteAdmin.from("payments").upsert({
+   user_id:ncSub.user_id,amount:amount/100,currency:"NGN",status:"success",
+   plan_type:"No Cappn Agency Starter subscription",paystack_ref:String(eliteData.reference),
+   rsid:ncSub.checkout_reference,customer_email:ncSub.customer_email,
+   product_sku:"NO-CAPPN-AGENCY-STARTER",funnel_origin:"no_cappn_agency",
+   gross_amount:amount,gateway_fee:gatewayFeeKobo,net_amount:netKobo,
+   settlement_status:"pending",reconciled:true,reconciled_at:updatedAt,paid_at:now,
+   gateway_response:eliteData.gateway_response??null,
+   metadata:{checkout_reference:ncSub.checkout_reference,paystack_subscription_code:noCappnSubscriptionCode,
+    usd_monthly:ncSub.usd_monthly,fx_rate:ncSub.fx_rate,renewal:true}
+  },{onConflict:"paystack_ref"});
+  if(paymentError)throw paymentError;
   const {error:subUpdateError}=await eliteAdmin.from("no_cappn_agency_subscriptions").update({status:"active",last_payment_at:now,updated_at:updatedAt}).eq("id",ncSub.id);
   if(subUpdateError)throw subUpdateError;
   const {error:checkoutUpdateError}=await eliteAdmin.from("no_cappn_billing_checkouts").update({status:"active",updated_at:updatedAt}).eq("reference",ncSub.checkout_reference);
