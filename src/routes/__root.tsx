@@ -58,7 +58,7 @@ export const Route = createRootRoute({
       {
         name: "twitter:description",
         content:
-          "Governed AI orchestration for ResoFit wellness, commerce, content, media and ecosystem operations.",
+          "AI-powered customer conversations, business workflows and intelligent automation.",
       },
     ],
     links: [
