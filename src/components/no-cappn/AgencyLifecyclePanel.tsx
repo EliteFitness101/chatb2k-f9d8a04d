@@ -19,12 +19,13 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
   const acceptInvite = useServerFn(acceptNoCappnAgencyInvite);
   const submitCampaign = useServerFn(submitNoCappnCampaign);
   const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "member">("member");
+  const [inviteRole, setInviteRole] = useState<"manager" | "staff">("staff");
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [telegramLinked, setTelegramLinked] = useState(false);
-  const canManage = ["owner", "admin"].includes(role);
+  const canManage = ["owner", "manager", "admin"].includes(role);
+  const canInviteManager = role === "owner";
   const pendingAssets = useMemo(
     () => assets.filter((asset) => asset.approval_status === "pending_review"),
     [assets],
@@ -152,12 +153,12 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
         {canManage ? (
           <form onSubmit={issue} className="mt-3 space-y-2">
             <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Team member email" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
-            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "admin" | "member")} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
-              <option value="member">Member</option><option value="admin">Agency admin</option>
+            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "manager" | "staff")} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
+              <option value="staff">Staff</option>{canInviteManager && <option value="manager">Manager</option>}
             </select>
             <button disabled={busy} className="rounded-full bg-gold px-4 py-2 text-xs font-semibold text-black disabled:opacity-50">{busy ? "Working…" : "Create 7-day invitation"}</button>
           </form>
-        ) : <p className="mt-2 text-xs text-muted-foreground">Only agency owners and admins can invite members.</p>}
+        ) : <p className="mt-2 text-xs text-muted-foreground">Only agency owners and managers can invite staff. Owners can also invite managers.</p>}
         {url && <div className="mt-3 rounded-md border border-[var(--glass-border)] p-3">
           <p className="text-xs text-muted-foreground">One-time invite link · expires in 7 days</p>
           <input readOnly value={url} className="mt-2 w-full bg-transparent text-xs" />
@@ -188,7 +189,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
       {canManage && <div className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/30 p-5 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold">Telegram asset approval</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Link the agency owner/admin Telegram identity, then send cleared highlights to Telegram for an auditable approve/reject decision.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Link an agency owner/admin Telegram identity, then send cleared highlights to Telegram for an auditable approve/reject decision.</p>
           </div>
           <button type="button" disabled={busy} onClick={linkTelegram} className="rounded-full border border-[var(--glass-border)] px-4 py-2 text-xs font-semibold disabled:opacity-50">
             {busy ? "Working…" : telegramLinked ? "Refresh Telegram link" : "Link Telegram identity"}
