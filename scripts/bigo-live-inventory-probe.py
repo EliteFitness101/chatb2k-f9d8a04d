@@ -83,7 +83,11 @@ def main():
             alive_value=data.get("alive")
             if live:
                 probe_status="live"
-            elif alive_value is not None:
+            elif any(str(data.get(key) or "").strip().lower() in {"offline","ended","closed","not_live"}
+                     for key in ("status","room_status","live_status","channel_status")):
+                # Require an explicit room-status marker before excluding a host.
+                # alive=false alone is not authoritative: BIGO may omit HLS for a
+                # live room or return a stale alive flag.
                 probe_status="offline"
             else:
                 probe_status="unknown"
