@@ -30,6 +30,7 @@ function NoCappnPublic() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [followupDue, setFollowupDue] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -49,6 +50,7 @@ function NoCappnPublic() {
     }).then(({ data, error }) => {
       if (!active || error || !data?.ok || !Array.isArray(data.messages)) return;
       setMessages(data.messages as ChatMessage[]);
+      setFollowupDue(typeof data.next_followup_at === "string" ? data.next_followup_at : null);
     });
     return () => { active = false; };
   }, [session?.applicantId, session?.token]);
@@ -65,6 +67,7 @@ function NoCappnPublic() {
       localStorage.setItem("no-cappn-concierge-session", JSON.stringify(next));
       setSession(next);
       setMessages([{ role: "assistant", content: data.reply }]);
+      setFollowupDue(typeof data.next_followup_at === "string" ? data.next_followup_at : null);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not start onboarding."); }
     finally { setBusy(false); }
   }
@@ -81,13 +84,14 @@ function NoCappnPublic() {
       });
       if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Message could not be sent.");
       setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
+      setFollowupDue(typeof data.next_followup_at === "string" ? data.next_followup_at : null);
     } catch (e) { setError(e instanceof Error ? e.message : "Message could not be sent."); }
     finally { setBusy(false); }
   }
 
   function reset() {
     localStorage.removeItem("no-cappn-concierge-session");
-    setSession(null); setMessages([]); setDraft(""); setError("");
+    setSession(null); setMessages([]); setDraft(""); setError(""); setFollowupDue(null);
   }
 
   return (
@@ -125,6 +129,7 @@ function NoCappnPublic() {
             ) : (
               <div className="space-y-4">
                 <div className="flex items-center justify-between"><p className="text-xs font-semibold text-[#8b6256]">Chat with No Cappn · {session.name}</p><button type="button" onClick={reset} className="text-xs text-[#98796e] underline">End session</button></div>
+                {followupDue && Date.parse(followupDue) <= Date.now() ? <p className="rounded-xl border border-[#e8d1c7] bg-[#fff7f2] px-4 py-3 text-xs leading-5 text-[#765449]">Welcome back. Your No Cappn enquiry is still open — ChatB2K has saved the conversation, so you can continue where you left off.</p> : null}
                 <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl bg-[#fff9f6] p-3">
                   {messages.map((m,i)=><div key={i} className={m.role==="applicant"?"ml-8 rounded-2xl rounded-br-md bg-[#ead1c5] px-4 py-3 text-sm text-[#49352f]":"mr-6 rounded-2xl rounded-bl-md border border-[#edddd5] bg-white px-4 py-3 text-sm leading-6 text-[#51413b]"}>{m.content}</div>)}
                   {busy && <p className="text-xs text-[#98796e]">ChatB2K is responding…</p>}
