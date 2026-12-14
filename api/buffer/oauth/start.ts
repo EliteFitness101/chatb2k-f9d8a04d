@@ -13,8 +13,8 @@ export default async function handler(req: any, res: any) {
   const agencyId = url.searchParams.get("agency_id") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(agencyId)) return res.status(400).send("A valid agency workspace is required.");
   const { data: membership } = await auth.supabase.from("no_cappn_agency_memberships")
-    .select("agency_id").eq("agency_id", agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
-  if (!membership) return res.status(403).send("Agency access is not authorized.");
+    .select("agency_id,role").eq("agency_id", agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
+  if (!membership || !["owner","manager","admin"].includes(membership.role)) return res.status(403).send("Only agency owners and managers can connect Buffer.");
   const clientId = process.env.BUFFER_CLIENT_ID;
   const redirectUri = process.env.BUFFER_REDIRECT_URI ?? CALLBACK;
   if (!clientId || redirectUri !== CALLBACK) return res.status(503).send("Buffer OAuth configuration is incomplete.");
