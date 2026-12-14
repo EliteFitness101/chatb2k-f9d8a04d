@@ -5,7 +5,7 @@ import { ArrowRight, CheckCircle2, Clapperboard, Film, LockKeyhole, Play, Shield
 export const Route = createFileRoute("/demo/no-cappn")({
   head: () => ({
     meta: [
-      { title: "No Cappn — Creator Growth Studio | ResoFit" },
+      { title: "No Cappn — Creator Growth Studio" },
       { name: "description", content: "Explore a sample No Cappn creator-growth workflow using fictional demonstration content." },
       { name: "robots", content: "noindex,nofollow" },
     ],
@@ -73,7 +73,7 @@ function NoCappnClientDemo() {
     <main className="min-h-screen bg-[#080808] text-[#f4f0e7]">
       <header className="border-b border-white/10">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
-          <a href="/" className="text-xs text-white/55 transition hover:text-white">ResoFit</a>
+          <a href="/agency/no-cappn" className="text-xs text-white/55 transition hover:text-white">No Cappn</a>
           <div className="text-right">
             <div className="text-sm font-semibold tracking-[.22em]">NO CAPPN</div>
             <div className="text-[9px] tracking-[.32em] text-[#c9a76a]">CREATOR GROWTH STUDIO</div>
@@ -158,11 +158,11 @@ function NoCappnClientDemo() {
 
       <section className="mx-auto max-w-7xl px-5 py-14">
         <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
-          <div><p className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">No Cappn · ChatB2K · ResoFit</p><h2 className="mt-3 font-serif text-3xl md:text-5xl">Build your agency’s next growth phase.</h2><p className="mt-4 max-w-xl text-sm leading-6 text-white/50">Explore the agency workspace and discuss the right operating scope for your creator team.</p></div>
+          <div><p className="text-[10px] uppercase tracking-[.25em] text-[#c9a76a]">No Cappn · ChatB2K platform</p><h2 className="mt-3 font-serif text-3xl md:text-5xl">Build your agency’s next growth phase.</h2><p className="mt-4 max-w-xl text-sm leading-6 text-white/50">Explore the agency workspace and discuss the right operating scope for your creator team.</p></div>
           <a href="/agency/no-cappn" className="inline-flex w-fit items-center gap-2 rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Explore agency workspace <ArrowRight size={14}/></a>
         </div>
       </section>
-      <footer className="border-t border-white/10 px-5 py-7 text-center text-[10px] text-white/35">ResoFit · No Cappn · Fictional demonstration content only</footer>
+      <footer className="border-t border-white/10 px-5 py-7 text-center text-[10px] text-white/35">No Cappn · Platform intelligence by ChatB2K · Fictional demonstration content only</footer>
     </main>
   );
 }
