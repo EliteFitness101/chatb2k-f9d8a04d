@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   attachNoCappnHighlight,
   createNoCappnCampaign,
@@ -69,7 +70,8 @@ function NoCappnPublicClientExperience() {
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#plans" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">View secure enrollment terms ↗</a>
+            <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Create your client account ↗</a>
+            <a href="#plans" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">View enrollment terms</a>
             <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Talk to the No Cappn team ↗</a>
             <a href="https://slink.bigovideo.tv/YZXtkE?new_source=5" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9b98b]/60 bg-[linear-gradient(120deg,#fff8ef,#e9c7b0_52%,#c99a83)] px-7 py-3 text-xs font-bold text-[#35231e] shadow-[0_10px_30px_rgba(201,154,131,.22)] transition hover:-translate-y-1 hover:shadow-[0_14px_38px_rgba(201,154,131,.38)]">No Cappn Agency ↗</a>
             <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
@@ -107,8 +109,8 @@ function NoCappnPublicClientExperience() {
       </section>
       <section className="mx-auto max-w-7xl rounded-[2rem] border border-[#c9a76a]/25 bg-[linear-gradient(135deg,rgba(201,167,106,.12),rgba(255,255,255,.025))] p-6 sm:p-9">
         <h2 className="font-serif text-3xl sm:text-4xl">Ready to build your next creator campaign?</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Secure enrollment requires verified card authorization and explicit recurring-payment consent before any trial or workspace access begins.</p>
-        <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start a conversation ↗</a>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Agency Starter is $99/month. Create your own verified account, review the live NGN conversion, authorize the refundable card check and explicitly accept recurring billing. Your seven-day trial begins only after Paystack confirms the reusable authorization and its verification refund.</p>
+        <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Create account and enroll ↗</a>
       </section>
       <NoCappnHostInviteConcierge />
       <footer className="mx-auto max-w-7xl border-t border-white/10 pt-7 mt-12 text-[10px] text-white/35">NO CAPPN · Creator Growth Studio</footer>
@@ -177,6 +179,90 @@ function NoCappnHostInviteConcierge() {
         <span>Need help joining?</span>
       </button>
     </>
+  );
+}
+
+
+function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; emailVerified: boolean }) {
+  const [agencyName, setAgencyName] = useState("No Cappn Agency");
+  const [quote, setQuote] = useState<{ reference: string; amount_ngn: number; fx_rate: number; fx_source: string; fx_updated_at: string; authorization_amount_ngn: number } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function getQuote() {
+    if (!emailVerified) return toast.error("Confirm your account email before enrollment.");
+    if (agencyName.trim().length < 2) return toast.error("Enter your agency name.");
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("paystack-init", {
+        body: { no_cappn_action: "quote", agency_name: agencyName.trim() },
+      });
+      if (error) throw error;
+      if (!data?.ok || !data.reference || !Number.isFinite(Number(data.amount_ngn))) throw new Error(data?.error || "A live NGN quote is not available.");
+      setQuote(data);
+      setConsent(false);
+      toast.success("Live monthly quote prepared. Review the NGN amount and terms.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not prepare the enrollment quote.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function authorizeCard() {
+    if (!quote) return toast.error("Prepare a current monthly quote first.");
+    if (!consent) return toast.error("Recurring-payment consent is required.");
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("paystack-init", {
+        body: { no_cappn_action: "authorize", reference: quote.reference, recurring_consent: true },
+      });
+      if (error) throw error;
+      if (!data?.ok || !data.authorization_url) throw new Error(data?.error || "Card authorization could not be initialized.");
+      window.location.assign(data.authorization_url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Card authorization could not be started.");
+      setBusy(false);
+    }
+  }
+
+  const money = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount);
+  return (
+    <section id="register" className="rounded-2xl border border-gold/30 bg-[var(--ink-soft)]/50 p-6">
+      <p className="text-[10px] uppercase tracking-[.25em] text-gold">Self-service enrollment · Secure Paystack authorization</p>
+      <h2 className="mt-2 text-xl font-semibold">Create your agency workspace</h2>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">Signed in as {email}. Your account is the owner identity; no operator-created client account or manually started trial is needed.</p>
+      {!emailVerified ? (
+        <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">Confirm your email address first. Then return here to continue enrollment.</p>
+      ) : (
+        <>
+          <label htmlFor="no-cappn-agency-name" className="mt-5 block text-xs text-muted-foreground">Agency / workspace name</label>
+          <input id="no-cappn-agency-name" value={agencyName} onChange={(event) => setAgencyName(event.target.value)} maxLength={120} className="mt-2 w-full rounded-xl border border-[var(--glass-border)] bg-background px-4 py-3 text-sm" placeholder="Your agency name" />
+          {!quote ? (
+            <button type="button" disabled={busy} onClick={getQuote} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Preparing live quote…" : "Get live NGN monthly quote"}</button>
+          ) : (
+            <div className="mt-5 rounded-2xl border border-gold/25 bg-black/20 p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div><p className="text-[10px] uppercase tracking-[.2em] text-gold">Agency Starter · Monthly</p><p className="mt-2 text-3xl font-semibold text-gold">{money(quote.amount_ngn)}</p><p className="mt-1 text-xs text-muted-foreground">USD $99.00 equivalent · billed in NGN</p></div>
+                <div className="text-right text-[10px] leading-5 text-muted-foreground"><p>FX: 1 USD = ₦{Number(quote.fx_rate).toFixed(2)}</p><p>Source: {quote.fx_source}</p><p>Updated: {new Date(quote.fx_updated_at).toLocaleString()}</p></div>
+              </div>
+              <div className="mt-4 rounded-xl border border-white/10 bg-white/[.035] p-3 text-xs leading-5 text-white/75">
+                A ₦50 card-verification transaction is initiated now and submitted for refund after Paystack confirms a reusable authorization. The monthly NGN amount shown above is fixed for this subscription. Your seven-day trial starts only after the authorization refund is confirmed. The first recurring monthly debit is scheduled for the end of day seven.
+              </div>
+              <label className="mt-4 flex items-start gap-3 text-xs leading-5 text-white/80">
+                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#d2b477]" />
+                <span>I authorize the ₦50 refundable card-verification transaction, confirm the displayed {money(quote.amount_ngn)} monthly recurring amount after the seven-day trial, and consent to recurring Paystack billing until I cancel. I understand the trial does not begin unless the reusable authorization and refund are verified.</span>
+              </label>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="button" disabled={busy || !consent} onClick={authorizeCard} className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Opening secure card authorization…" : "Verify card and start my 7-day trial"}</button>
+                <button type="button" disabled={busy} onClick={() => { setQuote(null); setConsent(false); }} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 py-3 text-sm text-white">Refresh quote</button>
+              </div>
+              <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Quote expires after 45 minutes. Paystack/bank refund processing time may vary. No workspace access is granted before webhook verification.</p>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -679,12 +765,7 @@ function NoCappnAgencyWorkspace() {
       </section>
 
       {!agencies.length ? (
-        <section id="register" className="rounded-2xl border border-gold/30 bg-[var(--ink-soft)]/50 p-6">
-          <p className="text-[10px] uppercase tracking-[.25em] text-gold">Enrollment locked pending payment verification</p>
-          <h2 className="mt-2 text-lg font-semibold">Authorize your card to begin</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Create your client account and complete the secure Paystack card-authorization checkout. No Cappn creates the agency membership and starts the seven-day trial only after the payment webhook verifies the reusable authorization and recurring consent.</p>
-          <p className="mt-3 text-xs text-muted-foreground">The previous no-payment workspace creation and manual trial-start controls have been removed. This page will not grant access on signup alone.</p>
-        </section>
+        <NoCappnEnrollmentPanel email={user.email ?? ""} emailVerified={Boolean(user.email_confirmed_at)} />
       ) : (
         <>
           <section id="register" className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
