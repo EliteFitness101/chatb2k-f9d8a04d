@@ -10,7 +10,6 @@ import {
   createNoCappnCampaign,
   getNoCappnAgencyWorkspace,
   saveNoCappnCampaignCreative,
-  startNoCappnAgencyTrial,
 } from "@/lib/no-cappn-agency.functions";
 import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel";
 import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
@@ -71,7 +70,7 @@ function NoCappnPublicClientExperience() {
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
+            <a href="#plans" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">View secure enrollment terms ↗</a>
             <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Talk to the No Cappn team ↗</a>
             <a href="https://slink.bigovideo.tv/YZXtkE?new_source=5" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9b98b]/60 bg-[linear-gradient(120deg,#fff8ef,#e9c7b0_52%,#c99a83)] px-7 py-3 text-xs font-bold text-[#35231e] shadow-[0_10px_30px_rgba(201,154,131,.22)] transition hover:-translate-y-1 hover:shadow-[0_14px_38px_rgba(201,154,131,.38)]">No Cappn Agency ↗</a>
             <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
@@ -109,7 +108,7 @@ function NoCappnPublicClientExperience() {
       </section>
       <section className="mx-auto max-w-7xl rounded-[2rem] border border-[#c9a76a]/25 bg-[linear-gradient(135deg,rgba(201,167,106,.12),rgba(255,255,255,.025))] p-6 sm:p-9">
         <h2 className="font-serif text-3xl sm:text-4xl">Ready to build your next creator campaign?</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Tell us what you want to achieve. Start a seven-day pilot or speak directly with the No Cappn team about your creator campaign.</p>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Secure enrollment requires verified card authorization and explicit recurring-payment consent before any trial or workspace access begins.</p>
         <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start a conversation ↗</a>
       </section>
       <NoCappnHostInviteConcierge />
@@ -186,11 +185,9 @@ function NoCappnAgencyWorkspace() {
   const { user, signOut, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const getWorkspace = useServerFn(getNoCappnAgencyWorkspace);
-  const createAgency = useServerFn(createNoCappnAgency);
   const createCampaign = useServerFn(createNoCappnCampaign);
   const attachHighlight = useServerFn(attachNoCappnHighlight);
   const saveCreative = useServerFn(saveNoCappnCampaignCreative);
-  const startAgencyTrial = useServerFn(startNoCappnAgencyTrial);
   const { data, isLoading, error } = useQuery({
     queryKey: ["no-cappn-agency-workspace"],
     queryFn: () => getWorkspace(),
@@ -198,8 +195,6 @@ function NoCappnAgencyWorkspace() {
     enabled: Boolean(user),
   });
 
-  const [agencyName, setAgencyName] = useState("");
-  const [agencySlug, setAgencySlug] = useState("");
   const [agencyId, setAgencyId] = useState("");
   const [campaignName, setCampaignName] = useState("BIGO Host Recruitment");
   const [hostMappingId, setHostMappingId] = useState("");
@@ -209,7 +204,6 @@ function NoCappnAgencyWorkspace() {
   const [highlightId, setHighlightId] = useState("");
   const [creativeCopy, setCreativeCopy] = useState("");
   const [busy, setBusy] = useState(false);
-  const [acceptTrialTerms, setAcceptTrialTerms] = useState(false);
 
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get("buffer");
@@ -228,46 +222,10 @@ function NoCappnAgencyWorkspace() {
   const allHighlights = workspace?.ok ? workspace.eligibleHighlights.filter((h) => h.agency_id === activeAgencyId) : [];
   const activeCampaign = useMemo(() => campaigns.find((c) => c.id === campaignId) ?? campaigns[0], [campaigns, campaignId]);
   const activeAgency = agencies.find((a) => a.id === activeAgencyId);
-  const activeTrial = workspace?.ok ? workspace.trials.find((t) => t.agency_id === activeAgencyId) : undefined;
   const highlights = activeCampaign ? allHighlights.filter((h) => h.host_mapping_id === activeCampaign.host_mapping_id) : allHighlights;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["no-cappn-agency-workspace"] });
-  }
-
-  async function onCreateAgency(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      if (!acceptTrialTerms) throw new Error("Accept the seven-day pilot terms before creating your workspace.");
-      const result = await createAgency({ data: { name: agencyName, slug: agencySlug, acceptTrialTerms: true } });
-      if (!result.ok) throw new Error(result.error);
-      toast.success("Agency workspace created.");
-      setAgencyId(result.agencyId);
-      setAgencyName("");
-      setAgencySlug("");
-      await refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Agency could not be created.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onStartTrial() {
-    if (!activeAgencyId) return;
-    setBusy(true);
-    try {
-      const result = await startAgencyTrial({ data: { agencyId: activeAgencyId, acceptTrialTerms: true } });
-      if (!result.ok) throw new Error(result.error);
-      toast.success("Your seven-day No Cappn pilot is active. No automatic billing will occur.");
-      setAcceptTrialTerms(false);
-      await refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "The seven-day pilot could not be started.");
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function onCreateCampaign(event: React.FormEvent) {
@@ -663,9 +621,9 @@ function NoCappnAgencyWorkspace() {
       <section id="plans" className="rounded-[1.6rem] border border-gold/20 bg-[linear-gradient(145deg,rgba(24,22,19,0.72),rgba(10,10,12,0.88))] p-6 shadow-[0_18px_55px_rgba(0,0,0,0.22)] sm:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">No Cappn · Pilot and service terms</p>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-gold">No Cappn · Secure enrollment and service terms</p>
             <h2 className="mt-2 text-xl font-semibold">Choose your service level</h2>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">No Cappn service fee: $99/month after the free seven-day pilot. Setup fee: $0. The pilot does not auto-convert or charge the client. Buffer is billed directly to the client by Buffer; no social-account connection is required before the client accepts these terms.</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">No Cappn service fee: $99/month. A seven-day trial starts only after Paystack verifies a reusable card authorization and the client explicitly consents to recurring billing. No card authorization means no trial and no workspace entitlement. Buffer is billed separately by Buffer.</p>
           </div>
         </div>
 
@@ -682,16 +640,16 @@ function NoCappnAgencyWorkspace() {
             <p className="mt-4 text-[11px] leading-5 text-muted-foreground">The 30-edit commitment is a minimum, not a production ceiling. Output above the minimum is planned against actual BIGO live frequency, footage quality, creator rights, review turnaround and agreed capacity. Publishing cadence can expand with cleared content and platform availability. Audience, gifter, follower and host-conversion results are objectives, not guarantees; each platform must be connected and authorized.</p>
           </article>
           <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
-            <p className="text-[10px] uppercase tracking-[0.28em] text-gold">7-day pilot</p>
+            <p className="text-[10px] uppercase tracking-[0.28em] text-gold">7-day card-verified trial</p>
             <h3 className="mt-2 text-lg font-semibold">Test before subscribing</h3>
             <ul className="mt-4 space-y-3 text-xs leading-5 text-white/75">
               <li><span className="font-semibold text-gold">Up to 7 edited highlights</span> using client-authorized source footage.</li>
               <li>Publishing and scheduling tests on each connected platform after OAuth and channel approval.</li>
               <li>One African-host recruitment campaign with a tracked enquiry pathway.</li>
               <li>Gifter-focused content direction and a seven-day activity summary.</li>
-              <li>Review results together before any monthly commitment.</li>
+              <li>After successful authorization, the trial begins; the first recurring charge is scheduled for the end of day seven.</li>
             </ul>
-            <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.06] p-3 text-[11px] leading-5 text-white/65">Pilot access does not automatically convert into a paid subscription. The $99 monthly service begins only after the client accepts the written scope and billing terms.</div>
+            <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.06] p-3 text-[11px] leading-5 text-white/65">Trial access is conditional on verified reusable card authorization and explicit recurring-payment consent. The first $99-equivalent NGN renewal is scheduled after seven days. Cancellation before renewal prevents the first subscription debit.</div>
           </article>
         </div>
 
@@ -701,39 +659,32 @@ function NoCappnAgencyWorkspace() {
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
+            <span className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/25 px-5 py-2.5 text-sm text-gold">Secure card authorization required</span>
           </article>
           <article className="relative flex flex-col rounded-2xl border border-gold/50 bg-[radial-gradient(ellipse_at_50%_0%,rgba(205,166,93,0.17),transparent_65%),rgba(255,255,255,0.035)] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.28)] transition duration-200 hover:-translate-y-1 sm:p-6"><span className="absolute right-4 top-4 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-gold">Agency starter</span>
-            <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
+            <p className="text-xs text-muted-foreground">Monthly · card authorization required</p>
             <h3 className="mt-2 font-semibold">Agency Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
+            <span className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/25 px-5 py-2.5 text-sm text-gold">Secure card authorization required</span>
           </article>
           <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Production</h3>
             <p className="mt-2 text-2xl font-semibold">$300<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Managed content production and operations</p>
-            <p className="mt-4 text-xs text-muted-foreground">Production retainer is scoped separately after the pilot; no payment or automatic upgrade is triggered here.</p>
+            <p className="mt-4 text-xs text-muted-foreground">Production retainer requires its own verified checkout and authorization.</p>
           </article>
         </div>
-        <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.05] p-4 text-xs leading-5 text-white/75"><p className="font-semibold text-gold">Full monthly cost for four channels</p><p className="mt-1">Buffer Free supports up to three channels, so it cannot cover all four requested platforms. Buffer Essentials at $6/channel/month is approximately $24/month for four channels (one Buffer user). Buffer Team at $12/channel/month is approximately $48/month for four channels and includes team seats, permissions and approval workflows. Recommended Team total: $99 No Cappn service + $48 Buffer = <strong>$147/month</strong>. Essentials total: $123/month. Buffer bills the client directly; taxes, FX and additional channels are extra.</p><p className="mt-3"><strong>No Cappn setup fee:</strong> $0. <strong>Trial:</strong> seven days at $0, no automatic conversion. <strong>Cancellation:</strong> cancel the No Cappn monthly service at any time before the next renewal; no cancellation penalty. Access continues through the paid period. Buffer is a separate subscription that the client can manage or cancel directly; annual Buffer billing, if chosen, remains subject to Buffer’s own terms.</p><p className="mt-3"><strong>Commercial benefit:</strong> the agreed $99 service fee is No Cappn’s revenue. No percentage of BIGO gifts, creator earnings or recruitment commissions is taken under this package. The client owns the connected social accounts and Buffer workspace and may revoke access. The client retains ownership of supplied recordings and approved deliverables; No Cappn receives only the limited permission needed to edit and publish for the agreed campaign. No reuse outside that scope.</p><p className="mt-3"><strong>Recruitment and engagement:</strong> the package includes recruitment enquiry capture, basic qualification and follow-up tracking. Automated Telegram bot intake starts only after the client’s bot is provisioned and authorized. Social comment/DM moderation is not included in the $99 package; Buffer Community can be used directly for supported Facebook/Instagram engagement.</p><p className="mt-3"><strong>Optional ManyChat automation:</strong> ManyChat Free is $0 (25 active contacts/month, 2 channels); Essential starts at $17/month (250 active contacts, 2 channels); Pro starts at $39/month (2,500 active contacts, 3 channels). ManyChat prices vary by billing country and contact volume. For Telegram + Instagram + Facebook Messenger recruitment conversations, Pro is the suitable tier. Estimated total with recommended Buffer Team: $147/month without paid ManyChat, $164/month with Essential, or $186/month with Pro. ManyChat is optional, billed directly by ManyChat and not included in the $99 service fee.</p></div>
+        <div className="mt-5 rounded-xl border border-gold/20 bg-gold/[0.05] p-4 text-xs leading-5 text-white/75"><p className="font-semibold text-gold">Full monthly cost for four channels</p><p className="mt-1">Buffer Free supports up to three channels, so it cannot cover all four requested platforms. Buffer Essentials at $6/channel/month is approximately $24/month for four channels (one Buffer user). Buffer Team at $12/channel/month is approximately $48/month for four channels and includes team seats, permissions and approval workflows. Recommended Team total: $99 No Cappn service + $48 Buffer = <strong>$147/month</strong>. Essentials total: $123/month. Buffer bills the client directly; taxes, FX and additional channels are extra.</p><p className="mt-3"><strong>No Cappn setup fee:</strong> $0. <strong>Trial:</strong> seven days only after successful reusable card authorization and explicit recurring consent. <strong>Cancellation:</strong> cancel before the scheduled first renewal to prevent the first subscription debit. Buffer is a separate subscription that the client can manage or cancel directly; annual Buffer billing, if chosen, remains subject to Buffer’s own terms.</p><p className="mt-3"><strong>Commercial benefit:</strong> the agreed $99 service fee is No Cappn’s revenue. No percentage of BIGO gifts, creator earnings or recruitment commissions is taken under this package. The client owns the connected social accounts and Buffer workspace and may revoke access. The client retains ownership of supplied recordings and approved deliverables; No Cappn receives only the limited permission needed to edit and publish for the agreed campaign. No reuse outside that scope.</p><p className="mt-3"><strong>Recruitment and engagement:</strong> the package includes recruitment enquiry capture, basic qualification and follow-up tracking. Automated Telegram bot intake starts only after the client’s bot is provisioned and authorized. Social comment/DM moderation is not included in the $99 package; Buffer Community can be used directly for supported Facebook/Instagram engagement.</p><p className="mt-3"><strong>Optional ManyChat automation:</strong> ManyChat Free is $0 (25 active contacts/month, 2 channels); Essential starts at $17/month (250 active contacts, 2 channels); Pro starts at $39/month (2,500 active contacts, 3 channels). ManyChat prices vary by billing country and contact volume. For Telegram + Instagram + Facebook Messenger recruitment conversations, Pro is the suitable tier. Estimated total with recommended Buffer Team: $147/month without paid ManyChat, $164/month with Essential, or $186/month with Pro. ManyChat is optional, billed directly by ManyChat and not included in the $99 service fee.</p></div>
       </section>
 
       {!agencies.length ? (
-        <section id="register" className="rounded-lg border border-[var(--glass-border)] bg-[var(--ink-soft)]/40 p-5">
-          <h2 className="text-lg font-semibold">Register your agency</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Create the agency workspace. The No Cappn operations team verifies host ownership before campaign creation is enabled.</p>
-          <form onSubmit={onCreateAgency} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <input required minLength={2} maxLength={120} value={agencyName} onChange={(e) => setAgencyName(e.target.value)} placeholder="Agency name" className="rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
-            <input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={agencySlug} onChange={(e) => setAgencySlug(e.target.value)} placeholder="agency-slug" className="rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
-            <label className="flex items-start gap-3 text-xs leading-5 text-muted-foreground sm:col-span-2">
-              <input type="checkbox" required checked={acceptTrialTerms} onChange={(e) => setAcceptTrialTerms(e.target.checked)} style={{ minHeight: 0, width: 16, height: 16, padding: 0, marginTop: 3 }} />
-              <span>I accept the seven-day No Cappn pilot: $0 during the pilot, no automatic conversion or charge, and the $99/month service starts only after I separately accept the written scope and billing terms.</span>
-            </label>
-            <button disabled={busy || !acceptTrialTerms} className="rounded-full bg-gold px-5 py-2 text-sm font-semibold text-black disabled:opacity-50 sm:col-span-2">{busy ? "Creating…" : "Create workspace & start 7-day pilot"}</button>
-          </form>
+        <section id="register" className="rounded-2xl border border-gold/30 bg-[var(--ink-soft)]/50 p-6">
+          <p className="text-[10px] uppercase tracking-[.25em] text-gold">Enrollment locked pending payment verification</p>
+          <h2 className="mt-2 text-lg font-semibold">Authorize your card to begin</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Create your client account and complete the secure Paystack card-authorization checkout. No Cappn creates the agency membership and starts the seven-day trial only after the payment webhook verifies the reusable authorization and recurring consent.</p>
+          <p className="mt-3 text-xs text-muted-foreground">The previous no-payment workspace creation and manual trial-start controls have been removed. This page will not grant access on signup alone.</p>
         </section>
       ) : (
         <>
@@ -748,24 +699,7 @@ function NoCappnAgencyWorkspace() {
             <section className="rounded-2xl border border-gold/25 bg-[linear-gradient(135deg,rgba(201,167,106,.10),rgba(255,255,255,.025))] p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[.28em] text-gold">No Cappn · 7-day pilot</p>
-                  {activeTrial ? (
-                    <div className="mt-2">
-                      <h2 className="text-lg font-semibold">{new Date(activeTrial.ends_at).getTime() > Date.now() ? "Your pilot is active" : "Your pilot has ended"}</h2>
-                      <p className="mt-1 text-xs text-muted-foreground">Started {new Date(activeTrial.started_at).toLocaleString()} · Ends {new Date(activeTrial.ends_at).toLocaleString()}. $0 pilot, no automatic conversion or charge.</p>
-                    </div>
-                  ) : (
-                    <>
-                      <h2 className="mt-2 text-lg font-semibold">Start your seven-day pilot</h2>
-                      <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Seven days at $0. No automatic conversion or charge. The $99/month service begins only after you separately accept the written scope and billing terms.</p>
-                      <label className="mt-3 flex items-start gap-3 text-xs leading-5 text-muted-foreground">
-                        <input type="checkbox" checked={acceptTrialTerms} onChange={(e) => setAcceptTrialTerms(e.target.checked)} style={{ minHeight: 0, width: 16, height: 16, padding: 0, marginTop: 3 }} />
-                        <span>I accept the seven-day pilot terms for this agency.</span>
-                      </label>
-                    </>
-                  )}
-                </div>
-                {!activeTrial ? <button type="button" disabled={busy || !acceptTrialTerms} onClick={onStartTrial} className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Starting…" : "Start 7-day pilot"}</button> : null}
+    undefined
               </div>
             </section>
           ) : null}
