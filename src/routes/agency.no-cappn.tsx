@@ -11,6 +11,7 @@ export const Route = createFileRoute("/agency/no-cappn")({
     meta: [
       { title: "No Cappn | Creator Growth, Media & Agency Services" },
       { name: "description", content: "Talk with No Cappn ChatB2K about creator growth, media services, campaigns, agency solutions, sales and support." },
+      { name: "theme-color", content: "#fff7f3" },
       { property: "og:title", content: "No Cappn — Creator Growth Studio" },
       { property: "og:site_name", content: "No Cappn" },
       { property: "og:url", content: "https://chatb2k.resofit.fit/agency/no-cappn" },
