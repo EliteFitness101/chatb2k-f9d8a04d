@@ -302,17 +302,20 @@ jobs:
           print(json.dumps({k:report[k] for k in ("tested","live_count","offline_count","error_count")}))
           if report["error_count"] and not report["live_count"]:
               raise SystemExit("BIGO live-state probe returned errors without a live host")
-          live={x["bigo_id"] for x in report["results"] if x.get("probe_status")=="live" and x.get("is_live") is True}
+          # Capture confirmed-live hosts plus uncertain rooms. BIGO's room-info API can
+          # return alive=false without proving the stream is offline; the per-host
+          # resolver is the second-stage authority for those ambiguous responses.
+          eligible={x["bigo_id"] for x in report["results"] if x.get("probe_status") in ("live","unknown")}
           rows=[]
           for line in open("/tmp/bigo-hosts-all.txt"):
               line=line.rstrip("\n")
               if not line: continue
               host,sep,source=line.partition("|")
-              if host in live:
+              if host in eligible:
                   rows.append(host+"|"+(source if sep and source else "https://www.bigo.tv/"+host))
           with open("/tmp/bigo-hosts.txt","w") as f:
               f.write("\n".join(rows)+("\n" if rows else ""))
-          print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
+          print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_or_uncertain_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
           PY
           else
             echo "::warning::BIGO inventory probe did not produce a fully verified live/offline result. Preserving the established public-room fallback; uncertain probe results are not recorded as offline."
