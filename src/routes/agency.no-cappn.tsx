@@ -137,6 +137,15 @@ function NoCappnPublic() {
           </div>
         </section>
       </section>
+      <a
+        href="#concierge"
+        aria-label="Open the No Cappn ChatB2K concierge"
+        title="Chat with No Cappn"
+        className="fixed bottom-5 right-5 z-50 inline-flex min-h-14 items-center gap-3 rounded-full border border-white/70 bg-[linear-gradient(120deg,#d9b39e,#b8796f)] px-5 py-3 text-sm font-bold text-white shadow-[0_12px_36px_rgba(117,75,62,.32)] transition duration-300 hover:-translate-y-1 hover:scale-105 hover:shadow-[0_18px_44px_rgba(117,75,62,.4)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9d6a5d] motion-safe:animate-bounce"
+      >
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-white/20"><MessageCircle size={19}/></span>
+        <span className="leading-tight">ChatB2K <span className="block text-[10px] font-medium tracking-wide text-white/85">No Cappn concierge</span></span>
+      </a>
       <footer className="border-t border-[#f0e0d9] px-5 py-7 text-center text-[10px] tracking-[.12em] text-[#a28d85]">NO CAPPN · CREATOR GROWTH STUDIO</footer>
     </main>
   );
