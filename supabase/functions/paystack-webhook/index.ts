@@ -420,7 +420,7 @@ const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-
 const eliteAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false}});
 const eliteData=event?.data??{};
  if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="no_cappn_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
-  const noCappnResult=await handleNoCappnAuthorizationEvent(event,eliteAdmin);
+  const noCappnResult:any=await handleNoCappnAuthorizationEvent(event,eliteAdmin);
   if(noCappnResult.body?.ignored!==true)return json(noCappnResult.body,noCappnResult.status);
  }
 
