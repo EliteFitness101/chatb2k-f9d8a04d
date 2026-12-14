@@ -44,8 +44,8 @@ function NoCappnPublic() {
   useEffect(() => {
     if (!session) return;
     let active = true;
-    void supabase.functions.invoke("no-cappn-concierge", {
-      body: { action: "history", applicant_id: session.applicantId, applicant_token: session.token },
+    void supabase.functions.invoke("chatb2k-orchestrator", {
+      body: { action: "no_cappn_history", applicant_id: session.applicantId, applicant_token: session.token },
     }).then(({ data, error }) => {
       if (!active || error || !data?.ok || !Array.isArray(data.messages)) return;
       setMessages(data.messages as ChatMessage[]);
@@ -57,8 +57,8 @@ function NoCappnPublic() {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("no-cappn-concierge", {
-        body: { action: "start", display_name: name, email, phone, consent_to_store: consentStore, consent_to_ai: consentAI },
+      const { data, error: invokeError } = await supabase.functions.invoke("chatb2k-orchestrator", {
+        body: { action: "no_cappn_start", display_name: name, email, phone, consent_to_store: consentStore, consent_to_ai: consentAI },
       });
       if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Could not start onboarding.");
       const next = { applicantId: data.applicant.id, token: data.applicant_token, name: data.applicant.name };
@@ -76,8 +76,8 @@ function NoCappnPublic() {
     setBusy(true); setError(""); setDraft("");
     setMessages((current) => [...current, { role: "applicant", content: message }]);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("no-cappn-concierge", {
-        body: { action: "message", applicant_id: session.applicantId, applicant_token: session.token, message },
+      const { data, error: invokeError } = await supabase.functions.invoke("chatb2k-orchestrator", {
+        body: { action: "no_cappn_message", applicant_id: session.applicantId, applicant_token: session.token, message },
       });
       if (invokeError || !data?.ok) throw new Error(data?.message || data?.error || invokeError?.message || "Message could not be sent.");
       setMessages((current) => [...current, { role: "assistant", content: data.reply }]);
