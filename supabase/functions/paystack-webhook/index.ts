@@ -384,7 +384,11 @@ async function activateNoCappnTrial(checkoutReference:string,admin:any){
   const authorizationCode=await agencyDecryptAuthorization(auth.authorization_ciphertext,auth.authorization_iv,admin);
   const subscription=await agencyPaystack("/subscription","POST",{customer:checkout.email,plan:checkout.paystack_plan_code,authorization:authorizationCode,start_date:firstChargeAt});
   const subscriptionCode=String(subscription?.subscription_code??"");if(!subscriptionCode)throw new Error("no_cappn_subscription_code_missing");
-  const {error:saveError}=await admin.from("no_cappn_billing_authorizations").update({subscription_code:subscriptionCode,updated_at:new Date().toISOString()}).eq("id",auth.id);
+  const emailToken=String(subscription?.email_token??"");
+  const encryptedEmailToken=emailToken?await agencyEncryptAuthorization(emailToken,admin):null;
+  const authPatch:any={subscription_code:subscriptionCode,updated_at:new Date().toISOString()};
+  if(encryptedEmailToken){authPatch.paystack_email_token_ciphertext=encryptedEmailToken.authorization_ciphertext;authPatch.paystack_email_token_iv=encryptedEmailToken.authorization_iv;}
+  const {error:saveError}=await admin.from("no_cappn_billing_authorizations").update(authPatch).eq("id",auth.id);
   if(saveError)throw saveError;
   const {data:agencyId,error:activationError}=await admin.rpc("no_cappn_activate_paid_trial",{p_checkout_reference:checkoutReference,p_subscription_code:subscriptionCode,p_trial_started_at:trialStartedAt,p_first_charge_at:firstChargeAt});
   if(activationError)throw activationError;
