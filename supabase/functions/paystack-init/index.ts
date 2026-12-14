@@ -68,7 +68,7 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
    .select("paystack_email_token_ciphertext,paystack_email_token_iv")
    .eq("checkout_reference",subscription.checkout_reference).maybeSingle();
   if(authError)throw authError;
-  if(!auth?.paystack_email_token_ciphertext||!auth?.paystack_email_token_iv)return json(409,{error:"self_service_cancellation_token_unavailable",support_email:"agency@resofit.fit"});
+  if(!auth?.paystack_email_token_ciphertext||!auth?.paystack_email_token_iv)return json(409,{error:"self_service_cancellation_token_unavailable",support_url:"https://t.me/ChatB2K_bot"});
   const emailToken=await noCappnDecrypt(auth.paystack_email_token_ciphertext,auth.paystack_email_token_iv,admin);
   await noCappnPaystack("/subscription/disable",{code:subscription.paystack_subscription_code,token:emailToken});
   const now=new Date().toISOString();
