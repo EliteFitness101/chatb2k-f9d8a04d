@@ -16,16 +16,17 @@ import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel
 import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
 import { NoCappnMediaShowcase } from "@/components/no-cappn/NoCappnMediaShowcase";
 
-export const Route = createFileRoute("/_authenticated/agency/no-cappn")({
+export const Route = createFileRoute("/_authenticated/agency/no-cappn/workspace")({
   head: () => ({
     meta: [
       { title: "No Cappn — Agency Recruitment Workspace" },
+      { name: "theme-color", content: "#fff7f3" },
       { name: "description", content: "No Cappn helps creators and agencies build recruitment campaigns, produce short-form media and grow engaged communities." },
       { name: "application-name", content: "No Cappn" },
       { property: "og:title", content: "No Cappn — Agency Recruitment Workspace" },
       { property: "og:description", content: "Creator recruitment, media production and campaign growth for agencies." },
       { property: "og:site_name", content: "No Cappn" },
-      { property: "og:url", content: "https://chatb2k.resofit.fit/agency/no-cappn" },
+      { property: "og:url", content: "https://chatb2k.resofit.fit/agency/no-cappn/workspace" },
       { name: "robots", content: "noindex,nofollow" },
     ],
   }),
@@ -69,8 +70,9 @@ function NoCappnPublicClientExperience() {
           <h1 className="mt-5 max-w-4xl font-serif text-4xl leading-tight sm:text-6xl">Your creator brand.<br/><span className="text-[#e2c990]">A bigger stage.</span></h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">No Cappn helps creators and agencies turn live moments into compelling content, build host recruitment campaigns and grow engaged communities.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start your 7-day trial ↗</a>
             <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Talk to the No Cappn team ↗</a>
+            <a href="https://slink.bigovideo.tv/YZXtkE?new_source=5" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9b98b]/60 bg-[linear-gradient(120deg,#fff8ef,#e9c7b0_52%,#c99a83)] px-7 py-3 text-xs font-bold text-[#35231e] shadow-[0_10px_30px_rgba(201,154,131,.22)] transition hover:-translate-y-1 hover:shadow-[0_14px_38px_rgba(201,154,131,.38)]">No Cappn Agency ↗</a>
             <a href="#services" className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/20 px-7 py-3 text-xs font-semibold text-white">Explore services</a>
           </div>
           <p className="mt-6 text-[10px] tracking-wide text-white/35">Direct client onboarding · Creator services · Agency tools</p>
@@ -109,8 +111,73 @@ function NoCappnPublicClientExperience() {
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55">Tell us what you want to achieve. Start a seven-day pilot or speak directly with the No Cappn team about your creator campaign.</p>
         <a href="https://t.me/ChatB2K_bot" target="_blank" rel="noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Start a conversation ↗</a>
       </section>
+      <NoCappnHostInviteConcierge />
       <footer className="mx-auto max-w-7xl border-t border-white/10 pt-7 mt-12 text-[10px] text-white/35">NO CAPPN · Creator Growth Studio</footer>
     </main>
+  );
+}
+
+function NoCappnHostInviteConcierge() {
+  const [open, setOpen] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const inviteUrl = "https://slink.bigovideo.tv/YZXtkE?new_source=5";
+  const telegramUrl = "https://t.me/ChatB2K_bot";
+
+  return (
+    <>
+      {open ? (
+        <aside
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="no-cappn-concierge-title"
+          className="fixed bottom-24 right-4 z-[80] w-[min(92vw,390px)] overflow-hidden rounded-[26px] border border-[#d9b98b]/60 bg-[#fffdfb] text-[#382b29] shadow-[0_24px_80px_rgba(36,22,18,.28)] sm:bottom-6 sm:right-6"
+        >
+          <div className="bg-[linear-gradient(120deg,#fff8ef,#e9c7b0_55%,#c99a83)] p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.22em] text-[#795b50]">No Cappn · Host concierge</p>
+                <h2 id="no-cappn-concierge-title" className="mt-1 text-xl font-semibold">Your BIGO host journey</h2>
+                <p className="mt-1 text-xs text-[#634b43]">A quick guided hand-off. No lengthy form.</p>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close host concierge" className="grid h-9 w-9 place-items-center rounded-full border border-[#8b6558]/25 bg-white/60 text-lg">×</button>
+            </div>
+          </div>
+          <div className="space-y-4 p-5">
+            <div className="flex gap-3">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#f0dfd4] text-xs font-bold text-[#68483e]">1</span>
+              <div>
+                <p className="text-sm font-semibold">Accept the official No Cappn BIGO invite</p>
+                <p className="mt-1 text-xs leading-5 text-[#786864]">Open BIGO’s invitation and complete the agency-join steps in the BIGO app.</p>
+                <a href={inviteUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-[linear-gradient(120deg,#d8b59b,#b77c70)] px-5 text-xs font-bold text-white shadow-md transition hover:-translate-y-0.5">Open BIGO invite ↗</a>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#eadbd4] bg-[#fff9f5] p-3">
+              <p className="text-xs font-semibold">{accepted ? "Step 1 marked complete on this device" : "After accepting in BIGO"}</p>
+              <p className="mt-1 text-xs leading-5 text-[#786864]">Return here and confirm so we can show the follow-up contact step. This confirmation is not sent to No Cappn or BIGO.</p>
+              <button type="button" onClick={() => setAccepted(true)} className="mt-3 min-h-10 rounded-full border border-[#c99a83] px-4 text-xs font-semibold text-[#68483e]">{accepted ? "Invite accepted ✓" : "I’ve accepted the BIGO invite"}</button>
+            </div>
+            {accepted ? (
+              <div className="rounded-2xl border border-[#eadbd4] p-3">
+                <p className="text-sm font-semibold">Continue with No Cappn</p>
+                <p className="mt-1 text-xs leading-5 text-[#786864]">Message ChatB2K to request the verified No Cappn WhatsApp or Telegram host-group invite and next steps.</p>
+                <a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#332724] px-5 text-xs font-bold text-white transition hover:-translate-y-0.5">Continue with ChatB2K ↗</a>
+              </div>
+            ) : null}
+            <p className="text-[10px] leading-4 text-[#8b7b76]">Group access is provided after the agency invite is accepted and verified. No Cappn group URLs are not embedded here until the official group links are configured.</p>
+          </div>
+        </aside>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={open ? "Close No Cappn host concierge" : "Open No Cappn host concierge"}
+        className="fixed bottom-5 right-4 z-[81] inline-flex min-h-14 items-center gap-3 rounded-full border border-[#e6c9b5] bg-[linear-gradient(120deg,#fff8ef,#e8c4ae_55%,#c38d7c)] px-5 text-sm font-bold text-[#382724] shadow-[0_12px_36px_rgba(116,70,56,.32)] transition duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-[0_18px_48px_rgba(116,70,56,.42)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#bd8b78]"
+      >
+        <span className="relative grid h-8 w-8 place-items-center rounded-full bg-white/70 text-base shadow-inner">✦<span className="absolute -right-1 -top-1 h-2.5 w-2.5 animate-ping rounded-full bg-[#9d6559]" /></span>
+        <span>Need help joining?</span>
+      </button>
+    </>
   );
 }
 
@@ -281,7 +348,7 @@ function NoCappnAgencyWorkspace() {
   return (
     <main id="no-cappn-workspace" className="mx-auto max-w-6xl space-y-6 p-4 pb-28 sm:p-8 sm:pb-8">
       <style>{`
-        #no-cappn-workspace { color-scheme: dark; }
+        #no-cappn-workspace { color-scheme: light; }
         #no-cappn-workspace :is(input,select,textarea) {
           min-height: 46px; border-radius: 14px; border: 1px solid rgba(212,175,55,.22);
           background: rgba(255,255,255,.045); color: #f8f7f3; padding: .75rem .9rem;
@@ -329,6 +396,188 @@ function NoCappnAgencyWorkspace() {
             #no-cappn-workspace * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
           }
         }
+
+        /* No Cappn light luxury refresh: white canvas, rose-gold accents, readable type. */
+        #no-cappn-workspace {
+          min-height: 100vh;
+          width: 100%;
+          color: #382a30;
+          background:
+            radial-gradient(ellipse at 92% 0%, rgba(224, 181, 187, .24), transparent 38%),
+            radial-gradient(ellipse at 0% 18%, rgba(245, 224, 216, .52), transparent 42%),
+            linear-gradient(180deg, #fffdfc 0%, #fff 54%, #fffaf9 100%);
+          font-size: 16px;
+        }
+        #no-cappn-workspace :is(input, select, textarea) {
+          color: #382a30 !important;
+          background: #fff !important;
+          border-color: #dfc2c8 !important;
+          box-shadow: 0 2px 8px rgba(107, 66, 77, .045);
+        }
+        #no-cappn-workspace :is(input, select, textarea)::placeholder { color: #9b858b !important; }
+        #no-cappn-workspace select option { color: #382a30; background: #fff; }
+        #no-cappn-workspace :is(input, select, textarea):focus-visible {
+          border-color: #bd8797 !important;
+          box-shadow: 0 0 0 3px rgba(190, 137, 153, .18) !important;
+        }
+        #no-cappn-workspace [class~="text-white"],
+        #no-cappn-workspace [class*="text-white/"] { color: #493940 !important; }
+        #no-cappn-workspace [class~="text-gold"],
+        #no-cappn-workspace [class*="text-gold/"] { color: #a66e7d !important; }
+        #no-cappn-workspace [class~="text-gold-gradient"] {
+          background-image: linear-gradient(110deg, #9f6877 0%, #c58d8f 46%, #b77e68 100%) !important;
+          -webkit-background-clip: text !important;
+          background-clip: text !important;
+          color: transparent !important;
+        }
+        #no-cappn-workspace .text-muted-foreground { color: #76656b !important; }
+        #no-cappn-workspace [class*="bg-black"],
+        #no-cappn-workspace [class*="bg-white/"],
+        #no-cappn-workspace [class*="bg-[var(--ink"],
+        #no-cappn-workspace [class*="bg-[var(--glass"] {
+          background-color: #fff !important;
+          background-image: none !important;
+        }
+        #no-cappn-workspace [class*="bg-[radial-gradient"],
+        #no-cappn-workspace [class*="bg-[linear-gradient"] {
+          background-color: #fff !important;
+          background-image: linear-gradient(125deg, rgba(248, 235, 232, .96), rgba(255, 255, 255, .99) 52%, rgba(244, 225, 226, .78)) !important;
+        }
+        #no-cappn-workspace [class*="border-white/"],
+        #no-cappn-workspace [class*="border-gold"],
+        #no-cappn-workspace [class*="border-[var(--glass-border)"] {
+          border-color: #e6cbd0 !important;
+        }
+        #no-cappn-workspace article,
+        #no-cappn-workspace section[id],
+        #no-cappn-workspace section > div[class*="rounded"] {
+          box-shadow: 0 10px 28px rgba(91, 57, 67, .055);
+        }
+        #no-cappn-workspace [class~="bg-gold"],
+        #no-cappn-workspace [class~="bg-gold-gradient"] {
+          background-image: linear-gradient(115deg, #c38b91 0%, #e4c0b4 52%, #b77d88 100%) !important;
+          background-color: #c38b91 !important;
+          color: #35232a !important;
+        }
+        #no-cappn-workspace .no-cappn-conversion-dock {
+          border-color: #e4c4cb !important;
+          background: rgba(255, 253, 252, .96) !important;
+          box-shadow: 0 12px 38px rgba(91, 57, 67, .16) !important;
+        }
+        #no-cappn-workspace .no-cappn-conversion-dock a:last-child {
+          border-color: #dfc2c8 !important;
+          color: #694a55 !important;
+        }
+        #no-cappn-workspace [class*="text-[9px]"] { font-size: 12px !important; }
+        #no-cappn-workspace [class*="text-[10px]"] { font-size: 12.5px !important; }
+        #no-cappn-workspace [class*="text-[11px]"] { font-size: 13px !important; }
+        #no-cappn-workspace [class*="text-[12px]"] { font-size: 14px !important; }
+        #no-cappn-workspace .text-xs { font-size: 14px !important; line-height: 1.6 !important; }
+        #no-cappn-workspace .text-sm { font-size: 15.5px !important; line-height: 1.6 !important; }
+        #no-cappn-workspace :is(h1,h2,h3) { color: #392a31; }
+        #no-cappn-workspace :is(button,a):focus-visible { outline-color: #b97d8d !important; }
+        @media (max-width: 640px) {
+          #no-cappn-workspace { padding-left: 16px; padding-right: 16px; }
+          #no-cappn-workspace .no-cappn-conversion-dock a { font-size: 14px !important; }
+        }
+
+
+        /* Premium pill controls and compact, thumb-friendly navigation. */
+        #no-cappn-workspace button,
+        #no-cappn-workspace a[class*="rounded-full"] {
+          min-height: 44px;
+          padding-left: 18px;
+          padding-right: 18px;
+          border-radius: 9999px !important;
+          letter-spacing: .005em;
+          font-weight: 650;
+        }
+        #no-cappn-workspace button:not(:disabled),
+        #no-cappn-workspace a[class*="rounded-full"] {
+          box-shadow: 0 3px 12px rgba(126, 77, 91, .07);
+        }
+        #no-cappn-workspace button:not(:disabled):active,
+        #no-cappn-workspace a[class*="rounded-full"]:active {
+          transform: scale(.985);
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] {
+          top: max(8px, env(safe-area-inset-top));
+          display: flex;
+          width: fit-content;
+          max-width: 100%;
+          gap: 5px;
+          padding: 6px;
+          border: 1px solid #e8cfd3 !important;
+          border-radius: 9999px !important;
+          background: rgba(255, 253, 252, .94) !important;
+          box-shadow: 0 8px 28px rgba(93, 55, 68, .10) !important;
+          backdrop-filter: blur(18px);
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"]::-webkit-scrollbar {
+          display: none;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a {
+          display: inline-flex;
+          flex: 0 0 auto;
+          min-height: 40px;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid transparent;
+          border-radius: 9999px !important;
+          padding: 0 15px;
+          white-space: nowrap;
+          color: #74545f !important;
+          font-size: 13px !important;
+          font-weight: 650;
+          transition: background .18s ease, color .18s ease, border-color .18s ease;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a:first-child,
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a[aria-current="page"] {
+          border-color: #dfbdc5;
+          background: linear-gradient(120deg, #f2dfe0, #f8ece8) !important;
+          color: #7f4e5e !important;
+        }
+        #no-cappn-workspace nav[aria-label="Agency workspace sections"] a:hover {
+          background: #f8edef !important;
+          color: #704552 !important;
+        }
+        #no-cappn-workspace header,
+        #no-cappn-workspace article {
+          border-radius: 22px;
+        }
+        #no-cappn-workspace :is(button,a):focus-visible {
+          outline: 3px solid rgba(184, 122, 140, .52) !important;
+          outline-offset: 3px;
+        }
+        @media (max-width: 640px) {
+          #no-cappn-workspace nav[aria-label="Agency workspace sections"] {
+            position: sticky;
+            width: 100%;
+            max-width: calc(100vw - 32px);
+            margin-left: auto;
+            margin-right: auto;
+            overflow-x: auto;
+            justify-content: flex-start;
+          }
+          #no-cappn-workspace nav[aria-label="Agency workspace sections"] a {
+            min-height: 42px;
+            padding-left: 14px;
+            padding-right: 14px;
+            font-size: 13px !important;
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock {
+            gap: 7px;
+            padding: 7px;
+            border-radius: 9999px !important;
+          }
+          #no-cappn-workspace .no-cappn-conversion-dock a {
+            min-height: 46px;
+            border-radius: 9999px !important;
+          }
+        }
+
       `}</style>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-white/10 bg-black/75 px-4 py-3 shadow-[0_12px_45px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <a href="#overview" className="flex items-center gap-3">
@@ -338,7 +587,7 @@ function NoCappnAgencyWorkspace() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden max-w-[220px] truncate text-[11px] text-white/45 sm:inline">{user?.email ?? "Authenticated account"}</span>
           
-          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login?redirect=%2Fagency%2Fno-cappn"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
+          <button type="button" onClick={() => { void signOut().then(() => { window.location.assign("/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace"); }).catch(() => toast.error("Sign out could not be completed.")); }} className="rounded-full border border-gold/35 bg-gold/10 px-4 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20">Sign out</button>
         </div>
       </div>
       <header id="overview" className="relative isolate overflow-hidden rounded-[2rem] border border-gold/25 bg-[radial-gradient(ellipse_at_80%_10%,rgba(205,166,93,0.20),transparent_38%),linear-gradient(135deg,rgba(18,18,20,0.98),rgba(7,7,9,0.98))] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.38)] sm:px-10 sm:py-12">
@@ -451,14 +700,14 @@ function NoCappnAgencyWorkspace() {
             <h3 className="mt-2 font-semibold">Highlight Launch Pack</h3>
             <p className="mt-2 text-2xl font-semibold">$49</p>
             <p className="mt-1 text-xs text-muted-foreground">Editing and delivery package</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-auto inline-flex w-fit items-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black shadow-lg transition hover:brightness-110">Start 7-day pilot</a>
           </article>
           <article className="relative flex flex-col rounded-2xl border border-gold/50 bg-[radial-gradient(ellipse_at_50%_0%,rgba(205,166,93,0.17),transparent_65%),rgba(255,255,255,0.035)] p-5 shadow-[0_15px_45px_rgba(0,0,0,0.28)] transition duration-200 hover:-translate-y-1 sm:p-6"><span className="absolute right-4 top-4 rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.18em] text-gold">Agency starter</span>
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
             <h3 className="mt-2 font-semibold">Agency Workspace</h3>
             <p className="mt-2 text-2xl font-semibold">$99<span className="ml-1 text-xs font-normal text-muted-foreground">/ month</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Agency workspace and creator operations</p>
-            <a href="/login?redirect=%2Fagency%2Fno-cappn" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
+            <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-auto inline-flex w-fit items-center rounded-full border border-gold/35 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold/10">Start 7-day pilot</a>
           </article>
           <article className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.035] p-5 transition duration-200 hover:-translate-y-1 hover:border-gold/35 hover:bg-white/[0.055] sm:p-6">
             <p className="text-xs text-muted-foreground">Monthly · consultation first</p>
