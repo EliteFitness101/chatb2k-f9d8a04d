@@ -34,29 +34,27 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ChatB2K — ResoFit Intelligence" },
+      { title: "ChatB2K — AI Concierge & Automation" },
       {
         name: "description",
         content:
-          "ChatB2K by ResoFit: governed AI orchestration for wellness, commerce, content, media and ecosystem operations.",
+          "ChatB2K provides AI-powered customer conversations, business workflows and intelligent automation.",
       },
-      { name: "author", content: "ResoFit" },
+      { name: "author", content: "ChatB2K" },
       { name: "application-name", content: "ChatB2K" },
       { name: "theme-color", content: "#0A0A0A" },
-      { property: "og:title", content: "ChatB2K — ResoFit Intelligence" },
+      { property: "og:title", content: "ChatB2K — AI Concierge & Automation" },
       {
         property: "og:description",
         content:
-          "Governed AI orchestration for ResoFit wellness, commerce, content, media and ecosystem operations.",
+          "AI-powered customer conversations, business workflows and intelligent automation.",
       },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "ChatB2K" },
       { property: "og:url", content: "https://chatb2k.resofit.fit/" },
       { property: "og:locale", content: "en_US" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@resofit" },
-      { name: "twitter:creator", content: "@resofit" },
-      { name: "twitter:title", content: "ChatB2K — ResoFit Intelligence" },
+      { name: "twitter:title", content: "ChatB2K — AI Concierge & Automation" },
       {
         name: "twitter:description",
         content:
@@ -83,17 +81,16 @@ export const Route = createRootRoute({
           "@graph": [
             {
               "@type": "Organization",
-              "@id": "https://www.resofit.fit/#organization",
-              name: "ResoFit",
-              alternateName: ["Resonance Fitness", "ChatB2K"],
-              url: "https://www.resofit.fit",
+              "@id": "https://chatb2k.resofit.fit/#organization",
+              name: "ChatB2K",
+              url: "https://chatb2k.resofit.fit",
             },
             {
               "@type": "WebSite",
               "@id": "https://chatb2k.resofit.fit/#website",
               url: "https://chatb2k.resofit.fit/",
               name: "ChatB2K",
-              publisher: { "@id": "https://www.resofit.fit/#organization" },
+              publisher: { "@id": "https://chatb2k.resofit.fit/#organization" },
             },
           ],
         }),
