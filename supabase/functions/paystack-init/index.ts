@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { persistedAttributionIdentity } from "./attribution.ts";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!; const SERVICE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!; const PAYSTACK_SECRET_KEY=Deno.env.get("PAYSTACK_SECRET_KEY")!;
 if(!PAYSTACK_SECRET_KEY||!PAYSTACK_SECRET_KEY.startsWith("sk_live_"))throw new Error("Production Paystack live secret is required");
