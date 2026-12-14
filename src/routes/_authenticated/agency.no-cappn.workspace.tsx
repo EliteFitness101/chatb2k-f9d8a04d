@@ -113,7 +113,7 @@ function NoCappnPublicClientExperience() {
         <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#d2b477] px-7 py-3 text-xs font-semibold text-[#17130d]">Create account and enroll ↗</a>
       </section>
       <NoCappnHostInviteConcierge />
-      <footer className="mx-auto max-w-7xl border-t border-white/10 pt-7 mt-12 text-[10px] text-white/35">NO CAPPN · Creator Growth Studio</footer>
+      <footer className="mx-auto max-w-7xl border-t border-white/10 pt-7 mt-12 text-[10px] text-white/35">NO CAPPN · Creator Growth Studio · Platform intelligence and orchestration by ChatB2K</footer>
     </main>
   );
 }
@@ -291,7 +291,7 @@ function NoCappnBillingControls({ agencyId, role }: { agencyId: string; role: st
     try {
       const { data, error } = await supabase.functions.invoke("paystack-init", { body: { no_cappn_action: "cancel", agency_id: agencyId } });
       if (error) throw error;
-      if (!data?.ok) throw new Error(data?.error === "self_service_cancellation_token_unavailable" ? "Self-service cancellation is unavailable. Contact agency@resofit.fit." : data?.error || "Cancellation could not be completed.");
+      if (!data?.ok) throw new Error(data?.error === "self_service_cancellation_token_unavailable" ? "Self-service cancellation is unavailable. Contact No Cappn support through the ChatB2K concierge." : data?.error || "Cancellation could not be completed.");
       setSubscription((current: any) => ({ ...current, status: "non_renewing" }));
       toast.success("Cancellation accepted. The next recurring debit is disabled.");
     } catch (error) {
@@ -753,7 +753,7 @@ function NoCappnAgencyWorkspace() {
         <div>
           <p className="text-[10px] uppercase tracking-[0.3em] text-gold">Buffer · Account access</p>
           <h2 className="mt-1 text-lg font-semibold">New to Buffer, or need to sign in?</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Join Buffer through the Elite Media referral link, or sign in to your existing Buffer account.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Open Buffer or sign in to your existing Buffer account. Buffer bills your agency directly.</p>
         </div>
         <a href="https://publish.buffer.com/" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center rounded-full bg-gold px-5 py-2.5 text-sm font-semibold text-black">Open Buffer ↗</a>
       </section>
@@ -918,7 +918,7 @@ function NoCappnAgencyWorkspace() {
 
       <aside className="rounded-2xl border border-gold/20 bg-[radial-gradient(ellipse_at_90%_0%,rgba(205,166,93,0.12),transparent_50%),rgba(255,255,255,0.025)] p-6 text-sm shadow-lg">
         <strong>Campaign support</strong>
-        <p className="mt-1 text-xs text-muted-foreground">Your No Cappn team coordinates asset review, approvals and publishing workflows for your agency.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Your No Cappn team coordinates asset review, approvals and publishing workflows for your agency.</p><p className="mt-3 text-[10px] text-muted-foreground">Platform intelligence and orchestration by ChatB2K.</p>
       </aside>
       <div className="no-cappn-conversion-dock" aria-label="Quick actions">
         <a href={agencies.length ? "#campaign-builder" : "#register"}>{agencies.length ? "Build a campaign" : "Start your agency"}</a>
