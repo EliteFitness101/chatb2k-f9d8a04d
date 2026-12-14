@@ -32,6 +32,14 @@ jobs:
         run: |
           npm install --global npm@11.6.0
           npm --version
+      - name: Regenerate lockfile from the committed manifest
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Preserve regenerated lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: no-cappn-regenerated-lockfile
+          path: package-lock.json
+          if-no-files-found: error
       - name: Install dependencies
         run: npm ci
       - name: Build (includes TanStack route generation)
