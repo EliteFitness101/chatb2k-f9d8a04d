@@ -17,8 +17,8 @@ export const Route = createFileRoute("/api/buffer/oauth/start")({
         const agencyId = url.searchParams.get("agency_id") ?? "";
         if (!/^[0-9a-f-]{36}$/i.test(agencyId)) return new Response("A valid agency workspace is required.", { status: 400 });
         const { data: membership } = await auth.supabase.from("no_cappn_agency_memberships")
-          .select("agency_id").eq("agency_id", agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
-        if (!membership) return new Response("Agency access is not authorized.", { status: 403 });
+          .select("agency_id,role").eq("agency_id", agencyId).eq("user_id", auth.userId).eq("status", "active").maybeSingle();
+        if (!membership || !["owner","manager","admin"].includes(membership.role)) return new Response("Only agency owners and managers can connect Buffer.", { status: 403 });
         const clientId = process.env.BUFFER_CLIENT_ID;
         const redirectUri = process.env.BUFFER_REDIRECT_URI ?? CALLBACK;
         if (!clientId || redirectUri !== CALLBACK) return new Response("Buffer OAuth configuration is incomplete.", { status: 503 });
