@@ -63,7 +63,7 @@ function NoCappnPublicClientExperience() {
     <main className="min-h-screen bg-[#080808] px-4 pb-16 text-[#f4f0e7] sm:px-6">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-white/10 py-5">
         <a href="#top" className="text-xs font-semibold tracking-[.22em] text-white">NO CAPPN</a>
-        <span className="text-[9px] uppercase tracking-[.3em] text-[#c9a76a]">Creator Growth Studio</span>
+        <div className="flex items-center gap-4"><a href="/account" className="text-xs text-white/70 hover:text-[#e2c990]">Account & email settings</a><span className="text-[9px] uppercase tracking-[.3em] text-[#c9a76a]">Creator Growth Studio</span></div>
       </header>
       <section id="top" className="mx-auto max-w-7xl py-10 sm:py-16">
         <div className="relative overflow-hidden rounded-[2rem] border border-[#c9a76a]/30 bg-[radial-gradient(ellipse_at_80%_10%,rgba(201,167,106,.22),transparent_42%),linear-gradient(135deg,#17120e,#080808_65%)] p-6 shadow-[0_35px_120px_rgba(0,0,0,.55)] sm:p-10">
