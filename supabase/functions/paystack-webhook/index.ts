@@ -319,9 +319,9 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
    const {error:authUpdateError}=await admin.from("no_cappn_billing_authorizations").update({
     refund_status:["pending","processing","processed","failed","needs-attention"].includes(refundStatus)?refundStatus:"processing",
     refund_reference:String(refund?.refund_reference??refund?.id??"")||null,updated_at:new Date().toISOString()
-   }).eq("id",auth.id);
+   }).eq("id",auth.id).eq("refund_status","processing");
    if(authUpdateError)throw authUpdateError;
-   const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:refundStatus==="processed"?"refund_processed":"refund_pending",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
+   const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:refundStatus==="processed"?"refund_processed":"refund_pending",updated_at:new Date().toISOString()}).eq("reference",checkoutReference).eq("status","authorization_pending");
    if(checkoutUpdateError)throw checkoutUpdateError;
    if(refundStatus==="processed"){
     if(!reusable){await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);return {status:200,body:{received:true,no_cappn_authorization:"not_reusable_refunded"}};}
@@ -340,6 +340,7 @@ async function handleNoCappnAuthorizationEvent(event:any,admin:any){
   const {data:auth,error}=await admin.from("no_cappn_billing_authorizations").select("id,checkout_reference,refund_reference,refund_status,reusable").eq("verification_transaction_reference",transactionReference).maybeSingle();
   if(error)throw error;if(!auth)return {status:200,body:{received:true,ignored:true}};
   const refundStatus=String(data.status??event.event.slice("refund.".length)).toLowerCase();
+  if(auth.refund_status==="processed"&&refundStatus!=="processed")return {status:200,body:{received:true,duplicate:true,refund_status:"processed"}};
   if(["pending","processing","processed","failed","needs-attention"].includes(refundStatus)){
    const {error:updateError}=await admin.from("no_cappn_billing_authorizations").update({refund_status:refundStatus,refund_reference:data.refund_reference??auth.refund_reference,updated_at:new Date().toISOString()}).eq("id",auth.id);
    if(updateError)throw updateError;
