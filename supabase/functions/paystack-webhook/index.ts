@@ -265,6 +265,131 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
   return {status:200,body:{received:true,ignored:true}};
 }
 
+
+async function handleNoCappnAuthorizationEvent(event:any,admin:any){
+ const data=event?.data??{};
+ if((event?.event==="charge.success"||event?.event==="charge.failed")&&data?.metadata?.checkout_channel==="no_cappn_card_auth"){
+  const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
+  const email=String(data.customer?.email??"").trim().toLowerCase();
+  if(!reference||!checkoutReference)return {status:422,body:{error:"no_cappn_authorization_reference_missing"}};
+  const {data:checkout,error:checkoutError}=await admin.from("no_cappn_billing_checkouts").select("*").eq("reference",checkoutReference).maybeSingle();
+  if(checkoutError)throw checkoutError;
+  if(!checkout||checkout.email!==email||checkout.verification_transaction_reference!==reference||
+     checkout.recurring_consent!==true||checkout.recurring_consent_version!=="no-cappn-recurring-v1"||
+     String(data.metadata?.auth_user_id??"")!==checkout.auth_user_id)
+   return {status:404,body:{error:"no_cappn_checkout_not_found_or_consent_invalid"}};
+  if(event.event==="charge.failed"){
+   await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference).eq("status","authorization_pending");
+   return {status:200,body:{received:true,no_cappn_authorization:"failed"}};
+  }
+  if(data.status!=="success"||data.currency!=="NGN"||Number(data.amount)!==Number(checkout.authorization_amount_kobo))
+   return {status:422,body:{error:"no_cappn_authorization_amount_mismatch"}};
+  const verified=await agencyPaystack("/transaction/verify/"+encodeURIComponent(reference),"GET");
+  if(verified?.status!=="success"||String(verified?.reference??"")!==reference||verified?.currency!=="NGN"||
+     Number(verified?.amount)!==Number(checkout.authorization_amount_kobo)||
+     String(verified?.customer?.email??"").trim().toLowerCase()!==checkout.email)
+   return {status:422,body:{error:"no_cappn_paystack_verification_mismatch"}};
+  const reusable=verified.authorization?.reusable===true&&Boolean(verified.authorization?.authorization_code);
+  if(!reusable){
+   await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
+   return {status:200,body:{received:true,no_cappn_authorization:"not_reusable"}};
+  }
+  const encrypted=await agencyEncryptAuthorization(String(verified.authorization.authorization_code),admin);
+  const now=new Date().toISOString();
+  const {error:insertError}=await admin.from("no_cappn_billing_authorizations").upsert({
+   checkout_reference:checkoutReference,customer_email:checkout.email,...encrypted,reusable:true,
+   card_type:verified.authorization?.card_type??null,last4:verified.authorization?.last4??null,
+   exp_month:verified.authorization?.exp_month??null,exp_year:verified.authorization?.exp_year??null,
+   bank:verified.authorization?.bank??null,country_code:verified.authorization?.country_code??null,
+   signature_hash:verified.authorization?.signature?await sha256(String(verified.authorization.signature)):null,
+   verification_transaction_reference:reference,refund_status:"pending",subscription_status:"pending",
+   recurring_consent_at:checkout.recurring_consent_at,recurring_consent_version:"no-cappn-recurring-v1",
+   verified_at:now,updated_at:now
+  },{onConflict:"checkout_reference",ignoreDuplicates:true});
+  if(insertError)throw insertError;
+  const {data:auth,error:authError}=await admin.from("no_cappn_billing_authorizations").select("id,refund_reference,refund_status").eq("checkout_reference",checkoutReference).maybeSingle();
+  if(authError||!auth)throw authError??new Error("no_cappn_authorization_record_missing");
+  if(auth.refund_reference||["processing","processed"].includes(String(auth.refund_status)))
+   return {status:200,body:{received:true,duplicate:true,refund_status:auth.refund_status}};
+  const {data:claim,error:claimError}=await admin.from("no_cappn_billing_authorizations").update({refund_status:"processing",updated_at:new Date().toISOString()})
+   .eq("id",auth.id).eq("refund_status","pending").is("refund_reference",null).select("id").maybeSingle();
+  if(claimError)throw claimError;
+  if(!claim)return {status:200,body:{received:true,duplicate:true,refund_status:"processing"}};
+  try{
+   const refund=await agencyPaystack("/refund","POST",{transaction:reference,amount:Number(checkout.authorization_amount_kobo),
+    customer_note:"No Cappn refundable card-verification authorization",
+    merchant_note:"No Cappn recurring-card authorization verification"});
+   const refundStatus=String(refund?.status??"processing").toLowerCase();
+   const {error:authUpdateError}=await admin.from("no_cappn_billing_authorizations").update({
+    refund_status:["pending","processing","processed","failed","needs-attention"].includes(refundStatus)?refundStatus:"processing",
+    refund_reference:String(refund?.refund_reference??refund?.id??"")||null,updated_at:new Date().toISOString()
+   }).eq("id",auth.id);
+   if(authUpdateError)throw authUpdateError;
+   const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:refundStatus==="processed"?"refund_processed":"refund_pending",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
+   if(checkoutUpdateError)throw checkoutUpdateError;
+   if(refundStatus==="processed")return await activateNoCappnTrial(checkoutReference,admin);
+   return {status:200,body:{received:true,refund_status:refundStatus,reusable_authorization:true}};
+  }catch(error){
+   await admin.from("no_cappn_billing_authorizations").update({refund_status:"failed",updated_at:new Date().toISOString()}).eq("id",auth.id);
+   await admin.from("no_cappn_billing_checkouts").update({status:"refund_failed",updated_at:new Date().toISOString()}).eq("reference",checkoutReference);
+   throw error;
+  }
+ }
+ if(typeof event?.event==="string"&&event.event.startsWith("refund.")){
+  const transactionReference=String(data.transaction_reference??data.transaction?.reference??"").trim();
+  if(!transactionReference)return {status:200,body:{received:true,ignored:true}};
+  const {data:auth,error}=await admin.from("no_cappn_billing_authorizations").select("id,checkout_reference,refund_reference,refund_status").eq("verification_transaction_reference",transactionReference).maybeSingle();
+  if(error)throw error;if(!auth)return {status:200,body:{received:true,ignored:true}};
+  const refundStatus=String(data.status??event.event.slice("refund.".length)).toLowerCase();
+  if(["pending","processing","processed","failed","needs-attention"].includes(refundStatus)){
+   const {error:updateError}=await admin.from("no_cappn_billing_authorizations").update({refund_status:refundStatus,refund_reference:data.refund_reference??auth.refund_reference,updated_at:new Date().toISOString()}).eq("id",auth.id);
+   if(updateError)throw updateError;
+  }
+  if(refundStatus==="processed"){
+   await admin.from("no_cappn_billing_checkouts").update({status:"refund_processed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
+   return await activateNoCappnTrial(auth.checkout_reference,admin);
+  }
+  if(refundStatus==="failed"||refundStatus==="needs-attention"){
+   await admin.from("no_cappn_billing_checkouts").update({status:"refund_failed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
+   await admin.from("no_cappn_billing_authorizations").update({subscription_status:"failed",updated_at:new Date().toISOString()}).eq("id",auth.id);
+  }
+  return {status:200,body:{received:true,no_cappn_refund_status:refundStatus}};
+ }
+ return {status:200,body:{received:true,ignored:true}};
+}
+async function activateNoCappnTrial(checkoutReference:string,admin:any){
+ const {data:checkout,error:checkoutError}=await admin.from("no_cappn_billing_checkouts").select("reference,email,paystack_plan_code,status").eq("reference",checkoutReference).maybeSingle();
+ if(checkoutError)throw checkoutError;if(!checkout)throw new Error("no_cappn_checkout_missing");
+ const {data:auth,error:authError}=await admin.from("no_cappn_billing_authorizations").select("*").eq("checkout_reference",checkoutReference).maybeSingle();
+ if(authError)throw authError;if(!auth||auth.reusable!==true||auth.refund_status!=="processed")throw new Error("no_cappn_refund_not_verified");
+ if(auth.subscription_code){
+  const trialStartedAt=String(auth.trial_started_at??""),firstChargeAt=String(auth.first_charge_at??"");
+  if(!trialStartedAt||!firstChargeAt)throw new Error("no_cappn_trial_timestamps_missing");
+  const {data:agencyId,error:activationError}=await admin.rpc("no_cappn_activate_paid_trial",{p_checkout_reference:checkoutReference,p_subscription_code:auth.subscription_code,p_trial_started_at:trialStartedAt,p_first_charge_at:firstChargeAt});
+  if(activationError)throw activationError;
+  return {status:200,body:{received:true,no_cappn_trial:"activated",agency_id:agencyId,first_charge_at:firstChargeAt}};
+ }
+ const trialStart=new Date(),firstCharge=new Date(trialStart.getTime()+7*24*60*60*1000);
+ const trialStartedAt=trialStart.toISOString(),firstChargeAt=firstCharge.toISOString();
+ const {data:claim,error:claimError}=await admin.from("no_cappn_billing_authorizations").update({subscription_status:"creating",trial_started_at:trialStartedAt,trial_ends_at:firstChargeAt,first_charge_at:firstChargeAt,updated_at:new Date().toISOString()})
+  .eq("id",auth.id).eq("subscription_status","pending").is("subscription_code",null).select("id").maybeSingle();
+ if(claimError)throw claimError;
+ if(!claim)return {status:200,body:{received:true,no_cappn_trial:"subscription_creation_in_progress"}};
+ try{
+  const authorizationCode=await agencyDecryptAuthorization(auth.authorization_ciphertext,auth.authorization_iv,admin);
+  const subscription=await agencyPaystack("/subscription","POST",{customer:checkout.email,plan:checkout.paystack_plan_code,authorization:authorizationCode,start_date:firstChargeAt});
+  const subscriptionCode=String(subscription?.subscription_code??"");if(!subscriptionCode)throw new Error("no_cappn_subscription_code_missing");
+  const {error:saveError}=await admin.from("no_cappn_billing_authorizations").update({subscription_code:subscriptionCode,updated_at:new Date().toISOString()}).eq("id",auth.id);
+  if(saveError)throw saveError;
+  const {data:agencyId,error:activationError}=await admin.rpc("no_cappn_activate_paid_trial",{p_checkout_reference:checkoutReference,p_subscription_code:subscriptionCode,p_trial_started_at:trialStartedAt,p_first_charge_at:firstChargeAt});
+  if(activationError)throw activationError;
+  return {status:200,body:{received:true,no_cappn_trial:"activated",agency_id:agencyId,first_charge_at:firstChargeAt}};
+ }catch(error){
+  await admin.from("no_cappn_billing_authorizations").update({subscription_status:"pending",updated_at:new Date().toISOString()}).eq("id",auth.id).is("subscription_code",null);
+  throw error;
+ }
+}
+
 Deno.serve(async(req)=>{
 if(req.method==="OPTIONS")return new Response(null,{status:204});
 if(req.method==="GET"){
@@ -294,6 +419,11 @@ if(req.method!=="POST")return json({error:"Method not allowed"},405);
 const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-signature")??"";const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";if(!secret||!secret.startsWith("sk_live_"))return json({error:"Production Paystack live secret is required"},500);const expected=await hmacSha512(bodyText,secret);if(!constantTimeEqual(signature,expected))return json({error:"Invalid signature"},401);const event=JSON.parse(bodyText);
 const eliteAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false}});
 const eliteData=event?.data??{};
+ if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="no_cappn_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
+  const noCappnResult=await handleNoCappnAuthorizationEvent(event,eliteAdmin);
+  if(noCappnResult.body?.ignored!==true)return json(noCappnResult.body,noCappnResult.status);
+ }
+
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
