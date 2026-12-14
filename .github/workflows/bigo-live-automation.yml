@@ -19,6 +19,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      host_id:
+        description: 'One BIGO host ID from the current Supabase source registry'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -43,6 +48,7 @@ env:
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
   CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
+  BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || '' }}
 
 jobs:
   # Read-only Blob inventory on source pushes. Capture job is skipped for ordinary code pushes.
@@ -261,6 +267,27 @@ jobs:
           if [ -z "${HOSTS}" ]; then
             echo "::error::No BIGO hosts are configured in the source registry or additive environment inputs."
             exit 1
+          fi
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ -z "${BIGO_DISPATCH_HOST_ID:-}" ]; then
+              echo "::error::A single host_id is required for manual production verification."
+              exit 1
+            fi
+            SELECTED_HOST="$(HOSTS="${HOSTS}" HOST_ID="${BIGO_DISPATCH_HOST_ID}" python3 - <<'PY'
+          import os
+          host_id=os.environ["HOST_ID"]
+          for line in os.environ["HOSTS"].splitlines():
+              if line.partition("|")[0] == host_id:
+                  print(line)
+                  break
+          PY
+          )"
+            if [ -z "${SELECTED_HOST}" ]; then
+              echo "::error::Requested host_id is not present in the current source registry or additive configured host inventory."
+              exit 1
+            fi
+            HOSTS="${SELECTED_HOST}"
+            echo "::notice::Manual dispatch restricted to the single registry-validated host ${BIGO_DISPATCH_HOST_ID}; publishing remains disabled."
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
           # Probe every unique ID in the complete source registry plus all configured
