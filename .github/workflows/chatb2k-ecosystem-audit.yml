@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           echo "::warning::Gemini CLI audit did not complete; repository static checks remain separate from the optional AI audit."
-          printf '%s\\n' '{"status":"static_audit_only","gemini_cli":"failed_or_quota_exhausted","note":"The Gemini CLI audit did not complete. No Gemini audit is claimed; inspect the workflow log for the reason."}' > gemini-audit.json
+          printf '%s\n' '{"status":"static_audit_only","gemini_cli":"failed_or_quota_exhausted","note":"The Gemini CLI audit did not complete. No Gemini audit is claimed; inspect the workflow log for the reason."}' > gemini-audit.json
 
       - name: Record Gemini CLI not configured in GitHub Actions
         if: ${{ env.GEMINI_API_KEY == '' }}
