@@ -81,7 +81,16 @@ SOURCE_URL="${BIGO_ROOM_URL}"
 # Restore the known-good tokenized BIGO room resolver. The deployed
 # bigo-live-pipeline function does not implement resolve_bigo_room; do not
 # POST this action to its ingestion endpoint.
-INFO="$(python3 scripts/bigo-room-resolver.py "$HOST")"
+INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
+import json,sys
+print(json.dumps({"action":"bigo-room-info","hostId":sys.argv[1],"cookieHeader":sys.argv[2]}))
+PYINFO
+)"
+INFO="$(curl --fail --silent --show-error --retry 2 --retry-delay 1 \
+  -X POST "${DRIVE_UPLOAD_URL:?DRIVE_UPLOAD_URL is required for BIGO room discovery}" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for BIGO room discovery}" \
+  --data-binary "${INFO_REQUEST}")"
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
