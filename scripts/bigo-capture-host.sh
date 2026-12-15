@@ -98,7 +98,7 @@ if cookie:
 def callback():
     return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
 def jsonp(raw):
-    match=re.match(r"jsonp\\w+\\((?P<json>.+?)\\);",raw,re.S)
+    match=re.match(r"jsonp\w+\((?P<json>.+?)\);",raw,re.S)
     if not match:
         raise ValueError("invalid BIGO JSONP response")
     return json.loads(match.group("json"))
