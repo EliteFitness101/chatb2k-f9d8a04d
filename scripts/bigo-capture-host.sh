@@ -78,20 +78,22 @@ drive_put() {
 
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
-# Restore the known-good tokenized BIGO room resolver. The deployed
-# bigo-live-pipeline function does not implement resolve_bigo_room; do not
-# POST this action to its ingestion endpoint.
+# Resolve BIGO room state from the authenticated Supabase Edge Function in Mumbai.
+# OIDC_TOKEN is created once by the parent GitHub Actions step and inherited here.
+: "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
+: "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
 INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
 import json,sys
-print(json.dumps({"action":"bigo-room-info","hostId":sys.argv[1],"cookieHeader":sys.argv[2]}))
+print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
 PYINFO
 )"
 INFO_RESPONSE_FILE="$(mktemp)"
 INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
   -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
-  -X POST "${DRIVE_UPLOAD_URL:?DRIVE_UPLOAD_URL is required for BIGO room discovery}" \
+  -X POST "${PIPELINE_URL}" \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for BIGO room discovery}" \
+  -H "Authorization: Bearer ${OIDC_TOKEN}" \
+  -H "x-region: ap-south-1" \
   --data-binary "${INFO_REQUEST}")"
 INFO="$(cat "${INFO_RESPONSE_FILE}")"
 rm -f "${INFO_RESPONSE_FILE}"
