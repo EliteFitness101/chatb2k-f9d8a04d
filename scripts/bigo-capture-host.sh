@@ -145,6 +145,11 @@ if [ -n "${BIGO_COOKIE_HEADER:-}" ]; then
   FFMPEG_COOKIE_ARGS=(-headers "Cookie: ${BIGO_COOKIE_HEADER}"$'\r\n')
 fi
 # Bounded retries: isolate transient room/network failures to this host.
+if [ -n "${BIGO_EGRESS_PROXY:-}" ]; then
+  echo "::notice::Authorized BIGO egress proxy configured; value is not logged."
+else
+  echo "::warning::BIGO_EGRESS_PROXY is not configured; BIGO token issuance may be rejected on direct egress."
+fi
 for ATTEMPT in 1 2; do
   rm -f "$RAW"
   echo "::notice::BIGO host $HOST capture attempt $ATTEMPT/2 (Streamlink)"
