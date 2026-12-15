@@ -78,7 +78,7 @@ drive_put() {
 
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
-# Resolve BIGO room state from the authenticated Supabase Edge Function in Mumbai.
+# Resolve BIGO room state via the authenticated Singapore-region Supabase Edge Function.
 # OIDC_TOKEN is created once by the parent GitHub Actions step and inherited here.
 : "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
 : "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
