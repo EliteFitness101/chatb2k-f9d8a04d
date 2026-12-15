@@ -93,7 +93,7 @@ INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
   -X POST "${PIPELINE_URL}" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${OIDC_TOKEN}" \
-  -H "x-region: ap-south-1" \
+  -H "x-region: ap-southeast-1" \
   --data-binary "${INFO_REQUEST}")"
 INFO="$(cat "${INFO_RESPONSE_FILE}")"
 rm -f "${INFO_RESPONSE_FILE}"
