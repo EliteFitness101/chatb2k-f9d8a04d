@@ -233,15 +233,16 @@ jobs:
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export OIDC_TOKEN
+          REGISTRY_HOSTS=""
           if curl -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
-            REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
-            echo "::notice::Supabase BIGO source-of-truth registry loaded."
+            REGISTRY_HOSTS="$(jq -r '.hosts[]? | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
+            echo "::notice::Secondary Supabase BIGO ecosystem registry loaded for source-URL and metadata enrichment."
           elif [ -n "${CHATB2K_LIVE_INGEST_KEY:-}" ] && curl -fsS -H "x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
-            REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
-            echo "::notice::Supabase BIGO source registry loaded using the configured read credential."
+            REGISTRY_HOSTS="$(jq -r '.hosts[]? | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
+            echo "::notice::Secondary Supabase BIGO ecosystem registry loaded using the configured read credential."
           else
-            echo "::error::Supabase BIGO source-of-truth registry is unavailable; refusing to run from a stale host snapshot."
-            exit 1
+            printf '{"hosts":[]}\n' > /tmp/bigo-sources.json
+            echo "::warning::Secondary BIGO ecosystem registry unavailable; continuing from primary GitHub Actions host inventories."
           fi
           HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
@@ -251,17 +252,21 @@ jobs:
               host=parts[0].strip() if parts else ""
               if host:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
-          # Source registry is authoritative; environment/Actions-secret IDs are additive.
+          # GitHub Actions secrets are primary: configured IDs first, then verified IDs.
+          # Probe IDs are supplemental. Ecosystem registry only enriches or adds missing IDs.
+          ordered={}
           for raw in (sys.argv[1] + "\n" + sys.argv[2] + "\n" + sys.argv[3]).replace(",", "\n").splitlines():
               host=raw.strip()
-              if host and host not in registry:
-                  registry[host]=""
+              if host:
+                  ordered.setdefault(host, registry.get(host, ""))
           for host, source in registry.items():
+              ordered.setdefault(host, source)
+          for host, source in ordered.items():
               print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
           if [ -z "${HOSTS}" ]; then
-            echo "::error::No BIGO hosts are configured in the source registry or additive environment inputs."
+            echo "::error::Primary BIGO_HOST_IDS/BIGO_VERIFIED_HOST_IDS secrets and secondary ecosystem registry contain no host IDs."
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
