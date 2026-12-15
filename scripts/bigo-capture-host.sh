@@ -82,23 +82,83 @@ SOURCE_URL="${BIGO_ROOM_URL}"
 # The function's region is selected explicitly.
 : "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
 : "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
-INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
+# Restore the historically working direct BIGO web-token + room-info resolver first.
+# This path is cookie-optional and does not depend on the regional Supabase resolver.
+TOKEN_INFO="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYTOKEN'
+import base64,json,secrets,sys,time,re,requests
+host=sys.argv[1].strip()
+cookie=sys.argv[2].strip()
+API="https://ta.bigo.tv/official_website/studio/getInternalStudioInfo"
+TOKEN_T="https://sec.bigo.sg/v1/webjs/t"
+TOKEN_STATUS="https://sec.bigo.sg/v1/webjs/status"
+KEY=b"undefinedval0x01"
+headers={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+if cookie:
+    headers["Cookie"]=cookie
+def callback():
+    return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
+def jsonp(raw):
+    match=re.match(r"jsonp\\w+\\((?P<json>.+?)\\);",raw,re.S)
+    if not match:
+        raise ValueError("invalid BIGO JSONP response")
+    return json.loads(match.group("json"))
+def build(data,method):
+    return {"alive":bool(data.get("alive") or data.get("hls_src") or data.get("hlsSrc") or data.get("hls")),
+      "name":data.get("nick_name") or data.get("clientBigoId") or host,
+      "title":data.get("roomTopic") or data.get("gameTitle") or "BIGO Live Highlight",
+      "room_id":data.get("roomId") or host,
+      "hls_src":data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or "",
+      "discovery_method":method}
+try:
+    tr=requests.get(TOKEN_T,params={"callback":callback()},headers=headers,timeout=12)
+    tr.raise_for_status()
+    token_time=jsonp(tr.text)["time"]
+    payload={"dr":secrets.token_hex(16),"business":"bigolive-video","scene":"","at_time":token_time,"ver":"2.0"}
+    from streamlink.utils.crypto import encrypt_openssl
+    encrypted=encrypt_openssl(json.dumps(payload,separators=(",",":")).encode(),KEY)
+    sr=requests.get(TOKEN_STATUS,params={"callback":callback(),"data":base64.b64encode(encrypted).decode()},headers=headers,timeout=12)
+    sr.raise_for_status()
+    token=jsonp(sr.text)["token"]
+    response=requests.post(API,params={"siteId":host,"verify":"","token":token},headers=headers,timeout=15)
+    response.raise_for_status()
+    result=build(response.json().get("data") or {},"bigo_tokenized_api")
+    if result["hls_src"]:
+        print(json.dumps(result)); raise SystemExit(0)
+except Exception:
+    pass
+try:
+    response=requests.post(API,data={"siteId":host},headers=headers,timeout=12)
+    response.raise_for_status()
+    print(json.dumps(build(response.json().get("data") or {},"bigo_legacy_api")))
+except Exception:
+    print("{}")
+PYTOKEN
+)"
+TOKEN_INFO_HLS="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$TOKEN_INFO" 2>/dev/null || true)"
+if [ -n "$TOKEN_INFO_HLS" ]; then
+  INFO="$TOKEN_INFO"
+  INFO_STATUS="200"
+  echo "::notice::BIGO host $HOST resolved through historical cookie-optional tokenized room-info API"
+else
+  # Retain the production regional resolver as a secondary source, never as the
+  # sole resolver or a prerequisite for the historical direct BIGO path.
+  INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
 import json,sys
 print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
 PYINFO
 )"
-INFO_RESPONSE_FILE="$(mktemp)"
-INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
-  -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
-  -X POST "${PIPELINE_URL}" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${OIDC_TOKEN}" \
-  -H "x-region: ap-southeast-1" \
-  --data-binary "${INFO_REQUEST}")"
-INFO="$(cat "${INFO_RESPONSE_FILE}")"
-rm -f "${INFO_RESPONSE_FILE}"
-if [ "${INFO_STATUS}" != "200" ]; then
-  INFO_DIAGNOSTIC="$(python3 - "${INFO}" <<'PYDIAG'
+  INFO_RESPONSE_FILE="$(mktemp)"
+  INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
+    -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
+    -X POST "${PIPELINE_URL}" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${OIDC_TOKEN}" \
+    -H "x-region: ap-southeast-1" \
+    --data-binary "${INFO_REQUEST}")"
+  INFO="$(cat "${INFO_RESPONSE_FILE}")"
+  rm -f "${INFO_RESPONSE_FILE}"
+  if [ "${INFO_STATUS}" != "200" ]; then
+    INFO_DIAGNOSTIC="$(python3 - "${INFO}" <<'PYDIAG'
 import json, re, sys
 raw = sys.argv[1]
 try:
@@ -108,10 +168,9 @@ except Exception:
     print("non_json_response=" + re.sub(r"\\s+", " ", raw)[:160])
 PYDIAG
 )"
-  echo "::warning::BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}; continuing with cookie-optional Streamlink BIGO discovery and identity-matched source fallback."
-  # The regional resolver is an optimization, not a capture dependency. A transient
-  # edge challenge must not short-circuit the established direct Streamlink path.
-  INFO='{}'
+    echo "::warning::BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}; continuing with cookie-optional Streamlink BIGO discovery and identity-matched source fallback."
+    INFO='{}'
+  fi
 fi
 echo "::notice::Historical cookie-optional BIGO room-info fallback enabled for this host"
 # Restore the historical unauthenticated room-info fallback. The token endpoint can
