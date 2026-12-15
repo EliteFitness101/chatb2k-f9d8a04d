@@ -78,22 +78,20 @@ drive_put() {
 
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
-# Resolve BIGO room state via the authenticated Singapore-region Supabase Edge Function; JSONP parsing fixed in pipeline v110.
-# OIDC_TOKEN is created once by the parent GitHub Actions step and inherited here.
+# Resolve BIGO room state through the existing OIDC-authenticated Mumbai Vercel token proxy.
 : "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
-: "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
-INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
+: "${BIGO_TOKEN_PROXY_URL:?BIGO_TOKEN_PROXY_URL is required for BIGO room discovery}"
+INFO_REQUEST="$(python3 - "$HOST" <<'PYINFO'
 import json,sys
-print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
+print(json.dumps({"host_id":sys.argv[1]}))
 PYINFO
 )"
 INFO_RESPONSE_FILE="$(mktemp)"
 INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
   -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
-  -X POST "${PIPELINE_URL}" \
+  -X POST "${BIGO_TOKEN_PROXY_URL}" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${OIDC_TOKEN}" \
-  -H "x-region: ap-southeast-1" \
   --data-binary "${INFO_REQUEST}")"
 INFO="$(cat "${INFO_RESPONSE_FILE}")"
 rm -f "${INFO_RESPONSE_FILE}"
