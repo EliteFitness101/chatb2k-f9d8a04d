@@ -24,6 +24,10 @@ on:
         description: 'One BIGO host ID from the current Supabase source registry'
         required: true
         type: string
+      source_url:
+        description: 'Optional live BIGO room/session URL; h= identity must match host_id'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -49,6 +53,7 @@ env:
   CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
   BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || '' }}
+  BIGO_DISPATCH_SOURCE_URL: ${{ github.event.inputs.source_url || '' }}
 
 jobs:
   # Read-only Blob inventory on source pushes. Capture job is skipped for ordinary code pushes.
@@ -286,6 +291,24 @@ jobs:
               echo "::error::Requested host_id is not present in the current source registry or additive configured host inventory."
               exit 1
             fi
+            if [ -n "${BIGO_DISPATCH_SOURCE_URL:-}" ]; then
+              SOURCE_HOST="$(python3 - "${BIGO_DISPATCH_SOURCE_URL}" <<'PYSOURCE'
+import sys
+from urllib.parse import urlparse,parse_qs
+u=urlparse(sys.argv[1])
+q=parse_qs(u.query)
+if u.scheme != "https" or u.hostname != "www.bigo.tv" or not u.path.startswith("/sid/"):
+    raise SystemExit("source_url must be an HTTPS BIGO /sid/ session URL")
+print(q.get("h", [""])[0].strip())
+PYSOURCE
+)"
+              if [ "${SOURCE_HOST}" != "${BIGO_DISPATCH_HOST_ID}" ]; then
+                echo "::error::Supplied BIGO session URL identity does not match the registry-validated host_id."
+                exit 1
+              fi
+              SELECTED_HOST="${BIGO_DISPATCH_HOST_ID}|${BIGO_DISPATCH_SOURCE_URL}"
+              echo "::notice::Using the supplied identity-matched BIGO session URL for this single-host capture."
+            fi
             HOSTS="${SELECTED_HOST}"
             echo "::notice::Manual dispatch restricted to the single registry-validated host ${BIGO_DISPATCH_HOST_ID}; publishing remains disabled."
           fi
@@ -322,13 +345,20 @@ jobs:
             INVENTORY_MODE="public_room_fallback"
             cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
           fi
+          # A manual, registry-validated single-host dispatch is an explicit capture
+          # request. Do not let an inconclusive/stale inventory probe suppress it;
+          # retain exactly the one validated host and its supplied session URL.
+          if [ -n "${BIGO_DISPATCH_HOST_ID:-}" ]; then
+            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+            echo "::notice::Single-host manual dispatch retained after inventory probe; per-host resolver will validate the supplied room."
+          fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
           if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
             echo "::notice::Public-room fallback selected ${HOST_COUNT} current registry host(s) for per-host HLS discovery."
           else
             echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture."
           fi
-          echo "::notice::No single-host override, cohort cap, or registry mutation."
+          echo "::notice::Capture selection is constrained to the validated dispatch scope; no registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
