@@ -254,26 +254,24 @@ jobs:
               host=parts[0].strip() if parts else ""
               if host:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
-          # GitHub Actions secrets are primary: configured IDs first, then verified IDs.
-          # Probe IDs are supplemental. Ecosystem registry only enriches or adds missing IDs.
+          # Variable inventories are authoritative. Registry is enrichment-only:
+          # it may supply source URLs for known IDs, never add or remove host IDs.
           ordered={}
           for raw in (sys.argv[1] + "\n" + sys.argv[2] + "\n" + sys.argv[3]).replace(",", "\n").splitlines():
               host=raw.strip()
               if host:
                   ordered.setdefault(host, registry.get(host, ""))
-          for host, source in registry.items():
-              ordered.setdefault(host, source)
           for host, source in ordered.items():
               print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
           if [ -z "${HOSTS}" ]; then
-            echo "::error::Primary BIGO_HOST_IDS/BIGO_VERIFIED_HOST_IDS secrets and secondary ecosystem registry contain no host IDs."
+            echo "::error::Variable inventories BIGO_HOST_IDS, BIGO_VERIFIED_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS contain no host IDs."
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
-          # Probe every unique ID in the complete source registry plus all configured
-          # Actions-secret inventories before any capture. No registry mutation.
+          # Probe every unique ID in the configured variable inventories before capture.
+          # Registry metadata never defines the inventory. No registry mutation.
           cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
           if python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json; then
             INVENTORY_MODE="token_or_legacy_live_probe"
