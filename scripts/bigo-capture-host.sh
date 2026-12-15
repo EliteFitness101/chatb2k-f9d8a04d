@@ -96,7 +96,16 @@ INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
 INFO="$(cat "${INFO_RESPONSE_FILE}")"
 rm -f "${INFO_RESPONSE_FILE}"
 if [ "${INFO_STATUS}" != "200" ]; then
-  INFO_DIAGNOSTIC="$(python3 -c 'import json,re,sys; raw=sys.stdin.read();\ntry:\n d=json.loads(raw); print(json.dumps({k:d.get(k) for k in ("error","detail","region","upstream_code","upstream_info") if d.get(k) is not None}))\nexcept Exception:\n print("non_json_response=" + re.sub(r"\\s+"," ",raw)[:160])' <<< "${INFO}")"
+  INFO_DIAGNOSTIC="$(python3 - "${INFO}" <<'PYDIAG'
+import json, re, sys
+raw = sys.argv[1]
+try:
+    data = json.loads(raw)
+    print(json.dumps({k: data.get(k) for k in ("error", "detail", "region", "upstream_code", "upstream_info") if data.get(k) is not None}))
+except Exception:
+    print("non_json_response=" + re.sub(r"\\s+", " ", raw)[:160])
+PYDIAG
+)"
   echo "BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}"
   exit 22
 fi
