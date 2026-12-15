@@ -86,11 +86,20 @@ import json,sys
 print(json.dumps({"action":"bigo-room-info","hostId":sys.argv[1],"cookieHeader":sys.argv[2]}))
 PYINFO
 )"
-INFO="$(curl --fail --silent --show-error --retry 2 --retry-delay 1 \
+INFO_RESPONSE_FILE="$(mktemp)"
+INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
+  -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
   -X POST "${DRIVE_UPLOAD_URL:?DRIVE_UPLOAD_URL is required for BIGO room discovery}" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for BIGO room discovery}" \
   --data-binary "${INFO_REQUEST}")"
+INFO="$(cat "${INFO_RESPONSE_FILE}")"
+rm -f "${INFO_RESPONSE_FILE}"
+if [ "${INFO_STATUS}" != "200" ]; then
+  INFO_DIAGNOSTIC="$(python3 -c 'import json,re,sys; raw=sys.stdin.read();\ntry:\n d=json.loads(raw); print(json.dumps({k:d.get(k) for k in ("error","detail","region","upstream_code","upstream_info") if d.get(k) is not None}))\nexcept Exception:\n print("non_json_response=" + re.sub(r"\\s+"," ",raw)[:160])' <<< "${INFO}")"
+  echo "BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}"
+  exit 22
+fi
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
