@@ -113,6 +113,7 @@ PYDIAG
   # edge challenge must not short-circuit the established direct Streamlink path.
   INFO='{}'
 fi
+echo "::notice::Historical cookie-optional BIGO room-info fallback enabled for this host"
 # Restore the historical unauthenticated room-info fallback. The token endpoint can
 # reject token issuance while the legacy public room-info endpoint still returns HLS.
 # Cookies remain optional; this fallback never requires BIGO_SESSION_COOKIE.
