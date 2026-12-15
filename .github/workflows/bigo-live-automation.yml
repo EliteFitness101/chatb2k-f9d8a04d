@@ -36,7 +36,7 @@ permissions:
 # A single capture cycle at a time prevents five-minute schedules from stacking.
 concurrency:
   group: bigo-live-capture
-  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'BIGO recovery single-host smoke test') }}
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
