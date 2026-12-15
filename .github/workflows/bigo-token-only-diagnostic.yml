@@ -1,6 +1,10 @@
 name: BIGO Token-Only Diagnostic
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bigo-token-only-diagnostic.yml'
   workflow_dispatch:
 
 permissions:
