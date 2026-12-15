@@ -123,7 +123,7 @@ async function fetchJsonp(url: URL): Promise<any> {
   });
   if (!response.ok) throw new Error(`BIGO_TOKEN_HTTP_${response.status}`);
   const raw = await response.text();
-  const match = raw.match(/^jsonp\\w+\\(([\\s\\S]+?)\\);?\\s*$/);
+  const match = raw.match(/jsonp\w+\(([\s\S]+?)\);?/);
   if (!match) throw new Error("BIGO_TOKEN_INVALID_JSONP");
   return JSON.parse(match[1]);
 }
