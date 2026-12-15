@@ -345,13 +345,20 @@ PYSOURCE
             INVENTORY_MODE="public_room_fallback"
             cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
           fi
+          # A manual, registry-validated single-host dispatch is an explicit capture
+          # request. Do not let an inconclusive/stale inventory probe suppress it;
+          # retain exactly the one validated host and its supplied session URL.
+          if [ -n "${BIGO_DISPATCH_HOST_ID:-}" ]; then
+            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+            echo "::notice::Single-host manual dispatch retained after inventory probe; per-host resolver will validate the supplied room."
+          fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
           if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
             echo "::notice::Public-room fallback selected ${HOST_COUNT} current registry host(s) for per-host HLS discovery."
           else
             echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture."
           fi
-          echo "::notice::No single-host override, cohort cap, or registry mutation."
+          echo "::notice::Capture selection is constrained to the validated dispatch scope; no registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
