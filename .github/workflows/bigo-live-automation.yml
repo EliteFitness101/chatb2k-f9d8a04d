@@ -2,7 +2,8 @@
 name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
-# Production BIGO workflow: run a registry-validated single-host smoke test through the authenticated Mumbai Supabase Edge resolver.
+# Full-inventory recovery run: direct BIGO token resolver, durable archive, verified publishing gates, Telegram fan-out.
+# Production BIGO workflow: direct token resolver first; regional Edge resolver remains fallback.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
