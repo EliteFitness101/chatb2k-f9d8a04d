@@ -79,7 +79,7 @@ drive_put() {
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
 # Resolve BIGO room state through the authenticated production Supabase Edge Function.
-# The function's region is selected explicitly; the optional BIGO_EGRESS_PROXY is used by Streamlink below.
+# The function's region is selected explicitly.
 : "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
 : "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
 INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
