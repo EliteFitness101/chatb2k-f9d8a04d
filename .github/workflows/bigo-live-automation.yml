@@ -2,7 +2,7 @@
 name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
-# Production BIGO workflow: capture full active inventory; publish only verified, rights-cleared hosts from BIGO_VERIFIED_HOST_IDS.
+# Production BIGO workflow: run the full-inventory recovery smoke test against the restored Singapore resolver; publishing remains controlled by CAPTURE_NO_PUBLISH.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
