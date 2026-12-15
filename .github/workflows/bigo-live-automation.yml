@@ -2,7 +2,7 @@
 name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
-# Production BIGO workflow: run the full-inventory recovery smoke test against the authenticated Mumbai Supabase Edge resolver; publishing remains controlled by CAPTURE_NO_PUBLISH.
+# Production BIGO workflow: run a registry-validated single-host smoke test through the authenticated Mumbai Supabase Edge resolver.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
@@ -36,7 +36,7 @@ permissions:
 # A single capture cycle at a time prevents five-minute schedules from stacking.
 concurrency:
   group: bigo-live-capture
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' }}
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
@@ -54,7 +54,7 @@ env:
   # The Supabase pipeline must still enforce BIGO_VERIFIED_HOST_IDS and its QA/rights gates.
   CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
-  BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || '' }}
+  BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || (github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' && '1089571036') || '' }}
   BIGO_DISPATCH_SOURCE_URL: ${{ github.event.inputs.source_url || '' }}
 
 jobs:
@@ -191,7 +191,7 @@ jobs:
   capture-transform-publish:
     # Workflow-file/code pushes must not trigger another full-inventory production capture.
     # Scheduled production cycles and explicitly dispatched tests remain enabled.
-    if: github.event_name != 'push' || github.event.head_commit.message == 'BIGO recovery full-inventory smoke test'
+    if: github.event_name != 'push' || github.event.head_commit.message == 'BIGO recovery full-inventory smoke test' || github.event.head_commit.message == 'BIGO recovery single-host smoke test'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -275,7 +275,7 @@ jobs:
             echo "::error::No BIGO hosts are configured in the source registry or additive environment inputs."
             exit 1
           fi
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || [ -n "${BIGO_DISPATCH_HOST_ID:-}" ]; then
             if [ -z "${BIGO_DISPATCH_HOST_ID:-}" ]; then
               echo "::error::A single host_id is required for manual production verification."
               exit 1
@@ -312,7 +312,7 @@ jobs:
               echo "::notice::Using the supplied identity-matched BIGO session URL for this single-host capture."
             fi
             HOSTS="${SELECTED_HOST}"
-            echo "::notice::Manual dispatch restricted to the single registry-validated host ${BIGO_DISPATCH_HOST_ID}; publish only after QA and verified-host eligibility."
+            echo "::notice::Single-host verification restricted to registry-validated host ${BIGO_DISPATCH_HOST_ID}; no other hosts are included."
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
           # Probe every unique ID in the complete source registry plus all configured
