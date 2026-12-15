@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "resofit-social-media";
+const R2_MEDIA_CACHE_CONTROL = "public, max-age=86400, s-maxage=604800";
 const PUBLIC_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/bigo-highlights/`;
 const db = createClient(SUPABASE_URL, SERVICE_ROLE);
 const out = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -33,7 +34,7 @@ async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayB
   const day=amz.slice(0,8);
   const payload=await sha256Hex(data||new ArrayBuffer(0));
   const h:Record<string,string>={host,"x-amz-content-sha256":payload,"x-amz-date":amz};
-  if(method==="PUT")h["content-type"]=mime||"application/octet-stream";
+  if(method==="PUT"){h["content-type"]=mime||"application/octet-stream";h["cache-control"]=R2_MEDIA_CACHE_CONTROL;}
   const names=Object.keys(h).sort();
   const signed=names.join(";");
   const canonicalHeaders=names.map(n=>n+":"+h[n].trim()+"\n").join("");
@@ -47,7 +48,7 @@ async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayB
   const keyObj=await crypto.subtle.importKey("raw",signing,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=hex(await crypto.subtle.sign("HMAC",keyObj,new TextEncoder().encode(toSign)));
   const headers=new Headers({"x-amz-content-sha256":payload,"x-amz-date":amz,"authorization":"AWS4-HMAC-SHA256 Credential="+cfg.accessKeyId+"/"+scope+", SignedHeaders="+signed+", Signature="+sig});
-  if(method==="PUT")headers.set("content-type",mime||"application/octet-stream");
+  if(method==="PUT"){headers.set("content-type",mime||"application/octet-stream");headers.set("cache-control",R2_MEDIA_CACHE_CONTROL);}
   return await fetch("https://"+host+uri,{method,headers,body:method==="PUT"?data:undefined,signal:AbortSignal.timeout(60000)});
 }
 async function uploadR2Object(key:string,data:ArrayBuffer,mime:string,cfg:R2Config,kind:"video"|"image"){
@@ -58,7 +59,12 @@ async function uploadR2Object(key:string,data:ArrayBuffer,mime:string,cfg:R2Conf
   const url=cfg.publicBaseUrl+"/"+key.split("/").map(awsEncode).join("/");
   const check=await fetch(url,{method:"HEAD",redirect:"follow",signal:AbortSignal.timeout(15000)});
   const ct=(check.headers.get("content-type")||"").toLowerCase();
-  if(!check.ok||!ct.startsWith(kind+"/"))throw new Error("R2 public CDN HEAD HTTP "+check.status);
+  const cacheControl=check.headers.get("cache-control")||"";
+  if(!check.ok||!ct.startsWith(kind+"/")||!cacheControl.includes("max-age=86400"))throw new Error("R2 public CDN HEAD/cache verification failed: HTTP "+check.status+" cache-control="+cacheControl);
+  const rangeCheck=await fetch(url,{headers:{Range:"bytes=0-0"},signal:AbortSignal.timeout(15000)});
+  const contentRange=rangeCheck.headers.get("content-range")||"";
+  await rangeCheck.body?.cancel();
+  if(rangeCheck.status!==206||!contentRange.startsWith("bytes 0-0/"))throw new Error("R2 public media byte-range verification failed: HTTP "+rangeCheck.status+" content-range="+contentRange);
   return url;
 }
 async function uploadSupabaseObject(path: string, data: ArrayBuffer, mime: string, kind: "video" | "image") {
