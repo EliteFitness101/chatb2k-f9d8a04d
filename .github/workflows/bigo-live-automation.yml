@@ -50,7 +50,9 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.vercel.app/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_NO_PUBLISH: 'true'
+  # Restored: verified-host publish eligibility, platform fan-out, Buffer/Telegram delivery and receipts.
+  # The Supabase pipeline must still enforce BIGO_VERIFIED_HOST_IDS and its QA/rights gates.
+  CAPTURE_NO_PUBLISH: 'false'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
   BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || '' }}
   BIGO_DISPATCH_SOURCE_URL: ${{ github.event.inputs.source_url || '' }}
@@ -293,15 +295,15 @@ jobs:
             fi
             if [ -n "${BIGO_DISPATCH_SOURCE_URL:-}" ]; then
               SOURCE_HOST="$(python3 - "${BIGO_DISPATCH_SOURCE_URL}" <<'PYSOURCE'
-import sys
-from urllib.parse import urlparse,parse_qs
-u=urlparse(sys.argv[1])
-q=parse_qs(u.query)
-if u.scheme != "https" or u.hostname != "www.bigo.tv" or not u.path.startswith("/sid/"):
-    raise SystemExit("source_url must be an HTTPS BIGO /sid/ session URL")
-print(q.get("h", [""])[0].strip())
-PYSOURCE
-)"
+          import sys
+          from urllib.parse import urlparse,parse_qs
+          u=urlparse(sys.argv[1])
+          q=parse_qs(u.query)
+          if u.scheme != "https" or u.hostname != "www.bigo.tv" or not u.path.startswith("/sid/"):
+              raise SystemExit("source_url must be an HTTPS BIGO /sid/ session URL")
+          print(q.get("h", [""])[0].strip())
+          PYSOURCE
+          )"
               if [ "${SOURCE_HOST}" != "${BIGO_DISPATCH_HOST_ID}" ]; then
                 echo "::error::Supplied BIGO session URL identity does not match the registry-validated host_id."
                 exit 1
@@ -310,12 +312,11 @@ PYSOURCE
               echo "::notice::Using the supplied identity-matched BIGO session URL for this single-host capture."
             fi
             HOSTS="${SELECTED_HOST}"
-            echo "::notice::Manual dispatch restricted to the single registry-validated host ${BIGO_DISPATCH_HOST_ID}; publishing remains disabled."
+            echo "::notice::Manual dispatch restricted to the single registry-validated host ${BIGO_DISPATCH_HOST_ID}; publish only after QA and verified-host eligibility."
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
           # Probe every unique ID in the complete source registry plus all configured
-          # Actions-secret inventories before capturing. This is an ephemeral run list;
-          # the authoritative registry and secret allowlists are never rewritten.
+          # Actions-secret inventories before any capture. No registry mutation.
           cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
           if python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json; then
             INVENTORY_MODE="token_or_legacy_live_probe"
@@ -325,9 +326,6 @@ PYSOURCE
           print(json.dumps({k:report[k] for k in ("tested","live_count","offline_count","error_count")}))
           if report["error_count"] and not report["live_count"]:
               raise SystemExit("BIGO live-state probe returned errors without a live host")
-          # Capture confirmed-live hosts plus uncertain rooms. BIGO's room-info API can
-          # return alive=false without proving the stream is offline; the per-host
-          # resolver is the second-stage authority for those ambiguous responses.
           eligible={x["bigo_id"] for x in report["results"] if x.get("probe_status") in ("live","unknown")}
           rows=[]
           for line in open("/tmp/bigo-hosts-all.txt"):
@@ -345,9 +343,6 @@ PYSOURCE
             INVENTORY_MODE="public_room_fallback"
             cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
           fi
-          # A manual, registry-validated single-host dispatch is an explicit capture
-          # request. Do not let an inconclusive/stale inventory probe suppress it;
-          # retain exactly the one validated host and its supplied session URL.
           if [ -n "${BIGO_DISPATCH_HOST_ID:-}" ]; then
             cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
             echo "::notice::Single-host manual dispatch retained after inventory probe; per-host resolver will validate the supplied room."
@@ -358,7 +353,6 @@ PYSOURCE
           else
             echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture."
           fi
-          echo "::notice::Capture selection is constrained to the validated dispatch scope; no registry mutation."
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
@@ -430,7 +424,7 @@ PYSOURCE
           if [ "$COUNT" -lt 1 ]; then exit 0; fi
           OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_PATTERN="$(printf "%s" "${BIGO_VERIFIED_HOST_IDS:-}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
-          jq --argjson verified "$VERIFIED_PATTERN" --arg no_publish "${CAPTURE_NO_PUBLISH:-true}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, no_publish: ($no_publish == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
+          jq --argjson verified "$VERIFIED_PATTERN" --arg no_publish "${CAPTURE_NO_PUBLISH:-false}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, no_publish: ($no_publish == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
           curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json -o /tmp/bigo-pipeline-response.json
           jq -c "{ok,approved_live,published,archive_failures}" /tmp/bigo-pipeline-response.json
 
