@@ -108,8 +108,10 @@ except Exception:
     print("non_json_response=" + re.sub(r"\\s+", " ", raw)[:160])
 PYDIAG
 )"
-  echo "BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}"
-  exit 22
+  echo "::warning::BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}; continuing with cookie-optional Streamlink BIGO discovery and identity-matched source fallback."
+  # The regional resolver is an optimization, not a capture dependency. A transient
+  # edge challenge must not short-circuit the established direct Streamlink path.
+  INFO='{}'
 fi
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
