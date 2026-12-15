@@ -27,67 +27,49 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import base64
-          import json
-          import re
-          import secrets
-          import time
-          import requests
+          import base64,json,re,secrets,time,requests
           from streamlink.utils.crypto import encrypt_openssl
-
-          TOKEN_T = "https://sec.bigo.sg/v1/webjs/t"
-          TOKEN_STATUS = "https://sec.bigo.sg/v1/webjs/status"
-          KEY = b"undefinedval0x01"
-          HEADERS = {"User-Agent": "Mozilla/5.0", "Accept": "*/*"}
-
+          TOKEN_T="https://sec.bigo.sg/v1/webjs/t"
+          TOKEN_STATUS="https://sec.bigo.sg/v1/webjs/status"
+          KEY=b"undefinedval0x01"
           def callback():
-              return f"jsonpcallback_{int(time.time() * 1000)}_{secrets.randbelow(1000001)}"
-
-          def parse_jsonp(response_text):
-              match = re.match(r"jsonp\w+\((?P<json>.+?)\);", response_text, re.S)
-              if not match:
-                  raise ValueError("Unexpected BIGO JSONP response format")
-              return json.loads(match.group("json"))
-
-          report = {"token_time_endpoint": {}, "token_status_endpoint": {}}
+              return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
+          def parse(text):
+              m=re.match(r"jsonp\\w+\\((?P<json>.+?)\\);",text,re.S)
+              if not m: raise ValueError("Unexpected BIGO JSONP response format")
+              return json.loads(m.group("json"))
+          profiles=[
+              ("requests_default",{"User-Agent":"python-requests/2.32.5","Accept":"*/*"}),
+              ("streamlink_default",{"User-Agent":"streamlink/8.6.3","Accept":"*/*"}),
+              ("browser_referer",{"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"*/*","Referer":"https://www.bigo.tv/","Origin":"https://www.bigo.tv","Accept-Language":"en-US,en;q=0.9"}),
+              ("mozilla_minimal",{"User-Agent":"Mozilla/5.0","Accept":"*/*"}),
+          ]
+          report={"token_time_endpoint":{},"profiles":[]}
           try:
-              first = requests.get(TOKEN_T, params={"callback": callback()}, headers=HEADERS, timeout=12)
-              report["token_time_endpoint"]["http_status"] = first.status_code
+              first=requests.get(TOKEN_T,params={"callback":callback()},headers=profiles[0][1],timeout=12)
+              report["token_time_endpoint"]["http_status"]=first.status_code
               first.raise_for_status()
-              time_data = parse_jsonp(first.text)
-              report["token_time_endpoint"]["response_keys"] = sorted(time_data.keys())
-              server_time = time_data.get("time")
-              if not server_time:
-                  raise ValueError("Time response omitted required field")
-
-              payload = {
-                  "dr": secrets.token_hex(16),
-                  "business": "bigolive-video",
-                  "scene": "",
-                  "at_time": server_time,
-                  "ver": "2.0",
-              }
-              encrypted = encrypt_openssl(json.dumps(payload, separators=(",", ":")).encode(), KEY)
-              second = requests.get(
-                  TOKEN_STATUS,
-                  params={"callback": callback(), "data": base64.b64encode(encrypted).decode()},
-                  headers=HEADERS,
-                  timeout=12,
-              )
-              report["token_status_endpoint"]["http_status"] = second.status_code
-              second.raise_for_status()
-              status_data = parse_jsonp(second.text)
-              report["token_status_endpoint"]["response_keys"] = sorted(status_data.keys())
-              report["token_status_endpoint"]["code"] = status_data.get("code")
-              report["token_status_endpoint"]["info"] = status_data.get("info")
-              report["token_status_endpoint"]["token_present"] = bool(status_data.get("token"))
-              report["result"] = "TOKEN_ISSUED" if status_data.get("token") else "TOKEN_NOT_ISSUED"
+              time_data=parse(first.text)
+              report["token_time_endpoint"]["response_keys"]=sorted(time_data.keys())
+              server_time=time_data.get("time")
+              if not server_time: raise ValueError("Time response omitted required field")
+              for name,headers in profiles:
+                  payload={"dr":secrets.token_hex(16),"business":"bigolive-video","scene":"","at_time":server_time,"ver":"2.0"}
+                  encrypted=encrypt_openssl(json.dumps(payload,separators=(",",":")).encode(),KEY)
+                  try:
+                      response=requests.get(TOKEN_STATUS,params={"callback":callback(),"data":base64.b64encode(encrypted).decode()},headers=headers,timeout=12)
+                      response.raise_for_status()
+                      data=parse(response.text)
+                      item={"profile":name,"http_status":response.status_code,"code":data.get("code"),"info":data.get("info"),"token_present":bool(data.get("token"))}
+                  except Exception as exc:
+                      item={"profile":name,"error_type":type(exc).__name__,"error":str(exc)[:120]}
+                  report["profiles"].append(item)
+              report["result"]="TOKEN_ISSUED" if any(x.get("token_present") for x in report["profiles"]) else "TOKEN_NOT_ISSUED"
           except Exception as exc:
-              report["result"] = "DIAGNOSTIC_ERROR"
-              report["error_type"] = type(exc).__name__
-              report["error"] = str(exc)[:180] if isinstance(exc, (ValueError, requests.RequestException)) else "Diagnostic step failed; response content suppressed"
-
-          print(json.dumps(report, sort_keys=True))
-          if report["result"] != "TOKEN_ISSUED":
-              raise SystemExit(1)
+              report["result"]="DIAGNOSTIC_ERROR"
+              report["error_type"]=type(exc).__name__
+              report["error"]=str(exc)[:160]
+          print(json.dumps(report,sort_keys=True))
+          if report["result"]!="TOKEN_ISSUED": raise SystemExit(1)
           PY
+
