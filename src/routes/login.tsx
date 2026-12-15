@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/hooks/use-auth";
 import { SiteShell } from "@/components/site/SiteShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
@@ -136,13 +135,22 @@ function LoginPage() {
     setNotice(null);
     setBusy(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin + redirect,
+      // Keep production OAuth callbacks on ChatB2K's canonical domain. The
+      // Vercel alias remains supported for direct visitors without sending
+      // the OAuth provider through the retired Lovable auth gateway.
+      const authOrigin =
+        window.location.hostname === "chatb2k.vercel.app"
+          ? "https://chatb2k.resofit.fit"
+          : window.location.origin;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: authOrigin + redirect,
+        },
       });
-      if (result.error) setErr(result.error.message ?? "Google sign-in failed.");
+      if (error) throw error;
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Google sign-in failed.");
-    } finally {
+      setErr(e instanceof Error ? e.message : "Google sign-in failed. Please try again.");
       setBusy(false);
     }
   }
