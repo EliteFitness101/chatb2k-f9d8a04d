@@ -4,7 +4,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const BUCKET = "resofit-social-media";
-const R2_MEDIA_CACHE_CONTROL = "public, max-age=86400, s-maxage=604800";
 const PUBLIC_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/bigo-highlights/`;
 const db = createClient(SUPABASE_URL, SERVICE_ROLE);
 const out = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -34,7 +33,7 @@ async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayB
   const day=amz.slice(0,8);
   const payload=await sha256Hex(data||new ArrayBuffer(0));
   const h:Record<string,string>={host,"x-amz-content-sha256":payload,"x-amz-date":amz};
-  if(method==="PUT"){h["content-type"]=mime||"application/octet-stream";h["cache-control"]=R2_MEDIA_CACHE_CONTROL;}
+  if(method==="PUT")h["content-type"]=mime||"application/octet-stream";
   const names=Object.keys(h).sort();
   const signed=names.join(";");
   const canonicalHeaders=names.map(n=>n+":"+h[n].trim()+"\n").join("");
@@ -48,7 +47,7 @@ async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayB
   const keyObj=await crypto.subtle.importKey("raw",signing,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=hex(await crypto.subtle.sign("HMAC",keyObj,new TextEncoder().encode(toSign)));
   const headers=new Headers({"x-amz-content-sha256":payload,"x-amz-date":amz,"authorization":"AWS4-HMAC-SHA256 Credential="+cfg.accessKeyId+"/"+scope+", SignedHeaders="+signed+", Signature="+sig});
-  if(method==="PUT"){headers.set("content-type",mime||"application/octet-stream");headers.set("cache-control",R2_MEDIA_CACHE_CONTROL);}
+  if(method==="PUT")headers.set("content-type",mime||"application/octet-stream");
   return await fetch("https://"+host+uri,{method,headers,body:method==="PUT"?data:undefined,signal:AbortSignal.timeout(60000)});
 }
 async function uploadR2Object(key:string,data:ArrayBuffer,mime:string,cfg:R2Config,kind:"video"|"image"){
@@ -59,12 +58,7 @@ async function uploadR2Object(key:string,data:ArrayBuffer,mime:string,cfg:R2Conf
   const url=cfg.publicBaseUrl+"/"+key.split("/").map(awsEncode).join("/");
   const check=await fetch(url,{method:"HEAD",redirect:"follow",signal:AbortSignal.timeout(15000)});
   const ct=(check.headers.get("content-type")||"").toLowerCase();
-  const cacheControl=check.headers.get("cache-control")||"";
-  if(!check.ok||!ct.startsWith(kind+"/")||!cacheControl.includes("max-age=86400"))throw new Error("R2 public CDN HEAD/cache verification failed: HTTP "+check.status+" cache-control="+cacheControl);
-  const rangeCheck=await fetch(url,{headers:{Range:"bytes=0-0"},signal:AbortSignal.timeout(15000)});
-  const contentRange=rangeCheck.headers.get("content-range")||"";
-  await rangeCheck.body?.cancel();
-  if(rangeCheck.status!==206||!contentRange.startsWith("bytes 0-0/"))throw new Error("R2 public media byte-range verification failed: HTTP "+rangeCheck.status+" content-range="+contentRange);
+  if(!check.ok||!ct.startsWith(kind+"/"))throw new Error("R2 public CDN HEAD HTTP "+check.status);
   return url;
 }
 async function uploadSupabaseObject(path: string, data: ArrayBuffer, mime: string, kind: "video" | "image") {
@@ -97,13 +91,17 @@ Deno.serve(async(req:Request)=>{
   if(assetError)throw assetError;
   const evidence=asset?.rights_evidence||{}; const rightsGate=asset?.rights_status==="verified"||(asset?.rights_status==="attested"&&evidence.rights_verified===true&&evidence.configured_republication_authorized===true&&evidence.allowlist_member===true&&evidence.source_registry_active===true&&evidence.source_registry_capture_enabled===true); if(!asset||asset.asset_type!=="video"||!rightsGate||asset.commercial_status!=="authorized"||asset.qa_status!=="approved"||asset.origin_review_status!=="approved"||!asset.rights_evidence||Object.keys(asset.rights_evidence).length===0||(Array.isArray(asset.publish_blockers)&&asset.publish_blockers.length>0))return out({error:"Rights/origin/QA gate did not pass"},409);
   let publicUrl=String(asset.canonical_url||""); let bytes=0; let mime=String(asset.mime_type||"video/mp4").toLowerCase();
-  const r2 = r2Config();
-  if(!r2)throw new Error("R2 configuration incomplete: R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY are required; refusing fallback storage");
-  const alreadyR2=allowedR2Media(publicUrl,"video"); const alreadySupabase=publicUrl.startsWith(PUBLIC_PREFIX)&&/^[0-9a-f-]{36}[.](mp4|mov)$/.test(publicUrl.slice(PUBLIC_PREFIX.length)); const alreadyRehosted=false; let storageBackend="unknown"; let r2FallbackReason="";
+  const r2:R2Config|null=null; // BIGO publication media is served from the verified Supabase public bucket; no Cloudflare dependency.
+  const sourceUrl=allowedDropbox(String(item.metadata?.blob_url||""))?String(item.metadata.blob_url):String(item.asset_url||"");
+  let alreadyR2=false; if(allowedR2Media(publicUrl,"video"))publicUrl=sourceUrl; const alreadySupabase=publicUrl.startsWith(PUBLIC_PREFIX)&&/^[0-9a-f-]{36}[.](mp4|mov)$/.test(publicUrl.slice(PUBLIC_PREFIX.length)); const alreadyRehosted=false; let storageBackend="unknown"; let r2FallbackReason="";
   if(alreadyR2){
     const check=await fetch(publicUrl,{method:"HEAD",redirect:"follow",signal:AbortSignal.timeout(10000)});
-    if(!check.ok||!(check.headers.get("content-type")||"").toLowerCase().startsWith("video/"))return out({error:"Existing R2 media object failed HEAD verification",status:check.status},502);
-    bytes=Number(check.headers.get("content-length")||"0"); storageBackend="cloudflare-r2";
+    if(check.ok&&(check.headers.get("content-type")||"").toLowerCase().startsWith("video/")){bytes=Number(check.headers.get("content-length")||"0");storageBackend="cloudflare-r2";}
+    else { publicUrl=sourceUrl; alreadyR2=false; r2FallbackReason="existing_r2_public_readback_failed; rehosted_to_supabase_storage"; }
+  }else if(alreadySupabase){
+    const check=await fetch(publicUrl,{method:"HEAD",redirect:"follow",signal:AbortSignal.timeout(10000)});
+    if(!check.ok||!(check.headers.get("content-type")||"").toLowerCase().startsWith("video/"))return out({error:"Existing Supabase Storage media failed HEAD verification",status:check.status},502);
+    bytes=Number(check.headers.get("content-length")||"0");storageBackend="supabase-storage";
   }else if(alreadyRehosted){
     // Idempotent recovery: storage upload succeeded on a prior attempt; only the queue-row update remained.
     const check=await fetch(publicUrl,{method:"HEAD",redirect:"follow",signal:AbortSignal.timeout(10000)});
@@ -124,16 +122,8 @@ Deno.serve(async(req:Request)=>{
     if(binaryMime&&!isFtyp)return out({error:"Binary source failed MP4/QuickTime signature verification",mime},415);
     if(binaryMime)mime=new URL(publicUrl).pathname.toLowerCase().endsWith(".mov")?"video/quicktime":"video/mp4";
     const ext=mime==="video/quicktime"?"mov":"mp4"; const path=`bigo-highlights/${assetId}.${ext}`; const r2Key=`chatb2k/bigo-highlights/${assetId}.${ext}`;
-    if(r2){
-      try {
-        publicUrl=await uploadR2Object(r2Key,data,mime,r2,"video");
-        storageBackend="cloudflare-r2";
-      } catch(error) {
-        throw new Error("R2 upload/verification failed; fallback disabled: "+String(error).slice(0,300));
-      }
-    } else {
-      throw new Error("R2 is required; fallback storage is disabled");
-    }
+    publicUrl=await uploadSupabaseObject(path,data,mime,"video");
+    storageBackend="supabase-storage";
     const {error:registryUpdateError}=await db.from("content_asset_registry").update({canonical_url:publicUrl,mime_type:mime,updated_at:new Date().toISOString()}).eq("id",assetId);
     if(registryUpdateError)throw new Error(`Registry update failed: ${JSON.stringify(registryUpdateError)}`);
   }
@@ -159,21 +149,13 @@ Deno.serve(async(req:Request)=>{
     const coverExt=coverMime==="image/png"?"png":coverMime==="image/webp"?"webp":"jpg";
     const coverPath=`bigo-highlights/${assetId}-cover.${coverExt}`;
     const coverR2Key=`chatb2k/bigo-highlights/${assetId}-cover.${coverExt}`;
-    if(r2){
-      try {
-        coverUrl=await uploadR2Object(coverR2Key,coverData,coverMime,r2,"image");
-        coverStorageBackend="cloudflare-r2";
-      } catch(error) {
-        throw new Error("R2 cover upload/verification failed; fallback disabled: "+String(error).slice(0,300));
-      }
-    }else{
-      throw new Error("R2 is required for covers; fallback storage is disabled");
-    }
+    coverUrl=await uploadSupabaseObject(coverPath,coverData,coverMime,"image");
+    coverStorageBackend="supabase-storage";
   }
   const {error:queueUpdateError}=await db.from("content_queue").update({asset_url:publicUrl,status:item.status==="scheduled"?"scheduled":"approved",error_message:null,updated_at:new Date().toISOString(),metadata:{...(item.metadata||{}),cover_url:coverUrl||item.metadata?.cover_url,rehosted_from:String(item.asset_url||""),rehosted_at:new Date().toISOString(),rehost_bucket:storageBackend,cover_rehost_bucket:coverStorageBackend,r2_fallback_reason:r2FallbackReason||null}}).eq("id",queueId);
   if(queueUpdateError)throw new Error(`Queue update failed: ${JSON.stringify(queueUpdateError)}`);
   const {error:queueSyncError}=await db.from("content_queue").update({asset_url:publicUrl,updated_at:new Date().toISOString()}).or(`metadata->>content_asset_id.eq.${assetId},metadata->>source_asset_id.eq.${assetId}`);
   if(queueSyncError)throw new Error(`Related queue URL sync failed: ${JSON.stringify(queueSyncError)}`);
-  return out({ok:true,queue_id:queueId,content_asset_id:assetId,public_url:publicUrl,bytes,mime,rights_gate:asset.rights_status==="verified"?"verified":"user_attested_authorized",storage_backend:storageBackend,recovery:alreadyRehosted||alreadyR2});
+  return out({ok:true,queue_id:queueId,content_asset_id:assetId,public_url:publicUrl,cover_url:coverUrl||null,bytes,mime,rights_gate:asset.rights_status==="verified"?"verified":"user_attested_authorized",storage_backend:storageBackend,cover_storage_backend:coverStorageBackend,recovery:alreadyRehosted||alreadyR2});
  }catch(e){return out({ok:false,error:e instanceof Error?e.message:JSON.stringify(e)},500);}
 });
