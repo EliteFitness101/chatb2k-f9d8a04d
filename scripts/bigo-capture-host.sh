@@ -92,9 +92,11 @@ API="https://ta.bigo.tv/official_website/studio/getInternalStudioInfo"
 TOKEN_T="https://sec.bigo.sg/v1/webjs/t"
 TOKEN_STATUS="https://sec.bigo.sg/v1/webjs/status"
 KEY=b"undefinedval0x01"
-headers={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+token_headers={"User-Agent":"Mozilla/5.0","Accept":"*/*"}
+api_headers={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
 if cookie:
-    headers["Cookie"]=cookie
+    token_headers["Cookie"]=cookie
+    api_headers["Cookie"]=cookie
 def callback():
     return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
 def jsonp(raw):
@@ -110,16 +112,16 @@ def build(data,method):
       "hls_src":data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or "",
       "discovery_method":method}
 try:
-    tr=requests.get(TOKEN_T,params={"callback":callback()},headers=headers,timeout=12)
+    tr=requests.get(TOKEN_T,params={"callback":callback()},headers=token_headers,timeout=12)
     tr.raise_for_status()
     token_time=jsonp(tr.text)["time"]
     payload={"dr":secrets.token_hex(16),"business":"bigolive-video","scene":"","at_time":token_time,"ver":"2.0"}
     from streamlink.utils.crypto import encrypt_openssl
     encrypted=encrypt_openssl(json.dumps(payload,separators=(",",":")).encode(),KEY)
-    sr=requests.get(TOKEN_STATUS,params={"callback":callback(),"data":base64.b64encode(encrypted).decode()},headers=headers,timeout=12)
+    sr=requests.get(TOKEN_STATUS,params={"callback":callback(),"data":base64.b64encode(encrypted).decode()},headers=token_headers,timeout=12)
     sr.raise_for_status()
     token=jsonp(sr.text)["token"]
-    response=requests.post(API,params={"siteId":host,"verify":"","token":token},headers=headers,timeout=15)
+    response=requests.post(API,params={"siteId":host,"verify":"","token":token},headers=api_headers,timeout=15)
     response.raise_for_status()
     result=build(response.json().get("data") or {},"bigo_tokenized_api")
     if result["hls_src"]:
@@ -127,7 +129,7 @@ try:
 except Exception:
     pass
 try:
-    response=requests.post(API,data={"siteId":host},headers=headers,timeout=12)
+    response=requests.post(API,data={"siteId":host},headers=api_headers,timeout=12)
     response.raise_for_status()
     print(json.dumps(build(response.json().get("data") or {},"bigo_legacy_api")))
 except Exception:
