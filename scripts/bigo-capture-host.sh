@@ -113,6 +113,49 @@ PYDIAG
   # edge challenge must not short-circuit the established direct Streamlink path.
   INFO='{}'
 fi
+# Restore the historical unauthenticated room-info fallback. The token endpoint can
+# reject token issuance while the legacy public room-info endpoint still returns HLS.
+# Cookies remain optional; this fallback never requires BIGO_SESSION_COOKIE.
+if [ -z "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")" ]; then
+  LEGACY_INFO="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYLEGACY'
+import json,sys
+import requests
+host=sys.argv[1].strip()
+cookie=sys.argv[2].strip()
+headers={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+if cookie:
+    headers["Cookie"]=cookie
+try:
+    response=requests.post(
+        "https://ta.bigo.tv/official_website/studio/getInternalStudioInfo",
+        data={"siteId":host},
+        headers=headers,
+        timeout=12,
+    )
+    response.raise_for_status()
+    data=response.json().get("data") or {}
+    result={
+        "alive":bool(data.get("alive") or data.get("hls_src") or data.get("hlsSrc") or data.get("hls")),
+        "name":data.get("nick_name") or data.get("clientBigoId") or host,
+        "title":data.get("roomTopic") or data.get("gameTitle") or "BIGO Live Highlight",
+        "room_id":data.get("roomId") or host,
+        "hls_src":data.get("hls_src") or data.get("hlsSrc") or data.get("hls") or "",
+        "discovery_method":"bigo_legacy_api",
+    }
+    print(json.dumps(result))
+except Exception as exc:
+    print(json.dumps({"alive":False,"name":host,"title":"BIGO Live Highlight","room_id":host,"hls_src":"","discovery_method":"bigo_legacy_api","discovery_error":type(exc).__name__}))
+PYLEGACY
+  )"
+  LEGACY_HLS="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$LEGACY_INFO")"
+  if [ -n "$LEGACY_HLS" ]; then
+    INFO="$LEGACY_INFO"
+    echo "::notice::BIGO host $HOST resolved through historical cookie-optional legacy room-info fallback"
+  else
+    echo "::notice::BIGO host $HOST legacy room-info fallback returned no HLS manifest"
+  fi
+fi
+
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
