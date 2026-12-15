@@ -7,5 +7,12 @@
       "path": "/api/cron/paystack-settlement-reconcile",
       "schedule": "0 6 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/bigo-token-proxy.ts": {
+      "regions": [
+        "bom1"
+      ]
+    }
+  }
 }
