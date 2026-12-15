@@ -1,10 +1,87 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { Buffer } from "node:buffer";
+import { createCipheriv, createHash, randomBytes, randomInt } from "node:crypto";
 import { createRemoteJWKSet,jwtVerify } from "npm:jose@6"; import { createClient } from "npm:@supabase/supabase-js@2";
 const url=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,db=createClient(url,key);const legacy=Deno.env.get("CHATB2K_LIVE_INGEST_KEY")||"",ENV_CRON=Deno.env.get("BUFFER_CRON_SECRET")||Deno.env.get("CONTENT_CRON_SECRET")||"";
 async function cronSecret(){if(ENV_CRON)return ENV_CRON;const {data,error}=await db.rpc("get_buffer_cron_secret");if(error||!data)throw Error("BUFFER_CRON_SECRET unavailable");return String(data);}const issuer="https://token.actions.githubusercontent.com",aud="chatb2k-live-pipeline",repo="EliteFitness101/chatb2k-f9d8a04d",jwks=createRemoteJWKSet(new URL("https://token.actions.githubusercontent.com/.well-known/jwks"));const out=(x:unknown,s=200)=>Response.json(x,{status:s,headers:{"cache-control":"no-store"}});
 async function githubWorkflowAuth(r:Request){const h=r.headers.get("authorization")||"";if(!h.startsWith("Bearer "))return false;try{const {payload}=await jwtVerify(h.slice(7),jwks,{issuer,audience:aud});return payload.repository===repo&&payload.ref==="refs/heads/main"&&[`${repo}/.github/workflows/bigo-live-automation.yml@refs/heads/main`,`${repo}/.github/workflows/bigo-noble-proof.yml@refs/heads/main`].includes(String(payload.workflow_ref||""))}catch{return false}}async function auth(r:Request){return await githubWorkflowAuth(r)||!!legacy&&r.headers.get("x-chatb2k-live-key")===legacy}
 function canonicalBigoRoomUrl(value:unknown,hostId:string){if(typeof value!=="string")return false;try{const u=new URL(value);if(!["www.bigo.tv","bigo.tv"].includes(u.hostname.toLowerCase())||u.protocol!=="https:")return false;const parts=u.pathname.split("/").filter(Boolean);return parts.length===1&&decodeURIComponent(parts[0]).toLowerCase()===String(hostId||"").trim().toLowerCase()}catch{return false}}function trustedMediaUrl(value:unknown){if(typeof value!=="string")return false;try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password)return false;const host=u.hostname.toLowerCase();return ["ab2ttlkn9no0tuoa.public.blob.vercel-storage.com","www.dropbox.com","dl.dropboxusercontent.com"].includes(host)||(host==="media.resofit.fit"&&(u.pathname.startsWith("/public/")||u.pathname.startsWith("/chatb2k/bigo-highlights/")))}catch{return false}}function valid(h:any){const m=h?.metadata||{},fps=Number(m.fps),avg=Number(m.avg_fps),w=Number(m.width),ht=Number(m.height),d=Number(m.duration_seconds),ratio=w&&ht?w/ht:0;const reasons:string[]=[];if(!trustedMediaUrl(h.blob_url))reasons.push("trusted_public_media_https_url_required");if(!trustedMediaUrl(m.cover_url))reasons.push("trusted_public_cover_https_url_required");if(!Number.isFinite(fps)||fps<23||fps>60)reasons.push("fps_23_60_required");if(!Number.isFinite(avg)||avg<23||avg>60)reasons.push("avg_fps_23_60_required");if(m.cfr!==true)reasons.push("cfr_required");if(m.codec&&String(m.codec).toLowerCase()!=="h264")reasons.push("h264_required");if(m.pixel_format&&m.pixel_format!=="yuv420p")reasons.push("yuv420p_required");if(!w||!ht||ratio<0.55||ratio>0.75)reasons.push("vertical_aspect_required");if(!Number.isFinite(d)||d<1||d>180)reasons.push("duration_required");return {ok:!reasons.length,reasons}}
-async function resolveBigoRights(hostId:string,allowlist:Set<string>){const id=String(hostId||"").trim();const {data:source,error}=await db.from("bigo_sources").select("bigo_id,source_url,display_name,active,capture_enabled,metadata,updated_at").eq("bigo_id",id).eq("active",true).eq("capture_enabled",true).order("updated_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;const md:any=source?.metadata||{},att:any=md.commercial_republication_attestation||{},explicit=att.status==="user_authorized"&&typeof att.statement==="string"&&!!att.attested_at,manifestRights=md.rights_manifest_verified===true&&md.rights_assertion==="GLOBAL_CERT_READY"&&md.publish_rights===true,allowlisted=md.bigo_verified_host===true||allowlist.has(id),active=source?.active===true&&source?.capture_enabled===true,allowed=!!source&&active&&allowlisted&&(manifestRights||explicit),now=new Date().toISOString();const evidence={status:manifestRights&&allowed?"manifest_verified":explicit&&allowed?"user_attested":"not_publish_approved",basis:manifestRights?"devops_provenance_manifest":explicit?"per_host_user_attestation":"persisted_host_registry",host_id:id,authorization_source:manifestRights?(md.rights_source||"/ResoFit/BIGO/provenance_manifest.json"):explicit?(att.attestation_source||"bigo_sources.commercial_republication_attestation"):"persisted_host_registry",authorization_scope:"ResoFit commercial republishing of captures from this configured BIGO host",statement:manifestRights?"GLOBAL_CERT_READY and publish_rights=true persisted from the DevOps-managed BIGO provenance manifest.":explicit?att.statement:"Host has no active manifest rights assertion.",attested_at:manifestRights?(md.rights_manifest_modified_at||null):explicit?att.attested_at:null,authorization_checked_at:now,allowlist_member:allowlisted,source_registry_active:source?.active===true,source_registry_capture_enabled:source?.capture_enabled===true,rights_manifest_verified:md.rights_manifest_verified===true,publish_rights:md.publish_rights===true,rights_assertion:md.rights_assertion||null,verified_registry:md.bigo_verified_host===true,rights_verified:(manifestRights||explicit)&&allowed,configured_republication_authorized:allowed,ownership_verified:md.ownership_verified===true&&allowed,independent_rights_verified:md.rights_independently_verified===true&&allowed,originality_basis:manifestRights?"DevOps-managed provenance manifest marks GLOBAL_CERT_READY with publish_rights=true; host publication approval remains controlled separately by the persisted verified-host registry.":"Host does not have a persisted, approved provenance-manifest rights assertion.",rights_scope:"Manifest rights status is persisted for internal and independent commercial-rights records; publish eligibility additionally requires verified-host approval and active capture registry."};return {allowed,source,evidence,explicit:manifestRights&&allowed||explicit&&allowed,now};}
+
+const BIGO_TOKEN_KEY = "undefinedval0x01";
+const BIGO_TOKEN_TIME_URL = "https://sec.bigo.sg/v1/webjs/t";
+const BIGO_TOKEN_STATUS_URL = "https://sec.bigo.sg/v1/webjs/status";
+const BIGO_ROOM_INFO_URL = "https://ta.bigo.tv/official_website/studio/getInternalStudioInfo";
+function parseBigoJsonp(text: string): Record<string, any> {
+  const match = String(text).match(/jsonp\w+\(([\s\S]+?)\);?/);
+  if (!match) throw new Error("BIGO token endpoint returned invalid JSONP");
+  return JSON.parse(match[1]);
+}
+function encryptBigoPayload(payload: Record<string, unknown>): string {
+  const salt = randomBytes(8);
+  let digest = Buffer.alloc(0);
+  let previous = Buffer.alloc(0);
+  while (digest.length < 48) {
+    previous = createHash("md5").update(Buffer.concat([previous, Buffer.from(BIGO_TOKEN_KEY, "utf8"), salt])).digest();
+    digest = Buffer.concat([digest, previous]);
+  }
+  const cipher = createCipheriv("aes-256-cbc", digest.subarray(0, 32), digest.subarray(32, 48));
+  const encrypted = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(payload), "utf8")), cipher.final()]);
+  return Buffer.concat([Buffer.from("Salted__", "ascii"), salt, encrypted]).toString("base64");
+}
+function bigoCallback(): string {
+  return "jsonpcallback_" + Date.now() + "_" + randomInt(0, 1000001);
+}
+async function fetchBigoJsonp(url: URL, cookie: string): Promise<Record<string, any>> {
+  const response = await fetch(url, {
+    headers: { "User-Agent": "python-requests/2.32.5", "Accept": "*/*", ...(cookie ? { "Cookie": cookie } : {}) },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error("BIGO token endpoint HTTP " + response.status);
+  const raw = await response.text();
+  try {
+    return parseBigoJsonp(raw);
+  } catch {
+    try {
+      const data = JSON.parse(raw);
+      throw new Error("BIGO token endpoint returned JSON instead of JSONP (code=" + String(data.code ?? "none") + ", info=" + String(data.info || data.msg || "").slice(0, 80) + ")");
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("BIGO token endpoint returned JSON instead of JSONP")) throw error;
+      throw new Error("BIGO token endpoint returned non-JSONP text (content-type=" + String(response.headers.get("content-type") || "unknown") + ")");
+    }
+  }
+}
+async function resolveBigoRoom(hostId: string, cookie: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const region = Deno.env.get("SB_REGION") || "unknown";
+  const timeUrl = new URL(BIGO_TOKEN_TIME_URL);
+  timeUrl.searchParams.set("callback", bigoCallback());
+  const timeData = await fetchBigoJsonp(timeUrl, cookie);
+  if (!timeData.time) return { status: 502, body: { ok: false, error: "BIGO_TOKEN_TIME_UNAVAILABLE", upstream_code: timeData.code ?? null, upstream_info: String(timeData.info || "").slice(0, 80), region } };
+  const payload = { dr: randomBytes(16).toString("hex"), business: "bigolive-video", scene: "", at_time: timeData.time, ver: "2.0" };
+  const statusUrl = new URL(BIGO_TOKEN_STATUS_URL);
+  statusUrl.searchParams.set("callback", bigoCallback());
+  statusUrl.searchParams.set("data", encryptBigoPayload(payload));
+  const tokenData = await fetchBigoJsonp(statusUrl, cookie);
+  const token = String(tokenData.token || "");
+  if (!token) return { status: 502, body: { ok: false, error: "BIGO_TOKEN_NOT_ISSUED", upstream_code: tokenData.code ?? null, upstream_info: String(tokenData.info || "").slice(0, 80), region } };
+  const roomUrl = new URL(BIGO_ROOM_INFO_URL);
+  roomUrl.searchParams.set("siteId", hostId);
+  roomUrl.searchParams.set("verify", "");
+  roomUrl.searchParams.set("token", token);
+  const roomResponse = await fetch(roomUrl, {
+    method: "POST",
+    headers: { "User-Agent": "python-requests/2.32.5", "Accept": "*/*", ...(cookie ? { "Cookie": cookie } : {}) },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!roomResponse.ok) throw new Error("BIGO room-info endpoint HTTP " + roomResponse.status);
+  const roomPayload = await roomResponse.json();
+  if (roomPayload.code !== 0) return { status: 502, body: { ok: false, error: "BIGO_ROOM_INFO_REJECTED", upstream_code: roomPayload.code ?? null, upstream_info: String(roomPayload.msg || "").slice(0, 80), token_issued: true, region } };
+  const data = roomPayload.data || {};
+  const hls = String(data.hls_src || "");
+  if (hls && new URL(hls).protocol !== "https:") throw new Error("BIGO returned a non-HTTPS HLS URL");
+  return { status: 200, body: { ok: true, token_issued: true, room_info_ok: true, alive: Boolean(hls), name: data.nick_name || data.clientBigoId || hostId, title: data.roomTopic || data.gameTitle || "BIGO Live Highlight", room_id: data.roomId || hostId, hls_src: hls, region } };
+}
+
+async function resolveBigoRights(hostId:string,allowlist:Set<string>){const id=String(hostId||"").trim();const {data:source,error}=await db.from("bigo_sources").select("bigo_id,source_url,display_name,active,capture_enabled,metadata,updated_at").eq("bigo_id",id).eq("active",true).eq("capture_enabled",true).order("updated_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;const md:any=source?.metadata||{},att:any=md.commercial_republication_attestation||{},explicit=att.status==="user_authorized"&&typeof att.statement==="string"&&!!att.attested_at,manifestRights=md.rights_manifest_verified===true&&md.rights_assertion==="GLOBAL_CERT_READY"&&md.publish_rights===true,allowlisted=allowlist.has(id),active=source?.active===true&&source?.capture_enabled===true,allowed=!!source&&active&&allowlisted&&(manifestRights||explicit),now=new Date().toISOString();const evidence={status:manifestRights&&allowed?"manifest_verified":explicit&&allowed?"user_attested":"not_publish_approved",basis:manifestRights?"devops_provenance_manifest":explicit?"per_host_user_attestation":"persisted_host_registry",host_id:id,authorization_source:manifestRights?(md.rights_source||"/ResoFit/BIGO/provenance_manifest.json"):explicit?(att.attestation_source||"bigo_sources.commercial_republication_attestation"):"persisted_host_registry",authorization_scope:"ResoFit commercial republishing of captures from this configured BIGO host",statement:manifestRights?"GLOBAL_CERT_READY and publish_rights=true persisted from the DevOps-managed BIGO provenance manifest.":explicit?att.statement:"Host has no active manifest rights assertion.",attested_at:manifestRights?(md.rights_manifest_modified_at||null):explicit?att.attested_at:null,authorization_checked_at:now,allowlist_member:allowlisted,source_registry_active:source?.active===true,source_registry_capture_enabled:source?.capture_enabled===true,rights_manifest_verified:md.rights_manifest_verified===true,publish_rights:md.publish_rights===true,rights_assertion:md.rights_assertion||null,verified_registry:md.bigo_verified_host===true,rights_verified:(manifestRights||explicit)&&allowed,configured_republication_authorized:allowed,ownership_verified:md.ownership_verified===true&&allowed,independent_rights_verified:md.rights_independently_verified===true&&allowed,originality_basis:manifestRights?"DevOps-managed provenance manifest marks GLOBAL_CERT_READY with publish_rights=true; host publication approval remains controlled separately by the persisted verified-host registry.":"Host does not have a persisted, approved provenance-manifest rights assertion.",rights_scope:"Manifest rights status is persisted for internal and independent commercial-rights records; publish eligibility additionally requires verified-host approval and active capture registry."};return {allowed,source,evidence,explicit:manifestRights&&allowed||explicit&&allowed,now};}
 async function ingest(h:any,verifiedHostIds:Set<string>){
  if(!h||typeof h.host_id!=="string"||typeof h.original_url!=="string")throw Error("Invalid highlight payload");
  const hostId=String(h.host_id).trim(),v=valid(h);
@@ -13,7 +90,7 @@ async function ingest(h:any,verifiedHostIds:Set<string>){
  let {data:old,error}=await db.from("resofit_live_highlights").select("*").eq("fingerprint",fp).maybeSingle();
  if(error)throw error;
  if(old?.status==="posted"&&old.content_queue_id)return {duplicate:true,id:old.id,queue_id:old.content_queue_id,valid:v};
- const rights=await resolveBigoRights(hostId,verifiedHostIds),verifiedHost=verifiedHostIds.has(hostId)||rights.source?.metadata?.bigo_verified_host===true,canonicalRoomMatch=canonicalBigoRoomUrl(h.original_url,hostId),now=new Date().toISOString();
+ const rights=await resolveBigoRights(hostId,verifiedHostIds),verifiedHost=verifiedHostIds.has(hostId),canonicalRoomMatch=canonicalBigoRoomUrl(h.original_url,hostId),now=new Date().toISOString();
  const publicationEligibility={verified_host:verifiedHost,source_registry_active:rights.source?.active===true,source_capture_enabled:rights.source?.capture_enabled===true,source_identity_matches:canonicalRoomMatch,manifest_rights_verified:rights.evidence.rights_manifest_verified===true,commercial_republication_attested:rights.explicit&&rights.allowed===true,commercial_republication_authorized:rights.allowed===true,configured_republication_authorized:rights.allowed===true,rights_allowlisted:rights.allowed===true,technical_qa_passed:v.ok,eligible:verifiedHost&&rights.allowed&&canonicalRoomMatch&&v.ok};
  const captureMetadata={...(h.metadata||{}),blob_url:h.blob_url,cover_url:h.metadata?.cover_url,source_identity:{canonical_room_url_matches_host:canonicalRoomMatch},technical_qa:{passed:v.ok,reasons:v.reasons},publication_eligibility:publicationEligibility,rights_evidence:rights.evidence};
  const row={host_id:hostId,host_name:h.host_name||rights.source?.display_name||"BIGO Live Host",original_url:h.original_url,imagekit_url:h.imagekit_url||h.blob_url,title:h.title||"BIGO Live Highlight",caption:h.caption||"",target_channels:platforms,fingerprint:fp,source_asset_id:h.source_asset_id||fp,metadata:captureMetadata,status:"processing",processing_started_at:now};
@@ -22,7 +99,7 @@ async function ingest(h:any,verifiedHostIds:Set<string>){
  const x=await db.from("content_asset_registry").upsert(asset,{onConflict:"source_provider,source_asset_id"}).select("id").single();if(x.error)throw x.error;
  const q=await db.from("content_queue").select("id").eq("campaign_key","live_stream_highlights").contains("metadata",{live_highlight_id:old.id}).maybeSingle();if(q.error)throw q.error;
  let qid=q.data?.id;
- if(!qid){const z=await db.from("content_queue").insert({title:h.title||`ResoFit Live Highlight — ${h.host_name||hostId}`,asset_url:h.blob_url,public_id:h.source_asset_id||fp,caption:h.caption||h.title||"Live from the ResoFit movement.",platforms,status:"draft",metadata:{source:"bigo_live",source_type:"bigo_live",campaign:"live_stream_highlights",live_highlight_id:old.id,content_asset_id:x.data.id,host_id:hostId,host_name:h.host_name||null,bigo_verified_host_id:verifiedHost,rights_verified:rights.explicit&&rights.allowed,ownership_verified:rights.evidence.ownership_verified===true,rights_independently_verified:rights.evidence.independent_rights_verified===true,rights_evidence:rights.evidence,publication_eligibility:publicationEligibility,original_url:h.original_url,blob_url:h.blob_url,cover_url:h.metadata?.cover_url,fingerprint:fp,technical_qa:{passed:v.ok,reasons:v.reasons}},campaign_key:"live_stream_highlights",platform:platforms[0]||null,destination:"https://resofit.fit",safety_checked:false}).select("id").single();if(z.error)throw z.error;qid=z.data.id}
+ if(!qid){const z=await db.from("content_queue").insert({title:h.title||`ResoFit Live Highlight — ${h.host_name||hostId}`,asset_url:h.blob_url,public_id:h.source_asset_id||fp,caption:h.caption||h.title||"Live from the ResoFit movement.",platforms,status:"draft",metadata:{source:"bigo_live",source_type:"bigo_live",campaign:"live_stream_highlights",fanout_to_telegram:true,live_highlight_id:old.id,content_asset_id:x.data.id,host_id:hostId,host_name:h.host_name||null,bigo_verified_host_id:verifiedHost,rights_verified:rights.explicit&&rights.allowed,ownership_verified:rights.evidence.ownership_verified===true,rights_independently_verified:rights.evidence.independent_rights_verified===true,rights_evidence:rights.evidence,publication_eligibility:publicationEligibility,original_url:h.original_url,blob_url:h.blob_url,cover_url:h.metadata?.cover_url,fingerprint:fp,technical_qa:{passed:v.ok,reasons:v.reasons}},campaign_key:"live_stream_highlights",platform:platforms[0]||null,destination:"https://resofit.fit",safety_checked:false}).select("id").single();if(z.error)throw z.error;qid=z.data.id}
  await db.from("resofit_live_highlights").update({status:"pending",content_asset_id:x.data.id,content_queue_id:qid,error_message:null,processed_at:now,updated_at:now}).eq("id",old.id);
  return {accepted:true,highlight_id:old.id,content_asset_id:x.data.id,content_queue_id:qid,publication_eligibility:publicationEligibility};
 }
@@ -31,6 +108,21 @@ function parseAllowlist(value:any):Set<string>{
  return new Set(values.map((x:any)=>String(x).trim()).filter(Boolean));
 }
 Deno.serve(async r=>{if(!(await auth(r)))return out({error:"Unauthorized"},401);if(r.method==="GET"){const {data,error}=await db.from("bigo_sources").select("bigo_id,source_url,display_name,active,capture_enabled,updated_at,metadata").eq("active",true).eq("capture_enabled",true).order("bigo_id").order("updated_at",{ascending:false});if(error)return out({error:error.message},500);const byHost=new Map();for(const row of data||[]){const prior=byHost.get(row.bigo_id);const score=(row.metadata?.bigo_verified_host===true?4:0)+(canonicalBigoRoomUrl(row.source_url,row.bigo_id)?2:0)+(row.metadata?.rights_manifest_verified===true?1:0);if(!prior||score>prior.score)byHost.set(row.bigo_id,{score,row});}const hosts=[...byHost.values()].map(x=>x.row);return out({ok:true,source:"supabase.bigo_sources",count:hosts.length,hosts})}if(r.method!=="POST")return out({error:"POST required"},405);try{const b:any=await r.json().catch(()=>({}));
+if (b.action === "resolve_bigo_room") {
+  const hostId = typeof b.host_id === "string" ? b.host_id.trim() : "";
+  const cookie = typeof b.cookie_header === "string" ? b.cookie_header.trim() : "";
+  if (!/^[A-Za-z0-9_.-]{1,128}$/.test(hostId) || cookie.length > 8192 || /[\\r\\n]/.test(cookie)) return out({ ok: false, error: "INVALID_BIGO_ROOM_REQUEST" }, 400);
+  const { data: source, error: sourceError } = await db.from("bigo_sources").select("bigo_id,display_name,active,capture_enabled").eq("bigo_id", hostId).eq("active", true).eq("capture_enabled", true).maybeSingle();
+  if (sourceError) return out({ ok: false, error: "SOURCE_REGISTRY_LOOKUP_FAILED" }, 500);
+  if (!source) return out({ ok: false, error: "HOST_NOT_ACTIVE_FOR_CAPTURE" }, 403);
+  try {
+    const result = await resolveBigoRoom(hostId, cookie);
+    return out({ ...result.body, name: result.body.name || source.display_name || hostId }, result.status);
+  } catch (error) {
+    return out({ ok: false, error: "BIGO_REGIONAL_RESOLUTION_FAILED", detail: String(error instanceof Error ? error.message : "BIGO resolution failed").slice(0, 160), region: Deno.env.get("SB_REGION") || "unknown" }, 502);
+  }
+}
+
 if(b.action==="record_workflow_run"){
  if(!(await githubWorkflowAuth(r)))return out({error:"Trusted GitHub Actions identity required."},403);
  const runId=Number(b.github_run_id),attempt=Number(b.run_attempt||1),status=String(b.status||"");
