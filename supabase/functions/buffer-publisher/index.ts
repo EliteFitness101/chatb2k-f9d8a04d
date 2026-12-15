@@ -161,6 +161,17 @@ if(item?.metadata?.fanout_to_telegram===true){
     telegramFanout.push({destination_id:d.id,queue_id:childId,status:"persisted_for_social_publisher"});
   }
 }
+
+if(isBigoHighlight){
+ const {data:bufferBackoff,error:bufferBackoffError}=await supabase.from("chatb2k_provider_routes").select("config").eq("service_type","social_distribution").eq("provider","Buffer").eq("status","active").maybeSingle();
+ if(bufferBackoffError) throw bufferBackoffError;
+ const bufferConfig=bufferBackoff?.config||{};
+ const retryAt=Date.parse(String(bufferConfig.provider_rate_limit_expected_until||""));
+ if(bufferConfig.publishing_blocked===true&&(!Number.isFinite(retryAt)||Date.now()<retryAt)){
+  return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"buffer_provider_rate_limit_backoff",retry_at:Number.isFinite(retryAt)?new Date(retryAt).toISOString():null,telegramFanout,telegramFanoutErrors});
+ }
+}
+
 if(isBigoHighlight){
  const hostId=String(item.metadata?.host_id||"");
  const eligibility=item.metadata?.publication_eligibility&&typeof item.metadata.publication_eligibility==="object"?item.metadata.publication_eligibility:{};
