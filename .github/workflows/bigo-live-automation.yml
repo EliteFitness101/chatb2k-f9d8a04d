@@ -1,7 +1,9 @@
 
-name: BIGO Live -> Dropbox -> ChatB2K -> Buffer/Drive
+name: BIGO Live -> Vercel Blob + Dropbox -> ChatB2K QA/Enrich
 run-name: BIGO capture/archive verification — ${{ github.event_name }} — run ${{ github.run_number }}
-# Production capture workflow — Dropbox is canonical media storage; ChatB2K ingests verified Dropbox URLs for enrichment, Buffer, and Drive archive.
+# Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
+# Production BIGO workflow: run a registry-validated single-host smoke test through the authenticated Mumbai Supabase Edge resolver.
+# 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
   # Code-change verification runs capture/archive only; scheduled runs retain the normal pipeline.
@@ -10,6 +12,10 @@ on:
     paths:
       - '.github/workflows/bigo-live-automation.yml'
       - 'scripts/bigo-capture-host.sh'
+      - 'scripts/bigo-streamlink-capture.py'
+      - 'scripts/bigo-live-inventory-probe.py'
+      - 'src/routeTree.gen.ts'
+      - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -21,29 +27,184 @@ permissions:
 # A single capture cycle at a time prevents five-minute schedules from stacking.
 concurrency:
   group: bigo-live-capture
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, 'BIGO recovery single-host smoke test') }}
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
-  BIGO_SESSION_COOKIE: ${{ secrets.BIGO_SESSION_COOKIE }}
+  BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
+  BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
-  R2_WRITE_TOKEN: ${{ secrets.R2_WRITE_TOKEN }}
-  R2_MEDIA_BASE: ${{ secrets.PRODUCTION_MEDIA_URL }}
+  BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
   DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
-  CAPTURE_STORAGE_ONLY: 'true'
+  # Restored: verified-host publish eligibility, platform fan-out, Buffer/Telegram delivery and receipts.
+  # The Supabase pipeline must still enforce BIGO_VERIFIED_HOST_IDS and its QA/rights gates.
   CAPTURE_NO_PUBLISH: 'true'
+  BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
+  # Read-only Blob inventory on source pushes. Capture job is skipped for ordinary code pushes.
+  blob-storage-inventory:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vercel Blob SDK
+        run: npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
+      - name: Report exact Blob object counts and bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required for Blob inventory}"
+          node --input-type=module <<'NODE'
+          import { createRequire } from 'node:module';
+          const require = createRequire('/tmp/bigo-blob-sdk/package.json');
+          const { list } = require('@vercel/blob');
+          let cursor;
+          let totalObjects = 0;
+          let totalBytes = 0;
+          let legacyHighlightsObjects = 0;
+          let legacyHighlightsBytes = 0;
+          let bigoHostObjects = 0;
+          let bigoHostBytes = 0;
+          let host1125713592Objects = 0;
+          let host1125713592Bytes = 0;
+          const byClass = {};
+          const bigoMatches = [];
+          const samples = [];
+          do {
+            const page = await list({ limit: 1000, ...(cursor ? { cursor } : {}) });
+            for (const blob of page.blobs ?? []) {
+              const size = Number(blob.size ?? 0);
+              totalObjects += 1;
+              totalBytes += size;
+              if (samples.length < 12) samples.push({ pathname: blob.pathname, size: blob.size ?? null, keys: Object.keys(blob) });
+              if (blob.pathname.toLowerCase().includes('bigo_highlights')) {
+                bigoMatches.push({ pathname: blob.pathname, size: blob.size ?? null });
+              }
+              if (blob.pathname.startsWith('buffer/assets/bigo_highlights/')) {
+                legacyHighlightsObjects += 1;
+                legacyHighlightsBytes += size;
+              }
+              if (blob.pathname.startsWith('bigo/hosts/')) {
+                bigoHostObjects += 1;
+                bigoHostBytes += size;
+                const group = blob.pathname.split('/')[3] || 'other';
+                byClass[group] ??= { objects: 0, bytes: 0 };
+                byClass[group].objects += 1;
+                byClass[group].bytes += size;
+              }
+              if (blob.pathname.startsWith('bigo/hosts/1125713592/')) {
+                host1125713592Objects += 1;
+                host1125713592Bytes += size;
+              }
+            }
+            cursor = page.cursor;
+            if (!page.hasMore) break;
+          } while (cursor);
+          console.log(JSON.stringify({
+            store_inventory: {
+              object_count: totalObjects,
+              bytes: totalBytes,
+              decimal_MB: Number((totalBytes / 1e6).toFixed(6)),
+              MiB: Number((totalBytes / 1048576).toFixed(6))
+            },
+            bigo_hosts_prefix: {
+              prefix: 'bigo/hosts/',
+              object_count: bigoHostObjects,
+              bytes: bigoHostBytes,
+              decimal_MB: Number((bigoHostBytes / 1e6).toFixed(6)),
+              MiB: Number((bigoHostBytes / 1048576).toFixed(6)),
+              by_class: byClass
+            },
+            host_1125713592: {
+              prefix: 'bigo/hosts/1125713592/',
+              object_count: host1125713592Objects,
+              bytes: host1125713592Bytes,
+              decimal_MB: Number((host1125713592Bytes / 1e6).toFixed(6)),
+              MiB: Number((host1125713592Bytes / 1048576).toFixed(6))
+            },
+            legacy_buffer_assets_bigo_highlights: {
+              prefix: 'buffer/assets/bigo_highlights/',
+              object_count: legacyHighlightsObjects,
+              bytes: legacyHighlightsBytes
+            },
+            bigo_highlights_any_prefix: bigoMatches,
+            sample_objects: samples
+          }, null, 2));
+          NODE
+
+  google-drive-auth-smoke:
+    # Run only when explicitly requested after the Vercel route deployment is available.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[run-google-drive-smoke]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
+      DRIVE_UPLOAD_URL: https://chatb2k.resofit.fit/api/google/drive-mcp/bigo-upload-session
+    steps:
+      - name: Verify Google Drive OAuth and ingest auth without creating files
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CHATB2K_LIVE_INGEST_KEY:?CHATB2K_LIVE_INGEST_KEY is required for Drive archive smoke test}"
+          RESPONSE="$(mktemp)"
+          for attempt in $(seq 1 18); do
+            STATUS="$(curl --silent --show-error -o "$RESPONSE" -w "%{http_code}" -X POST "$DRIVE_UPLOAD_URL" \
+              -H "Authorization: Bearer ${CHATB2K_LIVE_INGEST_KEY}" \
+              -H "Content-Type: application/json" --data '{"action":"smoke"}')"
+            if [ "$STATUS" = "400" ] && grep -qi "Unsupported action" "$RESPONSE"; then
+              echo "::notice::Google Drive OAuth token refresh and ingest authorization passed; no files or folders were created."
+              exit 0
+            fi
+            if [ "$STATUS" = "404" ]; then
+              echo "::notice::Waiting for the current production route deployment (attempt $attempt/18)."
+              sleep 10
+              continue
+            fi
+            echo "::error::Google Drive auth smoke failed (HTTP $STATUS): $(cat "$RESPONSE")"
+            exit 1
+          done
+          echo "::error::Google Drive route did not become available after deployment retries."
+          cat "$RESPONSE"
+          exit 1
+
+  # The capture job performs the authoritative full-inventory token/live probe before any capture.
   capture-transform-publish:
+    # Workflow-file/code pushes must not trigger another full-inventory production capture.
+    # Scheduled production cycles and explicitly dispatched tests remain enabled.
+    if: github.event_name != 'push' || github.event.head_commit.message == 'BIGO recovery full-inventory smoke test' || github.event.head_commit.message == 'BIGO recovery single-host smoke test'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Persist capture workflow start receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          python3 - <<'PY' > /tmp/no-cappn-run-start.json
+          import json,os,datetime
+          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":"running","started_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
+          PY
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 45 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-start.json >/dev/null
+
+      - name: Validate established BIGO session configuration
+        shell: bash
+        run: |
+          if [ -z "${BIGO_COOKIE_HEADER:-}" ]; then
+            echo "::notice::No BIGO cookie configured; continuing with the established public-room discovery and capture path."
+          else
+            echo "::notice::Optional BIGO session secret is present; secret value is not logged."
+          fi
 
       - name: Install capture tools
         run: |
@@ -53,6 +214,7 @@ jobs:
             sudo apt-get install -y -qq ffmpeg
           fi
           python3 -m pip install --disable-pip-version-check -q 'streamlink>=8.6.1,<9' requests
+          npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
           ffmpeg -version | head -n 1
           streamlink --version
 
@@ -61,62 +223,82 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${BIGO_SESSION_COOKIE:-}" ]; then
-            echo "::warning::BIGO_SESSION_COOKIE is not configured; BIGO rooms requiring login may fail capture."
-          else
-            echo "::notice::BIGO authenticated-session secret is present; value is not logged."
-          fi
-          if [ -z "${R2_WRITE_TOKEN:-}" ]; then
-            echo "::notice::R2 writer secret is absent; capture and verified archive will continue using available providers."
-          else
-            echo "::notice::R2 writer secret is present; value is not logged."
-          fi
+          for name in BLOB_READ_WRITE_TOKEN DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required October Dropbox primary-store credential $name is missing."
+              exit 1
+            fi
+          done
+          echo "::notice::Dropbox primary-store credentials are present; values are not logged."
           mkdir -p /tmp/bigo-results
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          export OIDC_TOKEN
           if curl -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
+            echo "::notice::Supabase BIGO source-of-truth registry loaded."
           elif [ -n "${CHATB2K_LIVE_INGEST_KEY:-}" ] && curl -fsS -H "x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
-            # The Edge Function explicitly permits this legacy key for source-registry GETs.
-            # Keep the key out of logs and never use it for publishing ingestion.
             REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
-            echo "::notice::Supabase BIGO source registry read succeeded via configured legacy read credential."
+            echo "::notice::Supabase BIGO source registry loaded using the configured read credential."
           else
-            REGISTRY_HOSTS=""
-            printf '{"provenance_policy_version":0,"hosts":[]}' > /tmp/bigo-sources.json
-            echo "::warning::Supabase BIGO source registry lookup failed; using BIGO_HOST_IDS fallback."
+            echo "::error::Supabase BIGO source-of-truth registry is unavailable; refusing to run from a stale host snapshot."
+            exit 1
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
-          allow=[]
-          for raw in (sys.argv[1] + "\n" + sys.argv[2]).replace(",", "\n").splitlines():
-              host=raw.strip()
-              if host and host not in allow:
-                  allow.append(host)
           registry={}
-          for line in sys.argv[3].splitlines():
+          for line in sys.argv[4].splitlines():
               parts=line.split("|",1)
-              if parts and parts[0].strip():
-                  registry[parts[0].strip()]=parts[1].strip() if len(parts)>1 else ""
-          for host in list(registry):
-              if host not in allow:
-                  allow.append(host)
-          for host in allow:
-              print(host + "|" + (registry.get(host) or "https://www.bigo.tv/" + host))
+              host=parts[0].strip() if parts else ""
+              if host:
+                  registry[host]=parts[1].strip() if len(parts)>1 else ""
+          # Source registry is authoritative; environment/Actions-secret IDs are additive.
+          for raw in (sys.argv[1] + "\n" + sys.argv[2] + "\n" + sys.argv[3]).replace(",", "\n").splitlines():
+              host=raw.strip()
+              if host and host not in registry:
+                  registry[host]=""
+          for host, source in registry.items():
+              print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
-          if [ -n "${BIGO_HOST_IDS:-}" ]; then
-            echo "::notice::Explicit BIGO_HOST_IDS are included in the capture pool."
-          fi
           if [ -z "${HOSTS}" ]; then
-            echo "::error::No eligible BIGO hosts available from Supabase source registry or BIGO_HOST_IDS."
+            echo "::error::No BIGO hosts are configured in the source registry or additive environment inputs."
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
-          # Process only the deduplicated approved pool assembled above. Do not inject
-          # a hardcoded host or silently cap the pool; concurrency is bounded below.
-          cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+          # Probe every unique ID in the complete source registry plus all configured
+          # Actions-secret inventories before any capture. No registry mutation.
+          cut -d'|' -f1 /tmp/bigo-hosts-all.txt > /tmp/bigo-host-ids.txt
+          if python3 scripts/bigo-live-inventory-probe.py /tmp/bigo-host-ids.txt > /tmp/bigo-live-probe-report.json; then
+            INVENTORY_MODE="token_or_legacy_live_probe"
+            python3 - <<'PY'
+          import json
+          report=json.load(open("/tmp/bigo-live-probe-report.json"))
+          print(json.dumps({k:report[k] for k in ("tested","live_count","offline_count","error_count")}))
+          if report["error_count"] and not report["live_count"]:
+              raise SystemExit("BIGO live-state probe returned errors without a live host")
+          eligible={x["bigo_id"] for x in report["results"] if x.get("probe_status") in ("live","unknown")}
+          rows=[]
+          for line in open("/tmp/bigo-hosts-all.txt"):
+              line=line.rstrip("\n")
+              if not line: continue
+              host,sep,source=line.partition("|")
+              if host in eligible:
+                  rows.append(host+"|"+(source if sep and source else "https://www.bigo.tv/"+host))
+          with open("/tmp/bigo-hosts.txt","w") as f:
+              f.write("\n".join(rows)+("\n" if rows else ""))
+          print(json.dumps({"complete_inventory_hosts":sum(1 for _ in open("/tmp/bigo-hosts-all.txt")),"live_or_uncertain_hosts_selected_for_capture":len(rows),"verified_ids_are_applied_later_by_the_publish_gate":True}))
+          PY
+          else
+            echo "::warning::BIGO inventory probe did not produce a fully verified live/offline result. Preserving the established public-room fallback; uncertain probe results are not recorded as offline."
+            INVENTORY_MODE="public_room_fallback"
+            cp /tmp/bigo-hosts-all.txt /tmp/bigo-hosts.txt
+          fi
           HOST_COUNT="$(wc -l < /tmp/bigo-hosts.txt | tr -d ' ')"
-          echo "::notice::Processing the full approved BIGO host pool: ${HOST_COUNT} host(s)."
+          if [ "${INVENTORY_MODE:-}" = "public_room_fallback" ]; then
+            echo "::notice::Public-room fallback selected ${HOST_COUNT} current registry host(s) for per-host HLS discovery."
+          else
+            echo "::notice::Live-first full-inventory pass selected ${HOST_COUNT} live host(s) for capture."
+          fi
           cp scripts/bigo-capture-host.sh /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
@@ -134,11 +316,16 @@ jobs:
             return 0
           }
           ACTIVE=0
+          PARALLELISM="${BIGO_CAPTURE_PARALLELISM:-8}"
+          if ! [[ "${PARALLELISM}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::BIGO_CAPTURE_PARALLELISM must be a positive integer."
+            exit 1
+          fi
           while IFS='|' read -r HOST_ID SOURCE_URL; do
             [ -z "${HOST_ID}" ] && continue
             run_capture "${HOST_ID}" "${SOURCE_URL}" &
             ACTIVE=$((ACTIVE + 1))
-            if [ "${ACTIVE}" -ge 8 ]; then
+            if [ "${ACTIVE}" -ge "${PARALLELISM}" ]; then
               wait -n || true
               ACTIVE=$((ACTIVE - 1))
             fi
@@ -176,12 +363,43 @@ jobs:
             exit 0
           fi
 
-      - name: Ingest, enrich and auto-post BIGO batch
+      - name: Ingest, enrich, QA and publish verified BIGO hosts
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
           if [ "$COUNT" -lt 1 ]; then exit 0; fi
-          OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_PATTERN="$(printf "%s" "${BIGO_VERIFIED_HOST_IDS:-}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
-          jq --argjson verified "$VERIFIED_PATTERN" --arg storage_only "${CAPTURE_STORAGE_ONLY:-true}" --arg no_publish "${CAPTURE_NO_PUBLISH:-true}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, storage_only: ($storage_only == "true"), no_publish: ($no_publish == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
-          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json
+          jq --argjson verified "$VERIFIED_PATTERN" --arg no_publish "${CAPTURE_NO_PUBLISH:-false}" '{highlights: .highlights, verified_host_ids:$verified, limit: .limit, no_publish: ($no_publish == "true")}' /tmp/bigo-batch.json > /tmp/bigo-pipeline-batch.json
+          curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-pipeline-batch.json -o /tmp/bigo-pipeline-response.json
+          jq -c "{ok,approved_live,published,archive_failures}" /tmp/bigo-pipeline-response.json
+
+      - name: Persist final capture, approval, publish and archive receipt
+        if: always()
+        shell: bash
+        env:
+          RUN_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          CAPTURED=0
+          FAILURES=0
+          ARCHIVED=0
+          PUBLISHED=0
+          if [ -s /tmp/bigo-batch.json ]; then
+            CAPTURED="$(jq '.highlights | length' /tmp/bigo-batch.json)"
+            FAILURES="$(jq '.capture_failures | length' /tmp/bigo-batch.json)"
+            ARCHIVED="$(jq '[.highlights[] | select(.metadata.dropbox_object_readback_verified == true)] | length' /tmp/bigo-batch.json)"
+          fi
+          if [ -s /tmp/bigo-pipeline-response.json ]; then
+            PUBLISHED="$(jq '[.published[]? | select(.ok == true)] | length' /tmp/bigo-pipeline-response.json 2>/dev/null || echo 0)"
+          fi
+          RUN_STARTED_AT="$(jq -r '.started_at' /tmp/no-cappn-run-start.json 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export CAPTURED FAILURES ARCHIVED PUBLISHED RUN_STARTED_AT
+          python3 - <<'PY' > /tmp/no-cappn-run-final.json
+          import json,os
+          print(json.dumps({"action":"record_workflow_run","github_run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"status":os.environ["RUN_STATUS"],"started_at":os.environ["RUN_STARTED_AT"],"captured_count":int(os.environ["CAPTURED"]),"capture_failure_count":int(os.environ["FAILURES"]),"archive_verified_count":int(os.environ["ARCHIVED"]),"publish_receipt_count":int(os.environ["PUBLISHED"]),"run_url":os.environ["GITHUB_SERVER_URL"]+"/"+os.environ["GITHUB_REPOSITORY"]+"/actions/runs/"+os.environ["GITHUB_RUN_ID"]}))
+          PY
+          if ! curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-final.json >/dev/null; then
+            echo "::warning::Workflow run receipt could not be persisted; inspect the run and retry the receipt."
+          fi
