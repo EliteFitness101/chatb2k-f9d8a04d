@@ -52,7 +52,7 @@ env:
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
   # Restored: verified-host publish eligibility, platform fan-out, Buffer/Telegram delivery and receipts.
   # The Supabase pipeline must still enforce BIGO_VERIFIED_HOST_IDS and its QA/rights gates.
-  CAPTURE_NO_PUBLISH: 'false'
+  CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
   BIGO_DISPATCH_HOST_ID: ${{ github.event.inputs.host_id || '' }}
   BIGO_DISPATCH_SOURCE_URL: ${{ github.event.inputs.source_url || '' }}
