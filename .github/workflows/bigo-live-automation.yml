@@ -23,6 +23,8 @@ env:
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
+  BIGO_CAPTURE_HOST_ID: '748833040'
+  BIGO_CAPTURE_HOST_LIMIT: '1'
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -49,7 +51,7 @@ jobs:
             REGISTRY_HOSTS=""
             echo "::warning::Supabase BIGO source registry lookup failed; using BIGO_HOST_IDS fallback."
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" "${BIGO_CAPTURE_HOST_ID:-748833040}" "${BIGO_CAPTURE_HOST_LIMIT:-1}" <<'PY'
           import sys
           allow=[]
           for raw in sys.argv[1].replace(",", "\n").splitlines():
@@ -64,7 +66,12 @@ jobs:
           for host in list(registry):
               if host not in allow:
                   allow.append(host)
-          for host in allow:
+          preferred=sys.argv[3].strip()
+          if preferred in allow:
+              allow.remove(preferred)
+              allow.insert(0, preferred)
+          limit=max(1, int(sys.argv[4]))
+          for host in allow[:limit]:
               print(host + "|" + (registry.get(host) or "https://www.bigo.tv/" + host))
           PY
           )"
