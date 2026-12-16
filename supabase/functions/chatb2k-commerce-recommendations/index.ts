@@ -56,7 +56,7 @@ function intentFor(domain: string, intent: string) {
   if (/coach|booking|consult/.test(requested)) return "coaching";
   if (/creator|stream|bigo|tiktok|youtube|studio|media|gadget|accessor|microphone|wireless mic|ring.?light|gimbal|tripod|camera|webcam|capture card|earpiece/.test(requested)) return "creator";
   const host = domain.toLowerCase();
-  if (/elite\\.resofit\\.fit|account\\.resofit\\.fit/.test(host)) return "creator";
+  if (host === "elite.resofit.fit" || host === "account.resofit.fit") return "creator";
   return "fitness";
 }
 Deno.serve(async (req: Request) => {
