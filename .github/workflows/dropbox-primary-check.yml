@@ -83,6 +83,8 @@ jobs:
               'chatb2k-publishing-router',
               'verified_host_ids',
               'publication_requirements_not_met',
+              'publish_authorized!==true',
+              'Explicit publish_authorized:true required for external distribution',
           ]
           required_buffer = [
               'dl.dropboxusercontent.com',
