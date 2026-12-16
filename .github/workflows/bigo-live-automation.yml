@@ -240,40 +240,36 @@ jobs:
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export OIDC_TOKEN
-          REGISTRY_HOSTS=""
           if curl -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[]? | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
-            echo "::notice::Secondary Supabase BIGO ecosystem registry loaded for source-URL and metadata enrichment."
+            echo "::notice::Supabase BIGO source-of-truth registry loaded."
           elif [ -n "${CHATB2K_LIVE_INGEST_KEY:-}" ] && curl -fsS -H "x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[]? | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
-            echo "::notice::Secondary Supabase BIGO ecosystem registry loaded using the configured read credential."
+            echo "::notice::Supabase BIGO source registry loaded using the configured read credential."
           else
-            printf '{"hosts":[]}\n' > /tmp/bigo-sources.json
-            echo "::warning::Secondary BIGO ecosystem registry unavailable; continuing from primary GitHub Actions host inventories."
+            echo "::error::Supabase BIGO source-of-truth registry is unavailable; refusing to run from a stale host snapshot."
+            exit 1
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_VERIFIED_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
           registry={}
-          for line in sys.argv[4].splitlines():
+          for line in sys.argv[3].splitlines():
               parts=line.split("|",1)
               host=parts[0].strip() if parts else ""
               if host:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
-          # Variable inventories are authoritative. Registry is enrichment-only:
-          # it may supply source URLs for known IDs, never add or remove host IDs.
-          ordered={}
-          for raw in (sys.argv[1] + "\n" + sys.argv[2] + "\n" + sys.argv[3]).replace(",", "\n").splitlines():
+          # Preserve the established contract: active source registry is authoritative;
+          # BIGO_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS are additive capture inputs.
+          # BIGO_VERIFIED_HOST_IDS is deliberately excluded: it is a publish gate only.
+          for raw in (sys.argv[1] + "\\n" + sys.argv[2]).replace(",", "\\n").splitlines():
               host=raw.strip()
-              if host:
-                  ordered.setdefault(host, registry.get(host, ""))
-          for host, source in ordered.items():
+              if host and host not in registry:
+                  registry[host]=""
+          for host, source in registry.items():
               print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
-          if [ "${BIGO_SINGLE_HOST_SMOKE:-false}" = "true" ]; then
-            : "${BIGO_SINGLE_HOST_ID:?BIGO_SINGLE_HOST_ID is required for the bounded recovery smoke test}"
-            HOSTS="$(printf '%s\n' "${HOSTS}" | awk -F'|' -v selected="${BIGO_SINGLE_HOST_ID}" '$1 == selected')"
-            if [ -z "${HOSTS}" ]; then
+          if [ -z "${HOSTS}" ]; then
               echo "::error::Configured BIGO_SINGLE_HOST_ID is not present in the established inventory; no host was captured."
               exit 1
             fi
