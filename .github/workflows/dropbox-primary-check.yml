@@ -41,14 +41,11 @@ jobs:
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
           required_script = [
-              "TOKEN_T='https://sec.bigo.sg/v1/webjs/t'",
-              "TOKEN_STATUS='https://sec.bigo.sg/v1/webjs/status'",
               "https://ta.bigo.tv/official_website/studio/getInternalStudioInfo",
-              "KEY=b'undefinedval0x01'",
-              'encrypt_openssl(',
-              '--webbrowser yes',
-              'streamlink',
+              "data={'siteId':host}",
+              'BIGO_CAPTURE_DURATION_SECONDS:-25',
               'curl -L --fail',
+              'streamlink --stdout',
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
               'DROPBOX_REFRESH_TOKEN',
@@ -101,5 +98,5 @@ jobs:
           assert 'CAPTURE_NO_PUBLISH' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
-          print('PASS: historical tokenized BIGO resolver + Streamlink/Chromium + FFmpeg + Dropbox hash-verified archive + ChatB2K enrichment/QA + Telegram fan-out + rights-gated Buffer distribution.')
+          print('PASS: historical direct BIGO room-info resolver + HLS-first/Streamlink fallback + FFmpeg + Dropbox hash-verified archive + ChatB2K enrichment/QA + Telegram fan-out + rights-gated Buffer distribution.')
           PY
