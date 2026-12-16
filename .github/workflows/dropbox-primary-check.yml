@@ -41,22 +41,25 @@ jobs:
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
           buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
           required_script = [
+              "https://sec.bigo.sg/v1/webjs/t",
+              "https://sec.bigo.sg/v1/webjs/status",
               "https://ta.bigo.tv/official_website/studio/getInternalStudioInfo",
-              "data={'siteId':host}",
-              'BIGO_CAPTURE_DURATION_SECONDS:-25',
-              'curl -L --fail',
-              'streamlink --stdout',
-              'DROPBOX_APP_KEY',
-              'DROPBOX_APP_SECRET',
-              'DROPBOX_REFRESH_TOKEN',
+              "business':'bigolive-video",
+              "encrypt_openssl",
+              "BIGO_COOKIE_HEADER",
+              "streamlink --webbrowser yes",
+              'timeout 55s streamlink',
+              '-fps_mode cfr',
+              '-pix_fmt yuv420p',
               'files/upload_session/start',
               'files/upload_session/append_v2',
               'files/upload_session/finish',
               'files/get_metadata',
               'metadata.get("content_hash") != expected_hash',
-              'source_stream_url',
-              'source_page_url',
-              "'target_channels':['tiktok','youtube','google_business']",
+              'Dropbox raw capture archive failed',
+              'Dropbox metadata archive failed',
+              "source_stream_url",
+              "source_page_url",
           ]
           required_workflow = [
               'BIGO_HOST_IDS',
@@ -69,7 +72,8 @@ jobs:
               'chromium',
               'verified_host_ids: $verified',
               'storage_only:false',
-              'storage_only:true',
+              'no_publish:true',
+              '730a57240a184e1e1dc1c6ad16188dd85d19076a/scripts/bigo-capture-host.sh',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
           ]
@@ -95,8 +99,9 @@ jobs:
           ):
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
-          assert 'CAPTURE_NO_PUBLISH' not in workflow
+          assert 'no_publish:true' in workflow, 'external publishing must remain explicitly held'
+          assert 'storage_only:true' not in workflow, 'capture batches must still run enrichment'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
-          print('PASS: historical direct BIGO room-info resolver + HLS-first/Streamlink fallback + FFmpeg + Dropbox hash-verified archive + ChatB2K enrichment/QA + Telegram fan-out + rights-gated Buffer distribution.')
+          print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + external publishing held.')
           PY
