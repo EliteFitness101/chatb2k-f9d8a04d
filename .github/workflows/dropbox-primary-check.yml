@@ -58,6 +58,7 @@ jobs:
               'metadata.get("content_hash") != expected_hash',
               'Dropbox raw capture archive failed',
               'Dropbox metadata archive failed',
+              'BIGO token not issued (code=',
               "source_stream_url",
               "source_page_url",
           ]
@@ -73,10 +74,9 @@ jobs:
               'verified_host_ids: $verified',
               'storage_only:false',
               'no_publish:true',
-              '730a57240a184e1e1dc1c6ad16188dd85d19076a/scripts/bigo-capture-host.sh',
-              "BIGO_CAPTURE_HOST_ID: '748833040'",
-              "BIGO_CAPTURE_HOST_LIMIT: '1'",
-              'for host in allow[:limit]',
+              'd3a65e07648b6405e95948575abd9f3d9aa19cd3/scripts/bigo-capture-host.sh',
+              'if "748833040" not in allow:',
+              'print("748833040|"',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
           ]
@@ -108,6 +108,7 @@ jobs:
               assert not missing, f'{label} missing restored contract: {missing}'
           assert 'no_publish:true' in workflow, 'external publishing must remain explicitly held'
           assert 'storage_only:true' not in workflow, 'capture batches must still run enrichment'
+          assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
           print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + external publishing held.')
