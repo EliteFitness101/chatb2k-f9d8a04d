@@ -78,3 +78,4 @@ jobs:
 
 
 # Trigger a fresh main-branch token-only diagnostic; no capture or publishing.
+# Profiles are read-only: they report token issuance and cookie presence, never token values.
