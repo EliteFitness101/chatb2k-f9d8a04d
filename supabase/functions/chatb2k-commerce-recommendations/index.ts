@@ -31,17 +31,17 @@ type Product = {
   variant_inventory_qty: number | null; fulfillment_mode: string | null;
 };
 const routes: Record<string, string> = {
-  "elite.resofit.fit": "https://elite.resofit.fit/shop",
+  "elite.resofit.fit": "https://elite.resofit.fit/shop/gadgets",
   "store.resofit.fit": "https://store.resofit.fit/shop",
   "shop.resofit.fit": "https://shop.resofit.fit",
   "resofit.fit": "https://resofit.fit/shop",
   "www.resofit.fit": "https://resofit.fit/shop",
-  "account.resofit.fit": "https://elite.resofit.fit/shop",
+  "account.resofit.fit": "https://elite.resofit.fit/shop/gadgets",
 };
 const rules: Record<string, string[]> = {
-  creator: ["ring light", "microphone", "lapel", "gimbal", "stream", "creator", "capture card", "studio", "lighting", "remote"],
+  creator: ["ring light", "ringlight", "microphone", "wireless mic", "lapel", "gimbal", "stream", "live streaming", "creator", "vlogging kit", "video making kit", "tripod", "phone holder", "webcam", "capture card", "studio", "lighting", "remote", "earpiece"],
   fitness: ["ab roller", "resistance band", "dumbbell", "pull-up", "pull up", "weight plate", "power rack", "treadmill", "spin bike", "fitness", "workout"],
-  digital: ["masterclass", "toolkit", "course", "digital", "guide", "meal", "workout", "blueprint"],
+  digital: ["masterclass", "toolkit", "course", "digital", "digital download", "ebook", "e-book", "playbook", "template", "guide", "meal", "workout", "blueprint"],
   coaching: ["coaching", "coach", "consultation", "fitness evolution", "naijafit"],
 };
 function score(p: Product, terms: string[]) {
@@ -49,10 +49,14 @@ function score(p: Product, terms: string[]) {
   return terms.reduce((n, t) => n + (hay.includes(t) ? (p.title.toLowerCase().includes(t) ? 4 : 2) : 0), 0);
 }
 function intentFor(domain: string, intent: string) {
-  const value = (intent + " " + domain).toLowerCase();
-  if (/creator|stream|bigo|tiktok|youtube|studio|media|elite\\.resofit\\.fit/.test(value)) return "creator";
-  if (/coach|booking|consult/.test(value)) return "coaching";
-  if (/digital|course|masterclass|template|meal plan/.test(value)) return "digital";
+  const requested = intent.toLowerCase();
+  // Explicit visitor intent wins over the arrival domain. Elite NG supports
+  // separate creator-gear and digital-product journeys on the same hostname.
+  if (/digital|ebook|e-book|download|playbook|template|course|masterclass|meal plan/.test(requested)) return "digital";
+  if (/coach|booking|consult/.test(requested)) return "coaching";
+  if (/creator|stream|bigo|tiktok|youtube|studio|media|gadget|accessor|microphone|wireless mic|ring.?light|gimbal|tripod|camera|webcam|capture card|earpiece/.test(requested)) return "creator";
+  const host = domain.toLowerCase();
+  if (/elite\\.resofit\\.fit|account\\.resofit\\.fit/.test(host)) return "creator";
   return "fitness";
 }
 Deno.serve(async (req: Request) => {
