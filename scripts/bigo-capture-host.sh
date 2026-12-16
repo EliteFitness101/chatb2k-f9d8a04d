@@ -3,7 +3,7 @@ set -euo pipefail
 for BIN in python3 curl ffmpeg streamlink; do
   command -v "$BIN" >/dev/null 2>&1 || { echo "::error::Missing required capture binary: $BIN" >&2; exit 127; }
 done
-: "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required for Vercel Blob media delivery}"
+# Vercel Blob is optional; Dropbox must independently verify each archived object.
 
 HOST_INPUT="${1:-}"
 SOURCE_OVERRIDE="${2:-}"
@@ -573,7 +573,8 @@ export FILE COVER RAW
 # content-hash-verified archive. Blob list read-back confirms exact stored bytes.
 blob_upload() {
   local SRC="$1" DEST="$2" MIME="$3"
-  BLOB_SRC="$SRC" BLOB_DEST="$DEST" BLOB_MIME="$MIME" node --input-type=module <<'JSBLOB'
+  if [ -n "${BLOB_READ_WRITE_TOKEN:-}" ]; then
+    if BLOB_SRC="$SRC" BLOB_DEST="$DEST" BLOB_MIME="$MIME" node --input-type=module <<'JSBLOB'
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire('/tmp/bigo-blob-sdk/package.json');
@@ -581,24 +582,21 @@ const { put, list } = require('@vercel/blob');
 const source = process.env.BLOB_SRC;
 const pathname = process.env.BLOB_DEST;
 const body = fs.readFileSync(source);
-const uploaded = await put(pathname, body, {
-  access: 'public',
-  addRandomSuffix: false,
-  allowOverwrite: true,
-  contentType: process.env.BLOB_MIME,
-});
+const uploaded = await put(pathname, body, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: process.env.BLOB_MIME });
 const page = await list({ prefix: uploaded.pathname, limit: 1000 });
 const stored = (page.blobs ?? []).find((item) => item.pathname === uploaded.pathname);
-if (!stored || Number(stored.size) !== body.length) {
-  throw new Error(`Vercel Blob read-back mismatch for ${uploaded.pathname}: expected ${body.length} bytes`);
-}
-console.log(JSON.stringify({
-  url: uploaded.url,
-  pathname: stored.pathname,
-  size: Number(stored.size),
-  etag: stored.etag ?? uploaded.etag ?? ''
-}));
+if (!stored || Number(stored.size) !== body.length) throw new Error(`Blob read-back mismatch for ${uploaded.pathname}`);
+console.log(JSON.stringify({url:uploaded.url,pathname:stored.pathname,size:Number(stored.size),etag:stored.etag ?? uploaded.etag ?? '',provider:'vercel_blob'}));
 JSBLOB
+    then return 0; fi
+    echo "::warning::Blob upload/read-back failed; falling back to Dropbox archive verification."
+  else
+    echo "::notice::Blob token unavailable; Dropbox is the media delivery provider."
+  fi
+  python3 - "$SRC" "$DEST" <<'PYFALLBACK'
+import json,os,sys
+print(json.dumps({"url":"","pathname":"","size":os.path.getsize(sys.argv[1]),"etag":"","provider":"dropbox","dropbox_destination":sys.argv[2]}))
+PYFALLBACK
 }
 
 BLOB_VIDEO_JSON="$(blob_upload "$FILE" "bigo/hosts/${SAFE_HOST}/processed/${HOST}-${TS}.mp4" "video/mp4")" || {
@@ -629,10 +627,10 @@ BLOB_RAW_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])'
 BLOB_RAW_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_RAW_JSON")"
 BLOB_RAW_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_RAW_JSON")"
 BLOB_RAW_PATHNAME="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["pathname"])' <<< "$BLOB_RAW_JSON")"
-echo "::notice::Vercel Blob raw capture verified: ${BLOB_RAW_PATHNAME} — ${BLOB_RAW_SIZE} bytes"
+echo "::notice::Raw capture staged; delivery archive read-back is verified below."
 
-VIDEO_PROVIDER="vercel_blob"
-COVER_PROVIDER="vercel_blob"
+VIDEO_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("provider","vercel_blob"))' <<< "$BLOB_VIDEO_JSON")"
+COVER_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("provider","vercel_blob"))' <<< "$BLOB_COVER_JSON")"
 dropbox_ensure_host_dirs || { echo "::error::Dropbox host archive folders could not be prepared."; exit 1; }
 DROPBOX_PROCESSED_URL="$(dropbox_upload "$FILE" "${HOST_ROOT}/processed/${HOST}-${TS}.mp4" true)" || {
   echo "::error::Dropbox processed master archive failed; refusing ChatB2K ingestion."
@@ -649,6 +647,8 @@ DROPBOX_RAW_URL="$(dropbox_upload "$RAW" "$DROPBOX_RAW_ARCHIVE_PATH")" || {
 }
 DROPBOX_RAW_ARCHIVE_VERIFIED="true"
 echo "::notice::Dropbox raw, processed and cover objects verified by metadata size/content-hash read-back"
+if [ "$VIDEO_PROVIDER" = "dropbox" ]; then BLOB_URL="$DROPBOX_PROCESSED_URL"; fi
+if [ "$COVER_PROVIDER" = "dropbox" ]; then COVER_URL="$DROPBOX_COVER_URL"; fi
 
 GBP_URL=""
 GBP_PROVIDER=""
@@ -670,7 +670,8 @@ if [ -s "$GBP_FILE" ]; then
       echo "::error::Dropbox Google Business derivative archive failed."
       exit 1
     }
-    GBP_PROVIDER="vercel_blob"
+    GBP_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("provider","vercel_blob"))' <<< "$BLOB_GBP_JSON")"
+    if [ "$GBP_PROVIDER" = "dropbox" ]; then GBP_URL="$DROPBOX_GBP_URL"; fi
   else
     echo "::warning::Google Business derivative failed audio QA for $HOST; suppressing derivative upload."
     rm -f "$GBP_FILE"
@@ -713,7 +714,7 @@ def drive_ref(value):
     parts=value.split(chr(9),1)
     return {'file_id':parts[0], 'url':parts[1] if len(parts)>1 else ''} if parts[0] else None
 audio_present=int(audio_streams)>0
-hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'vercel_blob_primary_dropbox_archive','media_store':'vercel_blob','blob_store':'vercel_blob','blob_readback_verified':True,'blob_video_size_bytes':int(blob_video_size),'blob_video_etag':blob_video_etag,'blob_video_pathname':blob_video_pathname,'blob_cover_size_bytes':int(blob_cover_size),'blob_cover_etag':blob_cover_etag,'blob_cover_pathname':blob_cover_pathname,'raw_capture_url':blob_raw_url,'blob_raw_size_bytes':int(blob_raw_size),'blob_raw_etag':blob_raw_etag,'blob_raw_pathname':blob_raw_pathname,'blob_google_business_size_bytes':int(blob_gbp_size) if blob_gbp_pathname else None,'blob_google_business_etag':blob_gbp_etag or None,'blob_google_business_pathname':blob_gbp_pathname or None,'dropbox_google_business_url':dropbox_gbp_url or None,'media_readback_verified':True,'dropbox_object_readback_verified':True,'dropbox_processed_video_url':dropbox_video_url,'dropbox_cover_url':dropbox_cover_url,'dropbox_raw_archive_url':dropbox_raw_url,'dropbox_raw_archive_path':dropbox_raw_path,'dropbox_raw_archive_verified':dropbox_raw_verified=='true','archive_verification':'Vercel Blob list size read-back for raw, processed and cover + Dropbox API metadata and content-hash read-back','r2_object_readback_verified':False,'r2_public_cdn_readback_verified':False,'cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
+hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':[x.strip() for x in target_channels.split(',') if x.strip()],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'source_stream_url':source_stream_url,'source_page_url':room_url,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None,'media_delivery_provider':video_provider,'media_delivery_mode':'dropbox_primary_vercel_blob_optional' if video_provider=='dropbox' else 'vercel_blob_primary_dropbox_archive','media_store':video_provider,'blob_store':'vercel_blob' if video_provider=='vercel_blob' else None,'blob_readback_verified':video_provider=='vercel_blob','blob_video_size_bytes':int(blob_video_size) if video_provider=='vercel_blob' else None,'blob_video_etag':blob_video_etag if video_provider=='vercel_blob' else None,'blob_video_pathname':blob_video_pathname if video_provider=='vercel_blob' else None,'blob_cover_size_bytes':int(blob_cover_size) if cover_provider=='vercel_blob' else None,'blob_cover_etag':blob_cover_etag if cover_provider=='vercel_blob' else None,'blob_cover_pathname':blob_cover_pathname if cover_provider=='vercel_blob' else None,'raw_capture_url':blob_raw_url,'blob_raw_size_bytes':int(blob_raw_size) if video_provider=='vercel_blob' else None,'blob_raw_etag':blob_raw_etag if video_provider=='vercel_blob' else None,'blob_raw_pathname':blob_raw_pathname if video_provider=='vercel_blob' else None,'blob_google_business_size_bytes':int(blob_gbp_size) if blob_gbp_pathname else None,'blob_google_business_etag':blob_gbp_etag or None,'blob_google_business_pathname':blob_gbp_pathname or None,'dropbox_google_business_url':dropbox_gbp_url or None,'media_readback_verified':True,'dropbox_object_readback_verified':True,'dropbox_processed_video_url':dropbox_video_url,'dropbox_cover_url':dropbox_cover_url,'dropbox_raw_archive_url':dropbox_raw_url,'dropbox_raw_archive_path':dropbox_raw_path,'dropbox_raw_archive_verified':dropbox_raw_verified=='true','archive_verification':'Dropbox API metadata and content-hash read-back' if video_provider=='dropbox' else 'Vercel Blob list size read-back for raw, processed and cover + Dropbox API metadata and content-hash read-back','r2_object_readback_verified':False,'r2_public_cdn_readback_verified':False,'cover_delivery_provider':cover_provider,'google_business_delivery_provider':gbp_provider or None}}
 print(json.dumps({'highlight':hitem}))
 PY
 
@@ -726,7 +727,7 @@ BLOB_METADATA_URL="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["ur
 BLOB_METADATA_SIZE="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])' <<< "$BLOB_METADATA_JSON")"
 BLOB_METADATA_ETAG="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["etag"])' <<< "$BLOB_METADATA_JSON")"
 BLOB_METADATA_PATHNAME="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["pathname"])' <<< "$BLOB_METADATA_JSON")"
-echo "::notice::Vercel Blob provenance metadata verified: ${BLOB_METADATA_PATHNAME} — ${BLOB_METADATA_SIZE} bytes"
+echo "::notice::Provenance manifest staged; Dropbox metadata/content-hash read-back is required below."
 
 # Save capture provenance metadata in the canonical Dropbox archive after primary media read-back succeeds.
 if ! dropbox_upload "$RESULT" "${HOST_ROOT}/metadata/${HOST}-${TS}.json"; then
@@ -750,14 +751,13 @@ import json,sys,os
 host,ts,root,video,cover,provider,video_size,cover_size,video_pathname,cover_pathname,dropbox_video,dropbox_cover,dropbox_raw,dropbox_raw_path,dropbox_raw_verified,blob_raw_size,blob_raw_pathname,blob_metadata_url,blob_metadata_size,blob_metadata_etag,blob_metadata_pathname,drive_status=sys.argv[1:]
 blob_verified=provider=="vercel_blob"
 dropbox_verified=bool(dropbox_video and dropbox_cover and dropbox_raw_verified=="true")
-print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if blob_verified and dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"blob_raw_size_bytes":int(blob_raw_size),"blob_raw_pathname":blob_raw_pathname,"blob_metadata_url":blob_metadata_url,"blob_metadata_size_bytes":int(blob_metadata_size),"blob_metadata_etag":blob_metadata_etag,"blob_metadata_pathname":blob_metadata_pathname,"blob_archive_status_pathname":"bigo/hosts/"+host+"/logs/"+host+"-"+ts+"-archive-status.json","google_drive_archive_status":drive_status,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"dropbox_raw_archive_path":dropbox_raw_path,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
+print(json.dumps({"host_id":host,"captured_at":ts,"status":"archive_verified" if dropbox_verified else "archive_partial","dropbox_root":root,"video_url":video,"cover_url":cover,"archive_verification":"Dropbox API metadata and content-hash read-back" if dropbox_verified and not blob_verified else "Vercel Blob list size read-back + Dropbox API metadata and content-hash read-back","media_delivery_provider":provider,"media_readback_verified":blob_verified or dropbox_verified,"blob_object_readback_verified":blob_verified,"blob_video_size_bytes":int(video_size),"blob_video_pathname":video_pathname,"blob_cover_size_bytes":int(cover_size),"blob_cover_pathname":cover_pathname,"blob_raw_size_bytes":int(blob_raw_size),"blob_raw_pathname":blob_raw_pathname,"blob_metadata_url":blob_metadata_url,"blob_metadata_size_bytes":int(blob_metadata_size),"blob_metadata_etag":blob_metadata_etag,"blob_metadata_pathname":blob_metadata_pathname,"blob_archive_status_pathname":("bigo/hosts/"+host+"/logs/"+host+"-"+ts+"-archive-status.json") if blob_verified else None,"google_drive_archive_status":drive_status,"dropbox_object_readback_verified":dropbox_verified,"dropbox_processed_video_url":dropbox_video,"dropbox_cover_url":dropbox_cover,"dropbox_raw_archive_url":dropbox_raw,"dropbox_raw_archive_path":dropbox_raw_path,"r2_object_readback_verified":False,"r2_public_cdn_readback_verified":False,"secondary_dropbox_archive_configured":bool(os.environ.get("DROPBOX_ACCESS_TOKEN"))}))
 PYSTATUS
 BLOB_ARCHIVE_STATUS_PATHNAME="bigo/hosts/${SAFE_HOST}/logs/${HOST}-${TS}-archive-status.json"
 BLOB_ARCHIVE_STATUS_JSON="$(blob_upload "${ARCHIVE_STATUS}" "${BLOB_ARCHIVE_STATUS_PATHNAME}" "application/json")" || {
-  echo "::error::Vercel Blob archive-status receipt upload/read-back failed."
+  echo "::error::Archive-status receipt could not be staged for durable verification."
   exit 1
 }
-echo "::notice::Vercel Blob archive-status receipt verified: ${BLOB_ARCHIVE_STATUS_PATHNAME}"
 if ! dropbox_upload "${ARCHIVE_STATUS}" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
   echo "::error::Dropbox archive verification receipt could not be persisted for $HOST."
   exit 1

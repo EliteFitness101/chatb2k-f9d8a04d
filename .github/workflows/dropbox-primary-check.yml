@@ -85,7 +85,7 @@ jobs:
           assert 'BLOB_READ_WRITE_TOKEN' in workflow
           assert 'INVENTORY_MODE="public_room_fallback"' in workflow
           assert 'BIGO inventory probe did not produce a fully verified live/offline result.' in workflow
-          assert 'token_error=None' in probe and 'legacy_api' in probe
+          assert 'method="legacy_api"' in probe and '"auth_required"' in probe and '"probe_error"' in probe
           assert 'BIGO_COOKIE_HEADER' in workflow
           assert 'ApiGoogleDriveMcpBigoUploadSessionRoute' in route_tree
           assert 'Drive OAuth unavailable' in drive_route
@@ -102,5 +102,5 @@ jobs:
           assert 'aws s3api' not in script
           assert 'R2_ACCESS_KEY_ID' not in script + workflow
           assert 'BIGO_EGRESS_PROXY' not in script + workflow
-          print('PASS: Vercel Blob raw/processed/cover/derivative/metadata/receipt put+list read-back; Dropbox resumable raw/processed/cover/metadata/receipt archive with content-hash verification; Google Drive secondary archive path; token-to-legacy/public-room discovery fallback; ChatB2K technical QA and enrichment; publishing remains approval-gated.')
+          print('PASS: optional Vercel Blob; mandatory Dropbox raw/processed/cover/derivative/metadata/receipt archive with content-hash verification; Google Drive secondary archive; legacy/public-room discovery fallback; ChatB2K QA/enrichment; no-publish recovery gate.')
           PY

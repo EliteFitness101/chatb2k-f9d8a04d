@@ -35,6 +35,8 @@ env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
+  BIGO_SINGLE_HOST_ID: ${{ secrets.BIGO_SINGLE_HOST_ID }}
+  BIGO_SINGLE_HOST_SMOKE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
@@ -45,7 +47,7 @@ env:
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
   # Restored: verified-host publish eligibility, platform fan-out, Buffer/Telegram delivery and receipts.
   # The Supabase pipeline must still enforce BIGO_VERIFIED_HOST_IDS and its QA/rights gates.
-  CAPTURE_NO_PUBLISH: 'false'
+  CAPTURE_NO_PUBLISH: 'true'
   BIGO_CAPTURE_PARALLELISM: ${{ vars.BIGO_CAPTURE_PARALLELISM }}
 
 jobs:
@@ -59,8 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Vercel Blob SDK
+        if: env.BLOB_READ_WRITE_TOKEN != ''
         run: npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
       - name: Report exact Blob object counts and bytes
+        if: env.BLOB_READ_WRITE_TOKEN != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -225,13 +229,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in BLOB_READ_WRITE_TOKEN DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
+          for name in DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Required October Dropbox primary-store credential $name is missing."
               exit 1
             fi
           done
-          echo "::notice::Dropbox primary-store credentials are present; values are not logged."
+          echo "::notice::Dropbox archive credentials are present; Blob is optional; values are not logged."
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export OIDC_TOKEN
@@ -265,6 +269,15 @@ jobs:
               print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
+          if [ "${BIGO_SINGLE_HOST_SMOKE:-false}" = "true" ]; then
+            : "${BIGO_SINGLE_HOST_ID:?BIGO_SINGLE_HOST_ID is required for the bounded recovery smoke test}"
+            HOSTS="$(printf '%s\n' "${HOSTS}" | awk -F'|' -v selected="${BIGO_SINGLE_HOST_ID}" '$1 == selected')"
+            if [ -z "${HOSTS}" ]; then
+              echo "::error::Configured BIGO_SINGLE_HOST_ID is not present in the established inventory; no host was captured."
+              exit 1
+            fi
+            echo "::notice::Bounded recovery smoke test selected exactly one configured host."
+          fi
           if [ -z "${HOSTS}" ]; then
             echo "::error::Variable inventories BIGO_HOST_IDS, BIGO_VERIFIED_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS contain no host IDs."
             exit 1
