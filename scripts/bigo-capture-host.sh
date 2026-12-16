@@ -53,7 +53,13 @@ def resolve_token():
     encrypted=encrypt_openssl(json.dumps(payload,separators=(',',':')).encode(),KEY)
     sr=requests.get(TOKEN_STATUS,params={'callback':callback(),'data':base64.b64encode(encrypted).decode()},headers=request_headers(),timeout=12)
     sr.raise_for_status()
-    return jsonp(sr.text)['token']
+    token_data=jsonp(sr.text)
+    token=token_data.get('token')
+    if not token:
+        code=token_data.get('code','unknown')
+        info=str(token_data.get('info') or token_data.get('msg') or '')[:80]
+        raise RuntimeError(f'BIGO token not issued (code={code}, info={info})')
+    return token
 
 def build(d):
     return {
