@@ -77,6 +77,8 @@ jobs:
               'd3a65e07648b6405e95948575abd9f3d9aa19cd3/scripts/bigo-capture-host.sh',
               'if "748833040" not in allow:',
               'print("748833040|"',
+              'Single-host production verification captured zero QA-passed highlights.',
+              'exit 1',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
           ]
