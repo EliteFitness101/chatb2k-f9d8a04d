@@ -261,7 +261,7 @@ jobs:
           # Preserve the established contract: active source registry is authoritative;
           # BIGO_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS are additive capture inputs.
           # BIGO_VERIFIED_HOST_IDS is deliberately excluded: it is a publish gate only.
-          for raw in (sys.argv[1] + "\\n" + sys.argv[2]).replace(",", "\\n").splitlines():
+          for raw in (sys.argv[1] + "\n" + sys.argv[2]).replace(",", "\n").splitlines():
               host=raw.strip()
               if host and host not in registry:
                   registry[host]=""
@@ -270,13 +270,7 @@ jobs:
           PY
           )"
           if [ -z "${HOSTS}" ]; then
-              echo "::error::Configured BIGO_SINGLE_HOST_ID is not present in the established inventory; no host was captured."
-              exit 1
-            fi
-            echo "::notice::Bounded recovery smoke test selected exactly one configured host."
-          fi
-          if [ -z "${HOSTS}" ]; then
-            echo "::error::Variable inventories BIGO_HOST_IDS, BIGO_VERIFIED_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS contain no host IDs."
+            echo "::error::No BIGO hosts are configured in the source registry or additive capture inventories."
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts-all.txt
