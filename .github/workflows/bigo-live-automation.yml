@@ -23,6 +23,7 @@ env:
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
+  BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -43,6 +44,8 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          export BIGO_OIDC_TOKEN="${OIDC_TOKEN}"
+          export BIGO_TOKEN_PROXY_URL="https://chatb2k.resofit.fit/api/bigo-token-proxy"
           if curl -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[] | [.bigo_id, .source_url] | join("|")' /tmp/bigo-sources.json)"
           else
@@ -78,7 +81,7 @@ jobs:
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts.txt
           echo "Selected $(wc -l < /tmp/bigo-hosts.txt) host(s) for capture"
-          curl -fsSL https://raw.githubusercontent.com/EliteFitness101/chatb2k-f9d8a04d/d3a65e07648b6405e95948575abd9f3d9aa19cd3/scripts/bigo-capture-host.sh -o /tmp/bigo-capture-host.sh
+          curl -fsSL https://raw.githubusercontent.com/EliteFitness101/chatb2k-f9d8a04d/c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh -o /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
             local HOST_ID="$1"
