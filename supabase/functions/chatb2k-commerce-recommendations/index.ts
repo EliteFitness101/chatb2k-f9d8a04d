@@ -181,7 +181,13 @@ Deno.serve(async (req: Request) => {
     return json({
       ok: true, engine: "ChatB2K Omni commerce recommendations",
       version: 3, intent, arrival_domain: host,
-      destination: routes[host] || "https://resofit.fit/shop",
+      destination: (host === "elite.resofit.fit" || host === "account.resofit.fit")
+        ? (intent === "digital"
+          ? "https://elite.resofit.fit/shop/digital"
+          : intent === "coaching"
+            ? "https://elite.resofit.fit/monetization"
+            : "https://elite.resofit.fit/shop/gadgets")
+        : routes[host] || "https://resofit.fit/shop",
       recommendations: ranked,
       hybrid_collections: hybridCollections,
       collection_state: hybridCollections.length ? "published_collections_available" : "no_published_hybrid_collections",
