@@ -14,6 +14,11 @@ LOG="/tmp/streamlink-${HOST}.log"
 rm -f "$RESULT" "$RAW" "$FILE" "$COVER"
 
 SOURCE_URL="${SOURCE_OVERRIDE:-https://www.bigo.tv/${HOST}}"
+# Optional provider egress proxy applies only to BIGO media/HLS/CDN requests.
+if [ -n "${BIGO_EGRESS_PROXY:-}" ]; then
+  export HTTPS_PROXY="${BIGO_EGRESS_PROXY}" HTTP_PROXY="${BIGO_EGRESS_PROXY}"
+  export https_proxy="${BIGO_EGRESS_PROXY}" http_proxy="${BIGO_EGRESS_PROXY}"
+fi
 # Resolve room metadata using the same tokenized BIGO API flow used by current Streamlink.
 # This is the critical fallback for hosts that are visibly live but now return an empty
 # hls_src to the older unauthenticated getInternalStudioInfo request.
@@ -71,6 +76,39 @@ def build(d):
     }
 
 try:
+    proxy_url=os.environ.get('BIGO_TOKEN_PROXY_URL','').strip()
+    oidc_token=os.environ.get('BIGO_OIDC_TOKEN','').strip()
+    if proxy_url and oidc_token:
+        # BIGO playback-token issuance is performed by the authenticated Mumbai
+        # Vercel function, not from the GitHub Actions runner's public egress.
+        session=requests.Session()
+        session.trust_env=False
+        response=session.post(
+            proxy_url,
+            json={'host_id':host},
+            headers={'Authorization':f'Bearer {oidc_token}','Accept':'application/json'},
+            timeout=30
+        )
+        response.raise_for_status()
+        proxy_data=response.json()
+        if proxy_data.get('ok') is not True:
+            raise RuntimeError(
+                'BIGO regional token proxy rejected request '
+                f"(error={proxy_data.get('error')}, code={proxy_data.get('upstream_code')}, "
+                f"info={str(proxy_data.get('upstream_info') or '')[:80]})"
+            )
+        d={
+            'hls_src':proxy_data.get('hls_src') or '',
+            'nick_name':proxy_data.get('name') or host,
+            'roomTopic':proxy_data.get('title') or 'BIGO Live Highlight',
+            'roomId':proxy_data.get('room_id') or host,
+            'alive':proxy_data.get('alive') is True
+        }
+        out=build(d)
+        out['discovery_method']='bigo_mumbai_oidc_token_proxy'
+        out['token_egress_region']=proxy_data.get('region')
+        print(json.dumps(out))
+        raise SystemExit
     token=resolve_token()
     r=requests.post(API,params={'siteId':host,'verify':'','token':token},
                      headers=request_headers('application/json'),timeout=15)
@@ -87,6 +125,9 @@ try:
     out['discovery_method']='bigo_legacy_api'
     print(json.dumps(out))
 except Exception as e:
+    if os.environ.get('BIGO_TOKEN_PROXY_URL','').strip():
+        print(json.dumps({'alive':False,'name':host,'title':'BIGO Live Highlight','room_id':host,'hls_src':'','discovery_method':'bigo_mumbai_oidc_token_proxy','discovery_error':str(e)[:180]}))
+        raise SystemExit
     try:
         r=requests.post(API,data={'siteId':host},headers=request_headers('application/json'),timeout=12)
         r.raise_for_status()
