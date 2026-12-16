@@ -37,6 +37,7 @@ env:
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_SINGLE_HOST_ID: ${{ secrets.BIGO_SINGLE_HOST_ID }}
   BIGO_SINGLE_HOST_SMOKE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' }}
+  # Recovery smoke trigger selects only BIGO_SINGLE_HOST_ID; publication remains disabled.
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
