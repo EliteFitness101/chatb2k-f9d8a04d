@@ -23,8 +23,6 @@ env:
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
-  BIGO_CAPTURE_HOST_ID: '748833040'
-  BIGO_CAPTURE_HOST_LIMIT: '1'
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -80,7 +78,7 @@ jobs:
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts.txt
           echo "Selected $(wc -l < /tmp/bigo-hosts.txt) host(s) for capture"
-          curl -fsSL https://raw.githubusercontent.com/EliteFitness101/chatb2k-f9d8a04d/730a57240a184e1e1dc1c6ad16188dd85d19076a/scripts/bigo-capture-host.sh -o /tmp/bigo-capture-host.sh
+          curl -fsSL https://raw.githubusercontent.com/EliteFitness101/chatb2k-f9d8a04d/d3a65e07648b6405e95948575abd9f3d9aa19cd3/scripts/bigo-capture-host.sh -o /tmp/bigo-capture-host.sh
           chmod +x /tmp/bigo-capture-host.sh
           run_capture() {
             local HOST_ID="$1"
