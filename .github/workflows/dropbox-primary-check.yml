@@ -112,7 +112,7 @@ jobs:
               'BIGO_TOKEN_PROXY_WRONG_REGION',
               'verifyWorkflowIdentity',
               'bom1',
-              'cookie_required:false',
+              'cookie_required: false',
           ]
           required_config = [
               'api/bigo-token-proxy.ts',
