@@ -116,7 +116,7 @@ jobs:
           ]
           required_config = [
               'api/bigo-token-proxy.ts',
-              'https://chatb2k.resofit.fit/api/bigo-token-proxy',
+              'https://chatb2k.vercel.app/api/bigo-token-proxy',
               'BIGO_EGRESS_PROXY',
               'deployment_region',
           ]
