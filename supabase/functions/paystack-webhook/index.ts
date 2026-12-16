@@ -425,6 +425,66 @@ if(req.method==="GET"){
  }catch(error){return json({ok:false,service:"paystack-webhook",error:"health_check_failed",checked_at:new Date().toISOString()},503);}
 }
 if(req.method!=="POST")return json({error:"Method not allowed"},405);
+if(req.headers.has("x-tiktok-purchase-cron-secret")){
+ try{
+  const retryAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:expectedSecret,error:secretError}=await retryAdmin.rpc("chatb2k_get_runtime_secret",{p_name:"tiktok_purchase_cron_secret"});
+  const suppliedSecret=req.headers.get("x-tiktok-purchase-cron-secret")??"";
+  if(secretError||typeof expectedSecret!=="string"||!expectedSecret||!constantTimeEqual(suppliedSecret,expectedSecret))return json({error:"Unauthorized"},401);
+  const token=Deno.env.get("TIKTOK_EVENTS_API_ACCESS_TOKEN")??Deno.env.get("TIKTOK_EVENTS_API_TOKEN")??"";
+  const {data:vaultPixelId,error:pixelError}=await retryAdmin.rpc("chatb2k_get_runtime_secret",{p_name:"TIKTOK_PIXEL_ID"});
+  const pixelId=Deno.env.get("TIKTOK_PIXEL_ID")??String(vaultPixelId??"");
+  if(pixelError||!token||!pixelId)return json({error:"TikTok Events API configuration missing",token_configured:Boolean(token),pixel_configured:Boolean(pixelId)},503);
+  const {data:jobs,error:claimError}=await retryAdmin.rpc("claim_tiktok_purchase_jobs",{p_limit:10});
+  if(claimError){console.error("TikTok Purchase queue claim failed",{message:claimError.message});return json({error:"Queue claim failed"},500);}
+  let accepted=0,retried=0,exhausted=0;
+  for(const job of jobs??[]){
+   try{
+    let payload:any=job.payload;
+    if(typeof payload==="string")payload=JSON.parse(payload);
+    if(!payload||typeof payload!=="object"||!Array.isArray(payload.data)||payload.data.length!==1||payload.data[0]?.event!=="Purchase")throw new Error("invalid_purchase_payload");
+    payload.event_source="web";
+    payload.event_source_id=pixelId;
+    payload.data[0].event_id=`paystack:${String(job.paystack_reference)}`;
+    const response=await fetch("https://business-api.tiktok.com/open_api/v1.3/event/track/",{
+     method:"POST",headers:{"Content-Type":"application/json","Access-Token":token},
+     body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)
+    });
+    const responseText=await response.text();let result:any=null;try{result=JSON.parse(responseText)}catch{}
+    if(!response.ok||!result||result.code!==0){
+     const reason=`tiktok_http_${response.status}_code_${String(result?.code??"unknown")}`;
+     const terminal=Number(job.attempts??0)>=5;
+     const {error:updateError}=await retryAdmin.from("payment_event_queue").update({
+      status:terminal?"failed":"pending",last_error:reason,processed_at:new Date().toISOString()
+     }).eq("id",job.id);
+     if(updateError)throw updateError;
+     if(terminal)exhausted++;else retried++;
+     console.warn("TikTok Purchase delivery rejected",{reference:job.paystack_reference,attempt:job.attempts,reason});
+     continue;
+    }
+    const {error:completeError}=await retryAdmin.from("payment_event_queue").update({
+     status:"completed",last_error:null,processed_at:new Date().toISOString()
+    }).eq("id",job.id);
+    if(completeError)throw completeError;
+    accepted++;
+    console.info("TikTok Purchase retry accepted",{reference:job.paystack_reference,eventId:payload.data[0].event_id,requestId:result.request_id??null});
+   }catch(error){
+    const terminal=Number(job.attempts??0)>=5;
+    const reason=error instanceof Error?error.message.slice(0,240):"unknown_worker_error";
+    const {error:updateError}=await retryAdmin.from("payment_event_queue").update({
+     status:terminal?"failed":"pending",last_error:reason,processed_at:new Date().toISOString()
+    }).eq("id",job.id);
+    if(updateError)console.error("TikTok Purchase retry state update failed",{reference:job.paystack_reference,message:updateError.message});
+    if(terminal)exhausted++;else retried++;
+    console.error("TikTok Purchase retry attempt failed",{reference:job.paystack_reference,attempt:job.attempts,reason});
+   }
+  }
+  return json({processed:(jobs??[]).length,accepted,rescheduled:retried,exhausted});
+ }catch(error){
+  console.error("TikTok Purchase retry route failed",error);
+  return json({error:"TikTok Purchase retry route failed"},500);
+ }
+}
 const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-signature")??"";const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";if(!secret||!secret.startsWith("sk_live_"))return json({error:"Production Paystack live secret is required"},500);const expected=await hmacSha512(bodyText,secret);if(!constantTimeEqual(signature,expected))return json({error:"Invalid signature"},401);const event=JSON.parse(bodyText);
 const eliteAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false}});
 const eliteData=event?.data??{};
@@ -641,4 +701,4 @@ if(!existingConversion){
 const {data:pixelIdFromVault}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"TIKTOK_PIXEL_ID"});
 const tiktokPixelId=Deno.env.get("TIKTOK_PIXEL_ID")??String(pixelIdFromVault??"");
 const tiktokResult=marketingConsent?await sendTikTokPurchase({reference,email,ttclid:typeof metadata.ttclid==="string"?metadata.ttclid:null,amount:receivedKobo/100,currency:String(data.currency??"NGN"),sku:String(subscriber.product_id??""),productName:String(subscriber.product_name??"")},tiktokPixelId):{sent:true,skipped:true,reason:"marketing_consent_not_granted"};
-if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:"payload" in tiktokResult?tiktokResult.payload:{},status:"pending",attempts:0,last_error:String("reason" in tiktokResult?tiktokResult.reason:"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError)console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});
+if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:"payload" in tiktokResult?tiktokResult.payload:{},status:"pending",attempts:0,last_error:String("reason" in tiktokResult?tiktokResult.reason:"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError){console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});throw queueError;}else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});
