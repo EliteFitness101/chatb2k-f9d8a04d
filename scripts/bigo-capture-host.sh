@@ -670,7 +670,8 @@ if [ -s "$GBP_FILE" ]; then
       echo "::error::Dropbox Google Business derivative archive failed."
       exit 1
     }
-    GBP_PROVIDER="vercel_blob"
+    GBP_PROVIDER="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("provider","vercel_blob"))' <<< "$BLOB_GBP_JSON")"
+    if [ "$GBP_PROVIDER" = "dropbox" ]; then GBP_URL="$DROPBOX_GBP_URL"; fi
   else
     echo "::warning::Google Business derivative failed audio QA for $HOST; suppressing derivative upload."
     rm -f "$GBP_FILE"
@@ -757,7 +758,15 @@ BLOB_ARCHIVE_STATUS_JSON="$(blob_upload "${ARCHIVE_STATUS}" "${BLOB_ARCHIVE_STAT
   echo "::error::Vercel Blob archive-status receipt upload/read-back failed."
   exit 1
 }
-echo "::notice::Vercel Blob archive-status receipt verified: ${BLOB_ARCHIVE_STATUS_PATHNAME}"
+if [ "$VIDEO_PROVIDER" = "dropbox" ]; then
+  if ! dropbox_upload "$ARCHIVE_STATUS" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
+    echo "::error::Dropbox archive-status receipt failed read-back."
+    exit 1
+  fi
+  echo "::notice::Dropbox archive-status receipt verified by metadata size/content-hash read-back."
+else
+  echo "::notice::Vercel Blob archive-status receipt verified: ${BLOB_ARCHIVE_STATUS_PATHNAME}"
+fi
 if ! dropbox_upload "${ARCHIVE_STATUS}" "${HOST_ROOT}/logs/${HOST}-${TS}-archive-status.json"; then
   echo "::error::Dropbox archive verification receipt could not be persisted for $HOST."
   exit 1
