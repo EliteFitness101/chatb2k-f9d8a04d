@@ -4,7 +4,7 @@ run-name: BIGO capture/archive verification — ${{ github.event_name }} — run
 # Production capture workflow — Vercel Blob media delivery + Dropbox verified archive; Google Drive secondary.
 # Full-inventory recovery run: direct BIGO token resolver, durable archive, verified publishing gates, Telegram fan-out.
 # 2026-12-15 recovery retry: inventory every configured and verified host; preserve per-host provenance.
-# Production BIGO workflow: direct token resolver first; regional Edge resolver remains fallback.
+# Production BIGO capture baseline: sec.bigo.sg token -> BIGO room-info HLS -> Streamlink/FFmpeg. No Edge resolver fallback.
 # 2026-11-23: operationally revalidated via source-registry-triggered recovery run; no secrets or host allowlists changed.
 
 on:
