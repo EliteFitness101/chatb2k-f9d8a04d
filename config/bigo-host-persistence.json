@@ -2,7 +2,7 @@
   "schema_version": 1,
   "config_role": "operational_host_inventory_and_capture_provenance",
   "status": "persisted_in_repository",
-  "updated_at": "2026-12-10T00:00:00Z",
+  "updated_at": "2026-12-16T17:30:00Z",
   "source_of_truth": {
     "active_host_inventory": "Supabase public.bigo_sources returned live by the BIGO live pipeline source-registry endpoint on every capture cycle; no fixed host count.",
     "additional_capture_ids": [
@@ -16,14 +16,32 @@
   "capture_method_configured": {
     "workflow": ".github/workflows/bigo-live-automation.yml",
     "capture_script": "scripts/bigo-capture-host.sh",
-    "method": "Resolve the complete host inventory from the live source registry; capture through the token-aware Streamlink BIGO resolver and HLS reader; normalize and QA media; upload processed video and cover to R2 first with S3 and public-CDN SHA-256 read-back; use Vercel Blob only if R2 upload/read-back fails; optionally archive to Dropbox and sync Drive. This is configured behavior, not proof of a successful production run.",
+    "method": "Resolve the live active/capture-enabled host inventory from Supabase; obtain fresh BIGO playback tokens and room metadata through the authenticated Vercel Mumbai (bom1) token proxy using GitHub Actions OIDC; read HLS through Streamlink with the optional BIGO_EGRESS_PROXY when configured; normalize and QA media; archive raw/processed/cover/metadata to Dropbox with content-hash read-back; ingest and enrich through ChatB2K. External distribution remains separately gated. This is configured behavior; a successful production capture still requires a live run and persisted read-back.",
     "public_capture_authentication": {
       "user_session_cookie_required": false,
       "method": "Public BIGO metadata and stream discovery with token-aware Streamlink, canonical-page HLS, identity-matched /sid/ and direct FFmpeg HLS fallbacks."
     },
-    "egress_proxy": "Optional BIGO_EGRESS_PROXY GitHub Actions secret; used only for BIGO playback-token, HLS and CDN requests.",
+    "egress_proxy": "Optional BIGO_EGRESS_PROXY GitHub Actions secret; applied to BIGO HLS/CDN/media requests only. BIGO token issuance and room metadata use the authenticated Mumbai Vercel proxy. Never persist the secret value.",
     "credential_storage": "Keep Dropbox OAuth credentials and any optional BIGO session cookie in GitHub Actions encrypted secrets; never store their values in Dropbox manifests or this config.",
-    "storage": "Dropbox is the verified primary capture archive with API content-hash read-back; Google Drive is a secondary archive/sync destination. Do not describe Cloudflare R2 as the primary archive or claim R2 read-back verification."
+    "storage": "Dropbox is the verified primary capture archive with API content-hash read-back; Google Drive is a secondary archive/sync destination. Do not describe Cloudflare R2 as the primary archive or claim R2 read-back verification.",
+    "token_egress_proxy": {
+      "endpoint": "https://chatb2k.resofit.fit/api/bigo-token-proxy",
+      "implementation": "api/bigo-token-proxy.ts",
+      "deployment_region": "bom1",
+      "authentication": "GitHub Actions OIDC audience chatb2k-live-pipeline; repository, main ref and exact workflow_ref verified server-side",
+      "user_cookie_required": false,
+      "returns": [
+        "token_issued",
+        "room_info_ok",
+        "alive",
+        "hls_src",
+        "room_id",
+        "name",
+        "title"
+      ],
+      "status": "production route GET verified as HTTP 405 POST_REQUIRED; authenticated POST token issuance still requires live verification",
+      "status_checked_at": "2026-12-16T17:28:04Z"
+    }
   },
   "provenance_fields": [
     "host_id",
