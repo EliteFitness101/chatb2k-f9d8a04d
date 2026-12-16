@@ -73,3 +73,5 @@ jobs:
           if report["result"]!="TOKEN_ISSUED": raise SystemExit(1)
           PY
 
+
+# Trigger a fresh main-branch token-only diagnostic; no capture or publishing.
