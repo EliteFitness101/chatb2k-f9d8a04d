@@ -68,7 +68,6 @@ jobs:
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
               'DROPBOX_REFRESH_TOKEN',
-              'DRIVE_UPLOAD_URL',
               'streamlink>=8.6.1,<9',
               'chromium',
               'verified_host_ids: $verified',
