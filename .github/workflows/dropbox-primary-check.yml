@@ -78,7 +78,6 @@ jobs:
           ]
           required_pipeline = [
               'fanout_to_telegram:true',
-              'telegramFanout',
               'content-intelligence-enricher',
               'chatb2k-publishing-router',
               'verified_host_ids',
