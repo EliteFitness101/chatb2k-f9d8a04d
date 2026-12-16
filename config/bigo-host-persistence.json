@@ -25,7 +25,7 @@
     "credential_storage": "Keep Dropbox OAuth credentials and any optional BIGO session cookie in GitHub Actions encrypted secrets; never store their values in Dropbox manifests or this config.",
     "storage": "Dropbox is the verified primary capture archive with API content-hash read-back; Google Drive is a secondary archive/sync destination. Do not describe Cloudflare R2 as the primary archive or claim R2 read-back verification.",
     "token_egress_proxy": {
-      "endpoint": "https://chatb2k.resofit.fit/api/bigo-token-proxy",
+      "endpoint": "https://chatb2k.vercel.app/api/bigo-token-proxy",
       "implementation": "api/bigo-token-proxy.ts",
       "deployment_region": "bom1",
       "authentication": "GitHub Actions OIDC audience chatb2k-live-pipeline; repository, main ref and exact workflow_ref verified server-side",
@@ -39,8 +39,8 @@
         "name",
         "title"
       ],
-      "status": "production route GET verified as HTTP 405 POST_REQUIRED; authenticated POST token issuance still requires live verification",
-      "status_checked_at": "2026-12-16T17:28:04Z"
+      "status": "Direct Vercel project route verified as HTTP 405 POST_REQUIRED; custom chatb2k.resofit.fit hostname is Cloudflare-challenged from automation egress; authenticated POST remains pending live verification",
+      "status_checked_at": "2026-12-16T17:31:28Z"
     }
   },
   "provenance_fields": [
