@@ -78,41 +78,10 @@ drive_put() {
 
 BIGO_ROOM_URL="https://www.bigo.tv/${HOST}"
 SOURCE_URL="${BIGO_ROOM_URL}"
-# Resolve BIGO room state through the authenticated production Supabase Edge Function.
-# The function's region is selected explicitly.
-: "${OIDC_TOKEN:?OIDC_TOKEN is required for BIGO room discovery}"
-: "${PIPELINE_URL:?PIPELINE_URL is required for BIGO room discovery}"
-INFO_REQUEST="$(python3 - "$HOST" "${BIGO_COOKIE_HEADER:-}" <<'PYINFO'
-import json,sys
-print(json.dumps({"action":"resolve_bigo_room","host_id":sys.argv[1],"cookie_header":sys.argv[2]}))
-PYINFO
-)"
-INFO_RESPONSE_FILE="$(mktemp)"
-INFO_STATUS="$(curl --silent --show-error --retry 2 --retry-delay 1 \
-  -o "${INFO_RESPONSE_FILE}" -w "%{http_code}" \
-  -X POST "${PIPELINE_URL}" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${OIDC_TOKEN}" \
-  -H "x-region: ap-southeast-1" \
-  --data-binary "${INFO_REQUEST}")"
-INFO="$(cat "${INFO_RESPONSE_FILE}")"
-rm -f "${INFO_RESPONSE_FILE}"
-if [ "${INFO_STATUS}" != "200" ]; then
-  INFO_DIAGNOSTIC="$(python3 - "${INFO}" <<'PYDIAG'
-import json, re, sys
-raw = sys.argv[1]
-try:
-    data = json.loads(raw)
-    print(json.dumps({k: data.get(k) for k in ("error", "detail", "region", "upstream_code", "upstream_info") if data.get(k) is not None}))
-except Exception:
-    print("non_json_response=" + re.sub(r"\\s+", " ", raw)[:160])
-PYDIAG
-)"
-  echo "::warning::BIGO regional resolver HTTP ${INFO_STATUS}: ${INFO_DIAGNOSTIC}; continuing with cookie-optional Streamlink BIGO discovery and identity-matched source fallback."
-  # The regional resolver is an optimization, not a capture dependency. A transient
-  # edge challenge must not short-circuit the established direct Streamlink path.
-  INFO='{}'
-fi
+# Restore the historically verified tokenized BIGO room resolver.
+# It resolves the current signed HLS URL directly; the Edge ingestion endpoint
+# is not used as a substitute for the proven capture resolver.
+INFO="$(python3 scripts/bigo-room-resolver.py "$HOST")"
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
 TITLE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("title","BIGO Live Highlight"))' "$INFO")"
 STREAM_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("hls_src",""))' "$INFO")"
