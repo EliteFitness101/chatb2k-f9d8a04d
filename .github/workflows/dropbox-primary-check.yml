@@ -74,6 +74,9 @@ jobs:
               'storage_only:false',
               'no_publish:true',
               '730a57240a184e1e1dc1c6ad16188dd85d19076a/scripts/bigo-capture-host.sh',
+              "BIGO_CAPTURE_HOST_ID: '748833040'",
+              "BIGO_CAPTURE_HOST_LIMIT: '1'",
+              'for host in allow[:limit]',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
           ]
