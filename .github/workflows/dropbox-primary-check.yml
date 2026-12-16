@@ -88,6 +88,8 @@ jobs:
               'publication_requirements_not_met',
               'publish_authorized!==true',
               'Explicit publish_authorized:true required for external distribution',
+              'requestedHighlights.length>1',
+              'Single-host production verification required before batch ingestion.',
           ]
           required_buffer = [
               'dl.dropboxusercontent.com',
