@@ -35,6 +35,8 @@ env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
+  BIGO_SINGLE_HOST_ID: ${{ secrets.BIGO_SINGLE_HOST_ID }}
+  BIGO_SINGLE_HOST_SMOKE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'BIGO recovery single-host smoke test' }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER || vars.BIGO_COOKIE_HEADER }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
@@ -267,6 +269,15 @@ jobs:
               print(host + "|" + (source or "https://www.bigo.tv/" + host))
           PY
           )"
+          if [ "${BIGO_SINGLE_HOST_SMOKE:-false}" = "true" ]; then
+            : "${BIGO_SINGLE_HOST_ID:?BIGO_SINGLE_HOST_ID is required for the bounded recovery smoke test}"
+            HOSTS="$(printf '%s\n' "${HOSTS}" | awk -F'|' -v selected="${BIGO_SINGLE_HOST_ID}" '$1 == selected')"
+            if [ -z "${HOSTS}" ]; then
+              echo "::error::Configured BIGO_SINGLE_HOST_ID is not present in the established inventory; no host was captured."
+              exit 1
+            fi
+            echo "::notice::Bounded recovery smoke test selected exactly one configured host."
+          fi
           if [ -z "${HOSTS}" ]; then
             echo "::error::Variable inventories BIGO_HOST_IDS, BIGO_VERIFIED_HOST_IDS and BIGO_LIVE_PROBE_HOST_IDS contain no host IDs."
             exit 1
