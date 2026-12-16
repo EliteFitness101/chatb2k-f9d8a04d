@@ -59,8 +59,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Vercel Blob SDK
+        if: env.BLOB_READ_WRITE_TOKEN != ''
         run: npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
       - name: Report exact Blob object counts and bytes
+        if: env.BLOB_READ_WRITE_TOKEN != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -225,13 +227,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in BLOB_READ_WRITE_TOKEN DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
+          for name in DROPBOX_APP_KEY DROPBOX_APP_SECRET DROPBOX_REFRESH_TOKEN; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Required October Dropbox primary-store credential $name is missing."
               exit 1
             fi
           done
-          echo "::notice::Dropbox primary-store credentials are present; values are not logged."
+          echo "::notice::Dropbox archive credentials are present; Blob is optional; values are not logged."
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export OIDC_TOKEN
