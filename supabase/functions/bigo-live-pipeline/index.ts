@@ -149,6 +149,7 @@ if(submittedAssetIds.length){
  for(const row of aq||[]) { const cid=row?.metadata?.content_asset_id; const sid=row?.metadata?.source_asset_id; if(submittedAssetIds.includes(cid)||submittedAssetIds.includes(sid)) approved.push(row); }
 }
 if(b.no_publish===true){return out({ok:true,no_publish:true,results,enrichment_status:er.status,enrichment:ed,approved_live:approved?.length||0,published:[],fallback:null,archiveResults,archive_failures:archiveResults.filter((x:any)=>!x.ok||x.http_status>=400).length,publishing:false})}
+if(b.publish_authorized!==true){return out({ok:true,no_publish:true,results,enrichment_status:er.status,enrichment:ed,approved_live:approved?.length||0,published:[],fallback:null,archiveResults,archive_failures:archiveResults.filter((x:any)=>!x.ok||x.http_status>=400).length,publishing:false,reason:"Explicit publish_authorized:true required for external distribution"})}
 const published=[];
 for(const item of approved||[]){
  const hostId=String(item?.metadata?.host_id||"").trim();
