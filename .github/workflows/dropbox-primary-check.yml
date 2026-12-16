@@ -32,86 +32,76 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate capture shell syntax
         run: bash -n scripts/bigo-capture-host.sh
-      - name: Assert Blob/Dropbox, QA/enrichment, no-publish and bounded single-host contract
+      - name: Assert restored historical BIGO capture and ChatB2K distribution contract
         run: |
           python3 - <<'PY'
           from pathlib import Path
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
-          single_host = Path('.github/workflows/bigo-single-host.yml').read_text()
-          probe = Path('scripts/bigo-live-inventory-probe.py').read_text()
-          route_tree = Path('src/routeTree.gen.ts').read_text()
-          drive_route = Path('src/routes/api/google/drive-mcp/bigo-upload-session.ts').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
-          required = [
-              'BLOB_READ_WRITE_TOKEN',
-              "require('@vercel/blob')",
-              'blob_upload()',
-              'Number(stored.size) !== body.length',
-              'bigo/hosts/${SAFE_HOST}/raw-captures/',
-              'bigo/hosts/${SAFE_HOST}/processed/',
-              'bigo/hosts/${SAFE_HOST}/processed/google-business/',
-              'bigo/hosts/${SAFE_HOST}/metadata/',
-              'blob_upload "$RESULT"',
-              'blob_upload "${ARCHIVE_STATUS}"',
-              'BLOB_RAW_PATHNAME',
-              'BLOB_METADATA_PATHNAME',
-              'BLOB_ARCHIVE_STATUS_PATHNAME',
-              'dropbox_upload()',
+          buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
+          required_script = [
+              "TOKEN_T='https://sec.bigo.sg/v1/webjs/t'",
+              "TOKEN_STATUS='https://sec.bigo.sg/v1/webjs/status'",
+              "https://ta.bigo.tv/official_website/studio/getInternalStudioInfo",
+              "KEY=b'undefinedval0x01'",
+              'encrypt_openssl(',
+              '--webbrowser yes',
+              'streamlink',
+              'curl -L --fail',
+              'DROPBOX_APP_KEY',
+              'DROPBOX_APP_SECRET',
+              'DROPBOX_REFRESH_TOKEN',
               'files/upload_session/start',
               'files/upload_session/append_v2',
               'files/upload_session/finish',
               'files/get_metadata',
               'metadata.get("content_hash") != expected_hash',
-              'create_shared_link_with_settings',
+              'source_stream_url',
+              'source_page_url',
+              "'target_channels':['tiktok','youtube','google_business']",
+          ]
+          required_workflow = [
+              'BIGO_HOST_IDS',
+              'BIGO_VERIFIED_HOST_IDS',
+              'BIGO_COOKIE_HEADER',
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
               'DROPBOX_REFRESH_TOKEN',
-              'DROPBOX_RAW_ARCHIVE_VERIFIED',
-              'Dropbox raw-source archive failed',
-              'Dropbox provenance metadata archive failed',
-              'Dropbox archive verification receipt could not be persisted',
               'DRIVE_UPLOAD_URL',
-              'drive_put "$RAW" "raw-captures"',
-              'Google Drive metadata archive verified',
-              'google_drive_archive_status',
-              'BIGO_VERIFIED_HOST_IDS',
-              'bigo-live-pipeline',
-              'CAPTURE_NO_PUBLISH',
-              'no_publish: ($no_publish == "true")',
+              'streamlink>=8.6.1,<9',
+              'chromium',
+              'verified_host_ids: $verified',
+              'storage_only:false',
+              'storage_only:true',
+              'id-token: write',
+              'audience=chatb2k-live-pipeline',
           ]
-          missing = [item for item in required if item not in script + workflow]
-          assert not missing, f'Missing dual-store controls: {missing}'
-          assert 'BLOB_READ_WRITE_TOKEN' in workflow
-          assert 'INVENTORY_MODE="public_room_fallback"' in workflow
-          assert 'BIGO inventory probe did not produce a fully verified live/offline result.' in workflow
-          token_contract = [
-              'https://sec.bigo.sg/v1/webjs/t',
-              'https://sec.bigo.sg/v1/webjs/status',
-              'https://ta.bigo.tv/official_website/studio/getInternalStudioInfo',
-              'encrypt_openssl(',
-              'requests.Session()',
-              'token=jsonp(r.text).get("token")',
-              'hls_src',
-              'probe_error',
+          required_pipeline = [
+              'fanout_to_telegram:true',
+              'telegramFanout',
+              'content-intelligence-enricher',
+              'chatb2k-publishing-router',
+              'verified_host_ids',
+              'publication_requirements_not_met',
           ]
-          missing_probe_contract = [item for item in token_contract if item not in probe]
-          assert not missing_probe_contract, f'Missing tokenized BIGO probe controls: {missing_probe_contract}'
-          assert 'BIGO_COOKIE_HEADER' in workflow
-          assert 'ApiGoogleDriveMcpBigoUploadSessionRoute' in route_tree
-          assert 'Drive OAuth unavailable' in drive_route
-          assert 'BIGO_EGRESS_PROXY' not in workflow
-          assert "if(b.no_publish===true)" in pipeline
-          assert 'enrichment_status:er.status' in pipeline
-          assert 'publishing:false' in pipeline
-          assert 'CAPTURE_STORAGE_ONLY' not in workflow
-          assert 'schedule:' in workflow and 'workflow_dispatch:' in workflow
-          assert 'BIGO_SINGLE_HOST_ID' in single_host and 'DROPBOX_REFRESH_TOKEN' in single_host
-          assert 'BLOB_READ_WRITE_TOKEN' in single_host and 'id-token: write' in single_host
-          assert 'no_publish:true' in single_host and 'Enrich and persist' in single_host
-          assert 'r2_upload()' not in script
-          assert 'aws s3api' not in script
-          assert 'R2_ACCESS_KEY_ID' not in script + workflow
-          assert 'BIGO_EGRESS_PROXY' not in script + workflow
-          print('PASS: optional Vercel Blob; mandatory Dropbox raw/processed/cover/derivative/metadata/receipt archive with content-hash verification; Google Drive secondary archive; legacy/public-room discovery fallback; ChatB2K QA/enrichment; no-publish recovery gate.')
+          required_buffer = [
+              'dl.dropboxusercontent.com',
+              'www.dropbox.com',
+              'telegramFanout',
+              'persisted_for_social_publisher',
+              'buffer_publications',
+          ]
+          for label, source, items in (
+              ('capture script', script, required_script),
+              ('workflow', workflow, required_workflow),
+              ('pipeline', pipeline, required_pipeline),
+              ('Buffer/Telegram publisher', buffer, required_buffer),
+          ):
+              missing = [item for item in items if item not in source]
+              assert not missing, f'{label} missing restored contract: {missing}'
+          assert 'CAPTURE_NO_PUBLISH' not in workflow
+          assert 'BLOB_READ_WRITE_TOKEN' not in workflow
+          assert 'BLOB_READ_WRITE_TOKEN' not in script
+          print('PASS: historical tokenized BIGO resolver + Streamlink/Chromium + FFmpeg + Dropbox hash-verified archive + ChatB2K enrichment/QA + Telegram fan-out + rights-gated Buffer distribution.')
           PY
