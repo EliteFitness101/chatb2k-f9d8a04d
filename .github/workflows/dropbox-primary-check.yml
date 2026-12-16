@@ -76,7 +76,7 @@ jobs:
               'BIGO_VERIFIED_HOST_IDS',
               'BIGO_COOKIE_HEADER',
               'BIGO_EGRESS_PROXY',
-              'https://chatb2k.resofit.fit/api/bigo-token-proxy',
+              'https://chatb2k.vercel.app/api/bigo-token-proxy',
               'export BIGO_OIDC_TOKEN="${OIDC_TOKEN}"',
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
