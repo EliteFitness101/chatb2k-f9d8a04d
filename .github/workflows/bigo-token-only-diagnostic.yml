@@ -38,7 +38,7 @@ jobs:
           def callback():
               return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
           def parse(text):
-              m=re.match(r"jsonp\\w+\\((?P<json>.+?)\\);",text,re.S)
+              m=re.match(r"jsonp\w+\((?P<json>.+?)\);",text,re.S)
               if not m: raise ValueError("Unexpected BIGO JSONP response format")
               return json.loads(m.group("json"))
           profiles=[
