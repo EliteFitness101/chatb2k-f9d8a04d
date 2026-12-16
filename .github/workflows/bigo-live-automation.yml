@@ -110,8 +110,8 @@ jobs:
           print(f"Verified BIGO batch: {len(out['highlights'])} highlight(s)")
           PY
           if [ "$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')" -lt 1 ]; then
-            echo "::notice::No live hosts captured this cycle; continuing."
-            exit 0
+            echo "::error::Single-host production verification captured zero QA-passed highlights."
+            exit 1
           fi
 
       - name: Ingest and enrich BIGO batch (external publishing held)
