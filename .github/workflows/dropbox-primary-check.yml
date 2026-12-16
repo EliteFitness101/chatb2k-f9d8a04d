@@ -74,7 +74,7 @@ jobs:
               'verified_host_ids: $verified',
               'storage_only:false',
               'no_publish:true',
-              'd3a65e07648b6405e95948575abd9f3d9aa19cd3/scripts/bigo-capture-host.sh',
+              '730a57240a184e1e1dc1c6ad16188dd85d19076a/scripts/bigo-capture-host.sh',
               'if "748833040" not in allow:',
               'print("748833040|"',
               'Single-host production verification captured zero QA-passed highlights.',
