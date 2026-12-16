@@ -4,6 +4,7 @@ begin;
 -- Keep ResoFit-managed external checkout, resale fulfilment and supplier media rights disabled.
 update public.commerce_offers
 set availability = 'in_stock',
+    price = 8500,
     verified_at = '2026-12-16T21:57:49.961Z'::timestamptz,
     metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
       'source_page_checked_at', '2026-12-16T21:57:49.961Z',
@@ -18,6 +19,8 @@ set availability = 'in_stock',
       'observed_stock_state', 'in_stock',
       'observed_stock_quantity', 107,
       'supplier_price', 8500,
+      'previous_offer_price_ngn', 10140,
+      'resofit_proposed_retail_price_ngn', 10140,
       'retail_price_ngn', 8500,
       'source_seller_name', 'Nonsman Online',
       'seller_verified', true,
@@ -45,6 +48,7 @@ where id = 'fd722547-a377-4ce7-9c77-4c29351a199f';
 
 update public.commerce_offers
 set availability = 'in_stock',
+    price = 16000,
     verified_at = '2026-12-16T21:57:49.961Z'::timestamptz,
     metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
       'source_page_checked_at', '2026-12-16T21:57:49.961Z',
@@ -59,6 +63,8 @@ set availability = 'in_stock',
       'observed_stock_state', 'in_stock',
       'observed_stock_quantity', 20,
       'supplier_price', 16000,
+      'previous_offer_price_ngn', 20800,
+      'resofit_proposed_retail_price_ngn', 20800,
       'retail_price_ngn', 16000,
       'source_seller_name', 'Olubee Store',
       'seller_verified', true,
@@ -86,6 +92,7 @@ where id = '5944c44c-c5a9-4d89-8bfd-caead6b35fe0';
 
 update public.commerce_offers
 set availability = 'in_stock',
+    price = 26999,
     verified_at = '2026-12-16T21:57:49.961Z'::timestamptz,
     metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
       'source_page_checked_at', '2026-12-16T21:57:49.961Z',
@@ -100,6 +107,8 @@ set availability = 'in_stock',
       'observed_stock_state', 'in_stock',
       'observed_stock_quantity', null,
       'supplier_price', 26999,
+      'previous_offer_price_ngn', 25649,
+      'resofit_proposed_retail_price_ngn', 25649,
       'retail_price_ngn', 26999,
       'source_seller_name', 'Brianna store',
       'seller_verified', true,
