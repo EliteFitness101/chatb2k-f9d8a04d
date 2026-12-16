@@ -28,11 +28,11 @@ jobs:
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade pip
           pip install "streamlink>=8.6,<9"
-          npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1
+          if [ -n "${BLOB_READ_WRITE_TOKEN:-}" ]; then npm install --prefix /tmp/bigo-blob-sdk --no-audit --no-fund @vercel/blob@2.6.1; fi
       - name: Capture configured host
         run: |
           set -euo pipefail
-          : "${BLOB_READ_WRITE_TOKEN:?BLOB_READ_WRITE_TOKEN is required}"
+          # Blob is optional; Dropbox archive verification is mandatory in the capture script.
           : "${BIGO_SINGLE_HOST_ID:?BIGO_SINGLE_HOST_ID is required}"
           HOST_SAFE="$(printf '%s' "${BIGO_SINGLE_HOST_ID}" | tr -c 'A-Za-z0-9._-' '_')"
           chmod +x scripts/bigo-capture-host.sh
