@@ -412,3 +412,4 @@ jobs:
           if ! curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data-binary @/tmp/no-cappn-run-final.json >/dev/null; then
             echo "::warning::Workflow run receipt could not be persisted; inspect the run and retry the receipt."
           fi
+# Recovery dispatch: full-inventory production capture, archive read-back, and ChatB2K persistence; no publishing.
