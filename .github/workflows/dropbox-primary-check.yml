@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/bigo-capture-host.sh'
+      - 'config/bigo-host-persistence.json'
+      - 'api/bigo-token-proxy.ts'
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
       - '.github/workflows/bigo-single-host.yml'
@@ -39,6 +41,8 @@ jobs:
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
+          token_proxy = Path('api/bigo-token-proxy.ts').read_text()
+          config = Path('config/bigo-host-persistence.json').read_text()
           buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
           required_script = [
               "https://sec.bigo.sg/v1/webjs/t",
@@ -101,6 +105,21 @@ jobs:
               'requestedHighlights.length>1',
               'Single-host production verification required before batch ingestion.',
           ]
+          required_token_proxy = [
+              'https://sec.bigo.sg/v1/webjs/t',
+              'https://sec.bigo.sg/v1/webjs/status',
+              'BIGO_TOKEN_NOT_ISSUED',
+              'BIGO_TOKEN_PROXY_WRONG_REGION',
+              'verifyWorkflowIdentity',
+              'bom1',
+              'cookie_required:false',
+          ]
+          required_config = [
+              'api/bigo-token-proxy.ts',
+              'https://chatb2k.resofit.fit/api/bigo-token-proxy',
+              'BIGO_EGRESS_PROXY',
+              'deployment_region',
+          ]
           required_buffer = [
               'dl.dropboxusercontent.com',
               'www.dropbox.com',
@@ -112,6 +131,8 @@ jobs:
               ('capture script', script, required_script),
               ('workflow', workflow, required_workflow),
               ('pipeline', pipeline, required_pipeline),
+              ('regional token proxy', token_proxy, required_token_proxy),
+              ('capture config', config, required_config),
               ('Buffer/Telegram publisher', buffer, required_buffer),
           ):
               missing = [item for item in items if item not in source]
