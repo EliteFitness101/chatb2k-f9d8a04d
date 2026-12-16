@@ -18,23 +18,79 @@ SOURCE_URL="${SOURCE_OVERRIDE:-https://www.bigo.tv/${HOST}}"
 # This is the critical fallback for hosts that are visibly live but now return an empty
 # hls_src to the older unauthenticated getInternalStudioInfo request.
 INFO="$(python3 - "$HOST" <<'PY'
-import json,sys,requests,os
+import base64,json,secrets,sys,time,re,requests,os
 host=sys.argv[1]
-api='https://ta.bigo.tv/official_website/studio/getInternalStudioInfo'
-headers={'Accept':'application/json','User-Agent':'Mozilla/5.0'}
-cookie=os.environ.get('BIGO_COOKIE_HEADER','').strip()
-if cookie: headers['Cookie']=cookie
-r=requests.post(api,data={'siteId':host},headers=headers,timeout=15)
-r.raise_for_status()
-d=r.json().get('data') or {}
-print(json.dumps({
- 'alive':bool(d.get('alive') or d.get('hls_src') or d.get('hlsSrc') or d.get('hls')),
- 'name':d.get('nick_name') or host,
- 'title':d.get('roomTopic') or d.get('gameTitle') or 'BIGO Live Highlight',
- 'room_id':d.get('roomId') or host,
- 'hls_src':d.get('hls_src') or d.get('hlsSrc') or d.get('hls') or '',
- 'discovery_method':'bigo_legacy_api'
-}))
+API='https://ta.bigo.tv/official_website/studio/getInternalStudioInfo'
+TOKEN_T='https://sec.bigo.sg/v1/webjs/t'
+TOKEN_STATUS='https://sec.bigo.sg/v1/webjs/status'
+KEY=b'undefinedval0x01'
+UA='Mozilla/5.0'
+COOKIE=os.environ.get('BIGO_COOKIE_HEADER','').strip()
+def request_headers(accept='*/*', authenticated=True):
+    h={'User-Agent':UA,'Accept':accept}
+    if COOKIE and authenticated:
+        h['Cookie']=COOKIE
+    return h
+
+def callback():
+    return f"jsonpcallback_{int(time.time()*1000)}_{secrets.randbelow(1000001)}"
+
+def jsonp(text):
+    m=re.match(r'jsonp\w+\((?P<json>.+?)\);',text,re.S)
+    if not m:
+        raise ValueError('invalid BIGO JSONP response')
+    return json.loads(m.group('json'))
+
+def resolve_token():
+    tr=requests.get(TOKEN_T,params={'callback':callback()},headers=request_headers(authenticated=False),timeout=12)
+    tr.raise_for_status()
+    ts=jsonp(tr.text)['time']
+    payload={'dr':secrets.token_hex(16),'business':'bigolive-video','scene':'','at_time':ts,'ver':'2.0'}
+    try:
+        from streamlink.utils.crypto import encrypt_openssl
+    except Exception:
+        raise RuntimeError('streamlink crypto module unavailable')
+    encrypted=encrypt_openssl(json.dumps(payload,separators=(',',':')).encode(),KEY)
+    sr=requests.get(TOKEN_STATUS,params={'callback':callback(),'data':base64.b64encode(encrypted).decode()},headers=request_headers(),timeout=12)
+    sr.raise_for_status()
+    return jsonp(sr.text)['token']
+
+def build(d):
+    return {
+      'alive':bool(d.get('alive') or d.get('hls_src') or d.get('hlsSrc') or d.get('hls')),
+      'name':d.get('nick_name') or host,
+      'title':d.get('roomTopic') or d.get('gameTitle') or 'BIGO Live Highlight',
+      'room_id':d.get('roomId') or host,
+      'hls_src':d.get('hls_src') or d.get('hlsSrc') or d.get('hls') or ''
+    }
+
+try:
+    token=resolve_token()
+    r=requests.post(API,params={'siteId':host,'verify':'','token':token},
+                     headers=request_headers('application/json'),timeout=15)
+    r.raise_for_status()
+    d=r.json().get('data') or {}
+    out=build(d)
+    out['discovery_method']='bigo_tokenized_api'
+    if out['hls_src']:
+        print(json.dumps(out)); raise SystemExit
+    # Preserve the older working path as a secondary fallback.
+    r=requests.post(API,data={'siteId':host},headers=request_headers('application/json'),timeout=12)
+    r.raise_for_status()
+    out=build(r.json().get('data') or {})
+    out['discovery_method']='bigo_legacy_api'
+    print(json.dumps(out))
+except Exception as e:
+    try:
+        r=requests.post(API,data={'siteId':host},headers=request_headers('application/json'),timeout=12)
+        r.raise_for_status()
+        out=build(r.json().get('data') or {})
+        out['discovery_method']='bigo_legacy_api'
+        if out['hls_src']:
+            print(json.dumps(out)); raise SystemExit
+    except Exception:
+        pass
+    print(json.dumps({'alive':False,'name':host,'title':'BIGO Live Highlight','room_id':host,'hls_src':'','discovery_error':str(e)}))
 PY
 )"
 NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("name","BIGO Host"))' "$INFO")"
@@ -56,21 +112,33 @@ if [ -n "${BIGO_COOKIE_HEADER:-}" ]; then
   CURL_AUTH_ARGS=(-H "Cookie: ${BIGO_COOKIE_HEADER}")
 fi
 CAPTURE_OK=0
-CAPTURE_SECONDS="${BIGO_CAPTURE_DURATION_SECONDS:-25}"
-FFMPEG_DURATION_ARGS=(-t "$CAPTURE_SECONDS")
-ALIVE="$(python3 -c 'import json,sys; print(bool(json.loads(sys.argv[1]).get("alive")))' "$INFO")"
-if [ "$ALIVE" != "True" ] && [ -z "$STREAM_URL" ]; then
-  echo "::notice::BIGO host $HOST is offline; no HLS source was returned."
-  printf '%s\n' '{"status":"offline","reason":"room-info returned no live HLS source"}' > "/tmp/bigo-results/${SAFE_HOST}.offline.json"
-  exit 0
+# Capture duration is runtime-configurable. When unset, FFmpeg captures until the live source
+# closes/Streamlink's bounded probe ends; no fixed clip duration is imposed by source code.
+FFMPEG_DURATION_ARGS=()
+if [ -n "${BIGO_CAPTURE_DURATION_SECONDS:-}" ]; then
+  FFMPEG_DURATION_ARGS=(-t "${BIGO_CAPTURE_DURATION_SECONDS}")
 fi
-# Historical production order: direct room-info HLS capture first, Streamlink room-page fallback second.
-if [ -n "$STREAM_URL" ]; then
+# Bounded retries: isolate transient room/network failures to this host.
+for ATTEMPT in 1 2; do
+  rm -f "$RAW"
+  echo "::notice::BIGO host $HOST capture attempt $ATTEMPT/2 (Streamlink)"
+  set +e
+  timeout 55s streamlink --webbrowser yes "${STREAMLINK_AUTH_ARGS[@]}" --stdout "$SOURCE_URL" best 2>"$LOG" | ffmpeg -hide_banner -loglevel error -i pipe:0 "${FFMPEG_DURATION_ARGS[@]}" -c:v libx264 -preset veryfast -crf 23 -r 30 -fps_mode cfr -pix_fmt yuv420p -c:a aac -ar 48000 -movflags +faststart "$RAW"
+  PIPE_RC=("${PIPESTATUS[@]}")
+  CAPTURE_RC="${PIPE_RC[0]:-1}"
+  FFMPEG_RC="${PIPE_RC[1]:-1}"
+  set -e
+  if [ "$FFMPEG_RC" -eq 0 ] && [ -s "$RAW" ]; then CAPTURE_OK=1; break; fi
+  sleep "$ATTEMPT"
+done
+# Some registry sources are BIGO shortlinks/session URLs that Streamlink does not recognize.
+# Probe those supplied source URLs directly before falling back to BIGO API discovery.
+if [ "$CAPTURE_OK" -ne 1 ] && [ -n "$SOURCE_OVERRIDE" ] && [[ "$SOURCE_OVERRIDE" == https://slink.bigovideo.tv/* || "$SOURCE_OVERRIDE" == https://www.bigo.tv/sid/* ]]; then
+  echo "::notice::BIGO host $HOST trying supplied source URL directly"
   for ATTEMPT in 1 2; do
     rm -f "$RAW"
-    echo "::notice::BIGO host $HOST capture attempt $ATTEMPT/2 (direct HLS)"
     set +e
-    timeout 45s curl -L --fail --silent --show-error --retry 2 --retry-delay 1 "${CURL_AUTH_ARGS[@]}" "$STREAM_URL" | ffmpeg -hide_banner -loglevel error -i pipe:0 "${FFMPEG_DURATION_ARGS[@]}" -c:v libx264 -preset veryfast -crf 23 -r 30 -fps_mode cfr -pix_fmt yuv420p -c:a aac -ar 48000 -movflags +faststart "$RAW"
+    timeout 45s curl -L --fail --silent --show-error --retry 2 --retry-delay 1 "${CURL_AUTH_ARGS[@]}" "$SOURCE_OVERRIDE" | ffmpeg -hide_banner -loglevel error -i pipe:0 "${FFMPEG_DURATION_ARGS[@]}" -c:v libx264 -preset veryfast -crf 23 -r 30 -fps_mode cfr -pix_fmt yuv420p -c:a aac -ar 48000 -movflags +faststart "$RAW"
     PIPE_RC=("${PIPESTATUS[@]}")
     CURL_RC="${PIPE_RC[0]:-1}"
     FFMPEG_RC="${PIPE_RC[1]:-1}"
@@ -79,14 +147,42 @@ if [ -n "$STREAM_URL" ]; then
     sleep "$ATTEMPT"
   done
 fi
-if [ "$CAPTURE_OK" -ne 1 ]; then
+# Direct HLS is the fallback when Streamlink cannot resolve or capture the room.
+# Signed BIGO /sid/ pages are not media URLs. When direct probing returns HTML, extract the
+# current HLS manifest embedded in the signed page and reuse the proven direct-HLS fallback.
+if [ "$CAPTURE_OK" -ne 1 ] && [ -n "$SOURCE_OVERRIDE" ] && [[ "$SOURCE_OVERRIDE" == https://www.bigo.tv/sid/* ]]; then
+  PAGE="/tmp/bigo-${HOST}-signed.html"
+  rm -f "$PAGE"
+  if curl -L --fail --silent --show-error --retry 2 --retry-delay 1 "${CURL_AUTH_ARGS[@]}" "$SOURCE_OVERRIDE" -o "$PAGE"; then
+    DISCOVERED_HLS="$(python3 - "$PAGE" <<'PY'
+import re,sys
+p=sys.argv[1]
+try:
+    s=open(p,errors="replace").read()
+except Exception:
+    s=""
+s=s.replace("\\\\/","/").replace("\\u0026","&")
+urls=re.findall(r'https?://[^"\'<>\\s]+m3u8[^"\'<>\\s]*',s,re.I)
+print(urls[0] if urls else "")
+PY
+    )"
+    if [ -n "$DISCOVERED_HLS" ]; then
+      STREAM_URL="$DISCOVERED_HLS"
+      echo "::notice::BIGO host $HOST discovered HLS manifest from signed /sid/ page"
+    else
+      echo "::notice::BIGO host $HOST signed /sid/ page contained no discoverable HLS manifest"
+    fi
+  fi
+  rm -f "$PAGE"
+fi
+if [ "$CAPTURE_OK" -ne 1 ] && [ -n "$STREAM_URL" ]; then
+  echo "::notice::BIGO host $HOST trying direct HLS fallback"
   for ATTEMPT in 1 2; do
     rm -f "$RAW"
-    echo "::notice::BIGO host $HOST capture attempt $ATTEMPT/2 (Streamlink room fallback)"
     set +e
-    timeout 45s streamlink --stdout "${STREAMLINK_AUTH_ARGS[@]}" "https://www.bigo.tv/$HOST" best 2>"$LOG" | ffmpeg -hide_banner -loglevel error -i pipe:0 "${FFMPEG_DURATION_ARGS[@]}" -c:v libx264 -preset veryfast -crf 23 -r 30 -fps_mode cfr -pix_fmt yuv420p -c:a aac -ar 48000 -movflags +faststart "$RAW"
+    timeout 45s curl -L --fail --silent --show-error --retry 2 --retry-delay 1 "${CURL_AUTH_ARGS[@]}" "$STREAM_URL" | ffmpeg -hide_banner -loglevel error -i pipe:0 "${FFMPEG_DURATION_ARGS[@]}" -c:v libx264 -preset veryfast -crf 23 -r 30 -fps_mode cfr -pix_fmt yuv420p -c:a aac -ar 48000 -movflags +faststart "$RAW"
     PIPE_RC=("${PIPESTATUS[@]}")
-    STREAMLINK_RC="${PIPE_RC[0]:-1}"
+    CURL_RC="${PIPE_RC[0]:-1}"
     FFMPEG_RC="${PIPE_RC[1]:-1}"
     set -e
     if [ "$FFMPEG_RC" -eq 0 ] && [ -s "$RAW" ]; then CAPTURE_OK=1; break; fi
@@ -297,9 +393,9 @@ info=json.loads(sys.argv[1])
 host,name,title,blob,cover=sys.argv[2:7]
 w,h,d,fps,avg,pix,ts,source_url,audio_streams=sys.argv[7:]
 audio_present=int(audio_streams)>0
-room_url=f"https://www.bigo.tv/{host}"
+room_url=f'https://www.bigo.tv/{host}'
 stream_url=source_url if source_url != room_url else (info.get('hls_src') or None)
-hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','target_channels':['tiktok','youtube','google_business'],'fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'source_page_url':room_url,'source_stream_url':stream_url,'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'blob_url':blob,'cover_url':cover,'google_drive_archive':{'status':drive_status,'raw':drive_ref(drive_raw),'processed':drive_ref(drive_video),'cover':drive_ref(drive_cover)},'google_business_video_url':gbp_url or None,'google_business_duration_seconds':float(gbp_duration) if gbp_url else None}}
+hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'source_page_url':room_url,'source_stream_url':stream_url,'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'blob_url':blob,'cover_url':cover}}
 print(json.dumps({'highlight':hitem}))
 PY
 
