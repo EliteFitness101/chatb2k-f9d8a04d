@@ -8,8 +8,9 @@ type ArchiveRow = {
   asset_ref: string; host_label: string; title: string; captured_at: string; asset_type: string;
   width: number | null; height: number | null; duration_seconds: number | null;
   rights_cleared: boolean; rights_evidence_status: string; rights_evidence_basis: string;
-  qa_passed: boolean; qa_status: string; origin_review_status: string;
-  dropbox_readback_status: string; dropbox_rights_review_status: string;
+  technical_qa_passed: boolean; technical_qa_status: string; asset_review_passed: boolean;
+  qa_status: string; origin_review_status: string; dropbox_archive_reference: boolean;
+  dropbox_readback_status: string; no_cappn_dropbox_readback_status: string; dropbox_rights_review_status: string;
   drive_archive_status: string; drive_archive_class: string; distribution_state: string;
 };
 
@@ -45,12 +46,15 @@ function BigoArchivePage() {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Persisted assets" value={summary.total} />
         <StatCard label="Rights evidence cleared" value={summary.rights_cleared} tone="good" />
-        <StatCard label="QA passed" value={summary.qa_passed} />
+        <StatCard label="Technical QA passed" value={summary.technical_qa_passed} />
         <StatCard label="Rights + QA ready" value={summary.review_ready} tone="good" />
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <StatCard label="Dropbox archive references" value={summary.dropbox_reference_recorded} />
+        <StatCard label="Dropbox read-back evidence" value={summary.dropbox_readback_verified} />
         <StatCard label="No Cappn Dropbox read-back" value={summary.no_cappn_dropbox_readback_verified} />
         <StatCard label="Drive archived" value={summary.drive_archived} />
+        <StatCard label="Asset review passed" value={summary.asset_review_passed} />
         <StatCard label="Rights review required" value={summary.rights_review_required} tone="warn" />
       </section>
       <Panel title="Persisted BIGO asset ledger">
@@ -59,8 +63,8 @@ function BigoArchivePage() {
           { key: "capture", label: "Capture", render: (row) => <><span>{row.title}</span><span className="block text-xs text-muted-foreground">{row.captured_at}</span></> },
           { key: "media", label: "Media", render: (row) => <><span>{row.asset_type}</span><span className="block text-xs text-muted-foreground">{row.width && row.height ? row.width + "×" + row.height : "Dimensions unavailable"}{row.duration_seconds ? " · " + Math.round(row.duration_seconds) + "s" : ""}</span></> },
           { key: "rights", label: "Rights", render: (row) => <><StatusPill value={row.rights_cleared ? "cleared" : "review_required"} /><span className="block mt-1 text-[10px] text-muted-foreground">{row.rights_evidence_status} · {row.rights_evidence_basis}</span></> },
-          { key: "qa", label: "QA / origin", render: (row) => <><StatusPill value={row.qa_passed ? "approved" : row.qa_status} /><span className="block mt-1 text-[10px] text-muted-foreground">Origin: {row.origin_review_status}</span></> },
-          { key: "archive", label: "Archive read-back", render: (row) => <><StatusPill value={"No Cappn Dropbox: " + row.dropbox_readback_status} /><span className="block mt-1 text-[10px] text-muted-foreground">Drive: {row.drive_archive_status} · No Cappn rights: {row.dropbox_rights_review_status}</span></> },
+          { key: "qa", label: "QA / origin", render: (row) => <><StatusPill value={row.technical_qa_status} /><span className="block mt-1 text-[10px] text-muted-foreground">Asset review: {row.qa_status} · Origin: {row.origin_review_status}</span></> },
+          { key: "archive", label: "Archive evidence", render: (row) => <><StatusPill value={row.dropbox_archive_reference ? "Dropbox reference recorded" : "Dropbox reference missing"} /><span className="block mt-1 text-[10px] text-muted-foreground">Dropbox read-back: {row.dropbox_readback_status} · No Cappn link: {row.no_cappn_dropbox_readback_status} · Drive: {row.drive_archive_status}</span><span className="block mt-1 text-[10px] text-muted-foreground">No Cappn rights: {row.dropbox_rights_review_status}</span></> },
           { key: "distribution", label: "Distribution", render: (row) => <StatusPill value={row.distribution_state} /> },
         ]} />
       </Panel>
