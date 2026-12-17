@@ -86,9 +86,11 @@ jobs:
               'verified_host_ids: $verified',
               'storage_only:false',
               'no_publish:true',
+              'CAPTURE_NO_PUBLISH',
+              'for host in registry:',
+              'for host in allow:',
+              "jq -c '.highlights[]'",
               'c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh',
-              'if "748833040" not in allow:',
-              'print("748833040|"',
               'Single-host production verification captured zero QA-passed highlights.',
               'exit 1',
               'id-token: write',
@@ -138,7 +140,9 @@ jobs:
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
           assert 'no_publish:true' in workflow, 'external publishing must remain explicitly held'
-          assert 'storage_only:true' not in workflow, 'capture batches must still run enrichment'
+          assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
+          assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
+          assert 'requestedHighlights.length>1' in pipeline and "jq -c '.highlights[]'" in workflow, 'one-host pipeline contract must be respected per captured host'
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
