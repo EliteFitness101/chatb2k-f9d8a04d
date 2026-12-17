@@ -27,6 +27,9 @@ jobs:
           config_script = Path('scripts/reconcile-bigo-provenance-config.py').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           sync_workflow = Path('.github/workflows/bigo-provenance-config-sync.yml').read_text()
+          publisher = Path('supabase/functions/buffer-publisher/index.ts').read_text()
+          assert 'eligibility.verified_host===true&&eligibility.rights_allowlisted===true&&evidence.verified_registry===true&&evidence.allowlist_member===true' in publisher
+          assert 'assetEvidence.rights_verified===true&&assetEvidence.verified_registry===true&&assetEvidence.ownership_verified===true&&assetEvidence.independent_rights_verified===true' in publisher
           assert 'function detectImageMime(data:ArrayBuffer)' in rehost
           assert 'const coverMime=detectImageMime(coverData)' in rehost
           assert 'Cover MIME header does not match verified image bytes' in rehost
