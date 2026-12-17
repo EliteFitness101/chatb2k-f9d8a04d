@@ -511,3 +511,128 @@ export const setAlertStatus = createServerFn({ method: "POST" })
     await audit(`alert.${status}`, "ops_alert", data.id, {}, context.userId);
     return { ok: true as const };
   });
+
+/** Admin-only BIGO archive inventory. Raw host IDs, source URLs and storage paths stay server-side. */
+export const getBigoArchiveInventory = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { hasPermission } = await import("@/lib/admin-guard.server");
+    if (!(await hasPermission(context.supabase, context.userId, "content.manage"))) {
+      return { ok: false as const, error: "You need the content.manage capability to access the BIGO archive." };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const [assets, driveArchives, dropboxLinks, sources] = await Promise.all([
+      db.from("content_asset_registry")
+        .select("id,source_asset_id,asset_type,width,height,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,created_at,rights_evidence,content_origin")
+        .eq("source_provider", "bigo_live")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      db.from("content_asset_drive_archives")
+        .select("content_asset_id,archive_status,archive_class,archived_at,updated_at")
+        .order("updated_at", { ascending: false })
+        .limit(500),
+      db.from("no_cappn_agency_asset_archive_links")
+        .select("content_asset_id,dropbox_readback_status,rights_review_status,publishing_blocked,capture_timestamp")
+        .order("capture_timestamp", { ascending: false })
+        .limit(500),
+      db.from("bigo_sources")
+        .select("bigo_id,active,capture_enabled")
+        .limit(500),
+    ]);
+
+    if (assets.error || driveArchives.error || dropboxLinks.error || sources.error) {
+      return { ok: false as const, error: "BIGO archive inventory could not be read from the production registries." };
+    }
+
+    const activeHosts = new Set(
+      (sources.data ?? [])
+        .filter((row: any) => row.active === true && row.capture_enabled === true)
+        .map((row: any) => String(row.bigo_id)),
+    );
+    const driveByAsset = new Map<string, any>();
+    for (const row of driveArchives.data ?? []) {
+      if (row.content_asset_id && !driveByAsset.has(String(row.content_asset_id))) {
+        driveByAsset.set(String(row.content_asset_id), row);
+      }
+    }
+    const dropboxByAsset = new Map<string, any>();
+    for (const row of dropboxLinks.data ?? []) {
+      if (row.content_asset_id && !dropboxByAsset.has(String(row.content_asset_id))) {
+        dropboxByAsset.set(String(row.content_asset_id), row);
+      }
+    }
+
+    const rows = (assets.data ?? []).map((asset: any, index: number) => {
+      const rights = (asset.rights_evidence ?? {}) as Record<string, any>;
+      const origin = (asset.content_origin ?? {}) as Record<string, any>;
+      const hostId = String(origin.host_id ?? rights.host_id ?? "");
+      const rightsCleared =
+        asset.rights_status === "verified" &&
+        asset.commercial_status === "authorized" &&
+        rights.rights_verified === true &&
+        rights.host_id === hostId &&
+        rights.configured_republication_authorized === true &&
+        rights.rights_manifest_verified === true &&
+        rights.independent_rights_verified === true &&
+        rights.ownership_verified === true &&
+        origin.source_asset_id === asset.source_asset_id &&
+        activeHosts.has(hostId);
+      const qaPassed =
+        asset.qa_status === "approved" &&
+        asset.origin_review_status === "approved" &&
+        origin.verified === true &&
+        origin.reviewed === true;
+      const drive = driveByAsset.get(String(asset.id));
+      const dropbox = dropboxByAsset.get(String(asset.id));
+      const dropboxReadback =
+        dropbox?.dropbox_readback_status ??
+        (origin.dropbox_archive_verified_at ? "archive_verified" : "not_recorded");
+
+      return {
+        asset_ref: "BIGO-" + String(index + 1).padStart(4, "0"),
+        host_label: hostId ? "••••" + hostId.slice(-4) : "Host not linked",
+        title: "BIGO live capture",
+        captured_at: String(origin.captured_at ?? asset.created_at),
+        asset_type: String(asset.asset_type ?? "unknown"),
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+        duration_seconds: asset.duration_seconds == null ? null : Number(asset.duration_seconds),
+        rights_cleared: rightsCleared,
+        rights_evidence_status: String(rights.status ?? "not_recorded"),
+        rights_evidence_basis: String(rights.basis ?? "not_recorded"),
+        qa_passed: qaPassed,
+        qa_status: String(asset.qa_status ?? "pending"),
+        origin_review_status: String(asset.origin_review_status ?? "pending"),
+        dropbox_readback_status: String(dropboxReadback),
+        dropbox_rights_review_status: String(dropbox?.rights_review_status ?? "not_linked"),
+        drive_archive_status: String(drive?.archive_status ?? "not_recorded"),
+        drive_archive_class: String(drive?.archive_class ?? "not_recorded"),
+        distribution_state: "held",
+      };
+    });
+
+    return {
+      ok: true as const,
+      generated_at: new Date().toISOString(),
+      summary: {
+        total: rows.length,
+        rights_cleared: rows.filter((row: any) => row.rights_cleared).length,
+        qa_passed: rows.filter((row: any) => row.qa_passed).length,
+        review_ready: rows.filter((row: any) => row.rights_cleared && row.qa_passed).length,
+        no_cappn_dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.dropbox_readback_status)).length,
+        drive_archived: rows.filter((row: any) => row.drive_archive_status === "archived").length,
+        rights_review_required: rows.filter((row: any) => !row.rights_cleared).length,
+      },
+      rows,
+      policy: {
+        raw_host_ids_exposed: false,
+        source_urls_exposed: false,
+        storage_paths_exposed: false,
+        media_playback_exposed: false,
+        external_distribution: "held",
+      },
+    };
+  });
+
