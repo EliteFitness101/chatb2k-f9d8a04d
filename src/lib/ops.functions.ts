@@ -621,7 +621,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         rights_cleared: rows.filter((row: any) => row.rights_cleared).length,
         qa_passed: rows.filter((row: any) => row.qa_passed).length,
         review_ready: rows.filter((row: any) => row.rights_cleared && row.qa_passed).length,
-        dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.dropbox_readback_status)).length,
+        no_cappn_dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.dropbox_readback_status)).length,
         drive_archived: rows.filter((row: any) => row.drive_archive_status === "archived").length,
         rights_review_required: rows.filter((row: any) => !row.rights_cleared).length,
       },
