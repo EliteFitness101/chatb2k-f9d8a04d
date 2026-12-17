@@ -525,7 +525,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
     const db = supabaseAdmin as any;
     const [assets, driveArchives, dropboxLinks, sources] = await Promise.all([
       db.from("content_asset_registry")
-        .select("id,source_asset_id,asset_type,width,height,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,visual_summary,created_at,rights_evidence,content_origin")
+        .select("id,source_asset_id,asset_type,width,height,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,created_at,rights_evidence,content_origin")
         .eq("source_provider", "bigo_live")
         .order("created_at", { ascending: false })
         .limit(500),
@@ -572,6 +572,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         asset.rights_status === "verified" &&
         asset.commercial_status === "authorized" &&
         rights.rights_verified === true &&
+        rights.host_id === hostId &&
         rights.configured_republication_authorized === true &&
         rights.rights_manifest_verified === true &&
         rights.independent_rights_verified === true &&
@@ -592,7 +593,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
       return {
         asset_ref: "BIGO-" + String(index + 1).padStart(4, "0"),
         host_label: hostId ? "••••" + hostId.slice(-4) : "Host not linked",
-        title: String(asset.visual_summary ?? "").slice(0, 140) || "BIGO live capture",
+        title: "BIGO live capture",
         captured_at: String(origin.captured_at ?? asset.created_at),
         asset_type: String(asset.asset_type ?? "unknown"),
         width: asset.width ?? null,
