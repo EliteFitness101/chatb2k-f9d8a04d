@@ -22,10 +22,14 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
+          rehost = Path('supabase/functions/bigo-media-rehost/index.ts').read_text()
           capture = Path('scripts/bigo-capture-host.sh').read_text()
           config_script = Path('scripts/reconcile-bigo-provenance-config.py').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           sync_workflow = Path('.github/workflows/bigo-provenance-config-sync.yml').read_text()
+          assert 'function detectImageMime(data:ArrayBuffer)' in rehost
+          assert 'const coverMime=detectImageMime(coverData)' in rehost
+          assert 'Cover MIME header does not match verified image bytes' in rehost
           assert 'async function resolveBigoRights' in pipeline
           assert 'allowlisted=verifiedRegistry||(md.bigo_verified_host!==false&&allowlist.has(id))' in pipeline
           assert 'allowed=!!source&&active&&allowlisted&&(manifestRights||explicit)&&ownershipVerified&&independentRightsVerified' in pipeline

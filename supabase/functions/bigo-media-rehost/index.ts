@@ -24,7 +24,7 @@ function r2Config(): R2Config | null {
 function awsEncode(v:string){return encodeURIComponent(v).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());}
 function hex(b:ArrayBuffer){return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function sha256Hex(v:ArrayBuffer|string){return hex(await crypto.subtle.digest("SHA-256",typeof v==="string"?new TextEncoder().encode(v):v));}
-async function hmac(k:Uint8Array,v:string){const key=await crypto.subtle.importKey("raw",k,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(v)));}
+async function hmac(k:Uint8Array,v:string){const keyBytes=new Uint8Array(k.byteLength);keyBytes.set(k);const key=await crypto.subtle.importKey("raw",keyBytes.buffer,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(v)));}
 async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayBuffer,mime?:string){
   const host=cfg.accountId+".r2.cloudflarestorage.com";
   const uri="/"+awsEncode(cfg.bucket)+"/"+key.split("/").map(awsEncode).join("/");
@@ -75,6 +75,13 @@ async function uploadSupabaseObject(path: string, data: ArrayBuffer, mime: strin
 function allowedDropbox(url: string) { try { const u=new URL(url); return u.protocol==="https:"&&(u.hostname==="www.dropbox.com"||u.hostname==="dl.dropboxusercontent.com")&&/^\/scl\/fi\/[A-Za-z0-9_-]+\/[^/]+$/.test(u.pathname)&&Boolean(u.searchParams.get("rlkey"))&&u.searchParams.get("dl")==="1"; } catch { return false; } }
 function allowedBlob(url: string) { try { const u=new URL(url); const allowedPath=/^\/buffer\/assets\/bigo_highlights\//.test(u.pathname)||/^\/bigo_highlights\//.test(u.pathname)||/^\/bigo\/hosts\/[A-Za-z0-9_.-]+\/(processed|metadata)\/[^/]+$/.test(u.pathname); return u.protocol==="https:"&&u.hostname==="ab2ttlkn9no0tuoa.public.blob.vercel-storage.com"&&allowedPath&&/\.(mp4|mov|jpg|jpeg|png|webp)$/i.test(u.pathname); } catch { return false; } }
 function allowedR2Media(url:string,kind:"video"|"image"){try{const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="media.resofit.fit"||u.username||u.password)return false;const p=u.pathname;if(!(p.startsWith("/public/bigo/")||p.startsWith("/chatb2k/bigo-highlights/")))return false;return kind==="video"?/\.(mp4|mov)$/i.test(p):/\.(jpg|jpeg|png|webp)$/i.test(p);}catch{return false;}}
+function detectImageMime(data:ArrayBuffer):"image/jpeg"|"image/png"|"image/webp"|null{
+ const b=new Uint8Array(data);
+ if(b.length>=3&&b[0]===0xff&&b[1]===0xd8&&b[2]===0xff)return "image/jpeg";
+ if(b.length>=8&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47&&b[4]===0x0d&&b[5]===0x0a&&b[6]===0x1a&&b[7]===0x0a)return "image/png";
+ if(b.length>=12&&String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP")return "image/webp";
+ return null;
+}
 
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return out({error:"POST required"},405);
@@ -142,10 +149,13 @@ Deno.serve(async(req:Request)=>{
     if(!allowedDropbox(coverUrl)&&!allowedBlob(coverUrl)&&!coverAlreadySupabase)throw new Error("Cover source must be an allowlisted Dropbox, Vercel Blob, or same-project Supabase Storage URL");
     const coverResponse=await fetch(coverUrl,{redirect:"follow",signal:AbortSignal.timeout(30000)});
     if(!coverResponse.ok)throw new Error(`Cover download failed: HTTP ${coverResponse.status}`);
-    const coverMime=(coverResponse.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
-    if(coverMime!=="image/jpeg"&&coverMime!=="image/png"&&coverMime!=="image/webp")throw new Error("Cover MIME type is not an approved image");
+    const coverHeaderMime=(coverResponse.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
     const coverData=await coverResponse.arrayBuffer();
     if(coverData.byteLength<256||coverData.byteLength>5*1024*1024)throw new Error("Cover image size outside allowed range");
+    const coverMime=detectImageMime(coverData);
+    if(!coverMime)throw new Error("Cover bytes are not a supported JPEG, PNG, or WebP image");
+    const normalizedHeaderMime=coverHeaderMime==="image/jpg"?"image/jpeg":coverHeaderMime;
+    if(normalizedHeaderMime&&normalizedHeaderMime!==coverMime&&!["application/octet-stream","application/binary","binary/octet-stream"].includes(normalizedHeaderMime))throw new Error("Cover MIME header does not match verified image bytes");
     const coverExt=coverMime==="image/png"?"png":coverMime==="image/webp"?"webp":"jpg";
     const coverPath=`bigo-highlights/${assetId}-cover.${coverExt}`;
     const coverR2Key=`chatb2k/bigo-highlights/${assetId}-cover.${coverExt}`;
