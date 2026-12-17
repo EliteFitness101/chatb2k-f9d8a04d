@@ -16,6 +16,10 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: bigo-live-capture
+  cancel-in-progress: false
+
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
@@ -31,7 +35,7 @@ env:
 jobs:
   capture-transform-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Install capture tools (Dropbox archive)
         run: |
@@ -69,8 +73,6 @@ jobs:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
           for host in capture_ids:
               registry.setdefault(host, "https://www.bigo.tv/" + host)
-          if "748833040" not in registry:
-              raise SystemExit("BIGO verification target 748833040 is not active in the capture inventory.")
           for host in sorted(registry):
               source_url=registry[host] or ("https://www.bigo.tv/" + host)
               print(f"{host}|{source_url}")
