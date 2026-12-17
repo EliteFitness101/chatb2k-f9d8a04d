@@ -1,6 +1,6 @@
 name: BIGO Live -> Dropbox -> ChatB2K (publish held)
 # Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. External distribution remains held.
-# Single-host revalidation after verified Dropbox MP4 signature handling; no external publishing.
+# Full eligible host inventory capture; Dropbox remains canonical and external publishing stays held.
 
 on:
   push:
@@ -18,6 +18,7 @@ permissions:
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
+  BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
@@ -53,31 +54,33 @@ jobs:
             REGISTRY_HOSTS=""
             echo "::warning::Supabase BIGO source registry lookup failed; using BIGO_HOST_IDS fallback."
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
-          import sys
-          allow=[]
-          for raw in sys.argv[1].replace(",", "\n").splitlines():
-              host=raw.strip()
-              if host and host not in allow:
-                  allow.append(host)
-          registry={}
-          for line in sys.argv[2].splitlines():
-              parts=line.split("|",1)
-              if parts and parts[0].strip():
-                  registry[parts[0].strip()]=parts[1].strip() if len(parts)>1 else ""
-          for host in list(registry):
-              if host not in allow:
-                  allow.append(host)
-          if "748833040" not in allow:
-              raise SystemExit("BIGO single-host verification target 748833040 is not active in the existing allowlist/registry.")
-          print("748833040|" + (registry.get("748833040") or "https://www.bigo.tv/748833040"))
-          PY
-          )"
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+import sys
+capture_ids=[]
+for raw in (sys.argv[1] + "\n" + sys.argv[2]).replace(",", "\n").splitlines():
+    host=raw.strip()
+    if host and host not in capture_ids:
+        capture_ids.append(host)
+registry={}
+for line in sys.argv[3].splitlines():
+    parts=line.split("|",1)
+    if parts and parts[0].strip():
+        host=parts[0].strip()
+        registry[host]=parts[1].strip() if len(parts)>1 else ""
+for host in capture_ids:
+    registry.setdefault(host, "https://www.bigo.tv/" + host)
+if "748833040" not in registry:
+    raise SystemExit("BIGO verification target 748833040 is not active in the capture inventory.")
+for host in sorted(registry):
+    source_url=registry[host] or ("https://www.bigo.tv/" + host)
+    print(f"{host}|{source_url}")
+PY
+)"
           if [ -n "${BIGO_HOST_IDS:-}" ]; then
-            echo "::notice::Explicit BIGO_HOST_IDS are included in the capture pool."
+            echo "::notice::Explicit BIGO_HOST_IDS are included in the full capture inventory."
           fi
           if [ -z "${HOSTS}" ]; then
-            echo "::error::No eligible BIGO hosts available from Supabase source registry or BIGO_HOST_IDS."
+            echo "::error::No eligible BIGO hosts available from Supabase source registry or capture ID additions."
             exit 1
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts.txt
@@ -114,7 +117,7 @@ jobs:
           print(f"Verified BIGO batch: {len(out['highlights'])} highlight(s)")
           PY
           if [ "$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')" -lt 1 ]; then
-            echo "::error::Single-host production verification captured zero QA-passed highlights."
+            echo "::error::Full-inventory production verification captured zero QA-passed highlights."
             exit 1
           fi
 
