@@ -60,24 +60,29 @@ jobs:
           fi
           HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
-          allow=[]
-          for raw in sys.argv[1].replace(",", "\n").splitlines():
-              host=raw.strip()
-              if host and host not in allow:
-                  allow.append(host)
           registry={}
           for line in sys.argv[2].splitlines():
               parts=line.split("|",1)
               host=parts[0].strip() if parts else ""
               if host:
                   registry[host]=parts[1].strip() if len(parts)>1 else ""
-          # Keep the explicit allowlist and add every active registry host.
-          # Capture does not depend on BIGO verification or publishing eligibility.
-          for host in registry:
-              if host not in allow:
-                  allow.append(host)
-          for host in allow:
-              print(host + "|" + (registry.get(host) or f"https://www.bigo.tv/{host}"))
+          hosts=[]
+          if registry:
+              # The active Supabase source registry is authoritative when available.
+              # Do not merge stale/malformed secret entries into the live host pool.
+              hosts=list(registry.items())
+          else:
+              # BIGO_HOST_IDS remains a fallback only if the registry is unavailable.
+              for raw in sys.argv[1].replace(",", "\\n").splitlines():
+                  parts=raw.strip().split("|",1)
+                  host=parts[0].strip() if parts else ""
+                  source=parts[1].strip() if len(parts)>1 else ""
+                  if host and all(existing[0] != host for existing in hosts):
+                      hosts.append((host,source))
+          for host, source in hosts:
+              if not host or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in host):
+                  raise SystemExit("Invalid BIGO host ID in active source configuration.")
+              print(host + "|" + (source or f"https://www.bigo.tv/{host}"))
           PY
           )"
           if [ -n "${BIGO_HOST_IDS:-}" ]; then
