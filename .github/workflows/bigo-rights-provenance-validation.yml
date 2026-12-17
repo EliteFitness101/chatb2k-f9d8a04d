@@ -58,7 +58,8 @@ jobs:
           assert 'provenance-config.outcome' not in workflow
           assert 'CAPTURE_NO_PUBLISH' in workflow
           assert 'action==="record_workflow_run"' in pipeline
-          assert 'dropbox_object_readback_verified' in capture
+          assert 'metadata.get("content_hash") != expected_hash' in capture
+          assert 'Dropbox read-back size mismatch' in capture
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')
