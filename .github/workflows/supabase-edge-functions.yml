@@ -25,4 +25,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Paystack and BIGO production functions
-        run: deno check --node-modules-dir=auto --no-lock supabase/functions/paystack-init/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/bigo-live-pipeline/index.ts
+        run: deno check --node-modules-dir=auto --no-lock supabase/functions/paystack-init/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/bigo-live-pipeline/index.ts supabase/functions/bigo-media-rehost/index.ts
