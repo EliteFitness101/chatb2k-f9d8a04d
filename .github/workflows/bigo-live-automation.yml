@@ -22,6 +22,7 @@ concurrency:
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
+  BIGO_LIVE_PROBE_HOST_IDS: ${{ secrets.BIGO_LIVE_PROBE_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
   CHATB2K_LIVE_INGEST_KEY: ${{ secrets.CHATB2K_LIVE_INGEST_KEY }}
   DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
@@ -29,7 +30,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
   BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
-  CAPTURE_NO_PUBLISH: "false"
+  CAPTURE_NO_PUBLISH: "true"
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -48,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/bigo-results
+          mkdir -p /tmp/bigo-results /tmp/bigo-capture-failures
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           export BIGO_OIDC_TOKEN="${OIDC_TOKEN}"
           export BIGO_TOKEN_PROXY_URL="https://chatb2k.vercel.app/api/bigo-token-proxy"
@@ -58,35 +59,40 @@ jobs:
             REGISTRY_HOSTS=""
             echo "::warning::Supabase BIGO source registry lookup failed; using BIGO_HOST_IDS fallback."
           fi
-          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
+          HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" "${BIGO_LIVE_PROBE_HOST_IDS:-}" <<'PY'
           import sys
-          registry={}
+          hosts={}
+          def add(raw):
+              for entry in raw.replace(",", "\n").splitlines():
+                  host=entry.strip().split("|",1)[0].strip()
+                  if not host:
+                      continue
+                  if not all(ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in host):
+                      raise SystemExit("Invalid BIGO host ID in active source configuration.")
+                  hosts.setdefault(host, f"https://www.bigo.tv/{host}")
+          registry_present=False
           for line in sys.argv[2].splitlines():
               parts=line.split("|",1)
               host=parts[0].strip() if parts else ""
               if host:
-                  registry[host]=parts[1].strip() if len(parts)>1 else ""
-          hosts=[]
-          if registry:
-              # The active Supabase source registry is authoritative when available.
-              # Do not merge stale/malformed secret entries into the live host pool.
-              hosts=list(registry.items())
-          else:
-              # BIGO_HOST_IDS remains a fallback only if the registry is unavailable.
-              for raw in sys.argv[1].replace(",", "\\n").splitlines():
-                  parts=raw.strip().split("|",1)
-                  host=parts[0].strip() if parts else ""
-                  source=parts[1].strip() if len(parts)>1 else ""
-                  if host and all(existing[0] != host for existing in hosts):
-                      hosts.append((host,source))
-          for host, source in hosts:
-              if not host or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in host):
-                  raise SystemExit("Invalid BIGO host ID in active source configuration.")
-              print(host + "|" + (source or f"https://www.bigo.tv/{host}"))
+                  if not all(ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in host):
+                      raise SystemExit("Invalid BIGO host ID in active source registry.")
+                  hosts[host]=f"https://www.bigo.tv/{host}"
+                  registry_present=True
+          if not registry_present:
+              # BIGO_HOST_IDS is a fallback only when the active source registry is unavailable.
+              add(sys.argv[1])
+          # Explicit live-probe IDs are additive capture requests, never a rights or publishing allowlist.
+          add(sys.argv[3])
+          for host in sorted(hosts):
+              print(host + "|" + hosts[host])
           PY
           )"
-          if [ -n "${BIGO_HOST_IDS:-}" ]; then
-            echo "::notice::Explicit BIGO_HOST_IDS are included in the capture pool."
+          if [ -n "${BIGO_LIVE_PROBE_HOST_IDS:-}" ]; then
+            echo "::notice::Explicit BIGO_LIVE_PROBE_HOST_IDS are included as additive capture probes."
+          fi
+          if [ -z "${REGISTRY_HOSTS}" ] && [ -n "${BIGO_HOST_IDS:-}" ]; then
+            echo "::notice::BIGO_HOST_IDS fallback used because the active source registry was unavailable."
           fi
           if [ -z "${HOSTS}" ]; then
             echo "::error::No eligible BIGO hosts available from Supabase source registry or BIGO_HOST_IDS."
@@ -99,7 +105,9 @@ jobs:
           run_capture() {
             local HOST_ID="$1"
             local SOURCE_URL="$2"
-            bash /tmp/bigo-capture-host.sh "${HOST_ID}" "${SOURCE_URL}" || true
+            if ! bash /tmp/bigo-capture-host.sh "${HOST_ID}" "${SOURCE_URL}"; then
+              : > "/tmp/bigo-capture-failures/${HOST_ID}.failed"
+            fi
           }
           ACTIVE=0
           while IFS='|' read -r HOST_ID SOURCE_URL; do
@@ -125,12 +133,23 @@ jobs:
           json.dump(out,open("/tmp/bigo-batch.json","w"))
           print(f"Verified BIGO batch: {len(out['highlights'])} highlight(s)")
           PY
-          if [ "$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')" -lt 1 ]; then
-            echo "::error::Single-host production verification captured zero QA-passed highlights."
+          ATTEMPTED_COUNT="$(wc -l < /tmp/bigo-hosts.txt)"
+          FAILED_CAPTURE_COUNT="$(find /tmp/bigo-capture-failures -type f | wc -l)"
+          CAPTURED_HIGHLIGHTS="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
+          echo "::notice::BIGO capture summary: attempted=${ATTEMPTED_COUNT}; capture failures=${FAILED_CAPTURE_COUNT}; QA-passed highlights=${CAPTURED_HIGHLIGHTS}; external distribution held."
+          {
+            echo "### BIGO capture summary"
+            echo "- Hosts selected: ${ATTEMPTED_COUNT}"
+            echo "- Capture command failures: ${FAILED_CAPTURE_COUNT}"
+            echo "- QA-passed highlights: ${CAPTURED_HIGHLIGHTS}"
+            echo "- External distribution: held"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${CAPTURED_HIGHLIGHTS}" -lt 1 ]; then
+            echo "::error::Full-inventory production verification captured zero QA-passed highlights."
             exit 1
           fi
 
-      - name: Ingest, enrich and publish eligible BIGO captures
+      - name: Ingest and enrich BIGO captures (external distribution held)
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
@@ -141,20 +160,20 @@ jobs:
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_HOST_IDS="${BIGO_VERIFIED_HOST_IDS:-}"
           VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
-          if [ "${CAPTURE_NO_PUBLISH}" != "false" ]; then
-            echo "::error::Unexpected capture publishing hold; review the explicit publish authorization."
+          if [ "${CAPTURE_NO_PUBLISH}" != "true" ]; then
+            echo "::error::External distribution requires separate authorization; CAPTURE_NO_PUBLISH must be true."
             exit 1
           fi
           INGEST_FAILURES=0
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
-            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:false,publish_authorized:true}' > /tmp/bigo-one-host-batch.json
+            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:true,publish_authorized:false}' > /tmp/bigo-one-host-batch.json
             if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
               echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
               INGEST_FAILURES=$((INGEST_FAILURES + 1))
             fi
           done < <(jq -c '.highlights[]' /tmp/bigo-batch.json)
-          echo "Ingested ${COUNT} captured highlight(s) as single-host requests; publishing policy was not used as a capture gate."
+          echo "Ingested ${COUNT} captured highlight(s) as single-host requests; external distribution remained held."
           if [ "$INGEST_FAILURES" -gt 0 ]; then
             echo "::error::${INGEST_FAILURES} host ingest request(s) failed; captured Dropbox archives remain available for retry."
             exit 1
