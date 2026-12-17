@@ -609,7 +609,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         dropboxArchiveReference = false;
       }
       const dropboxReadbackStatus =
-        archiveEvidence.provider === "dropbox" && archiveEvidence.readback_verified === true
+        (archiveEvidence.provider === "dropbox" && archiveEvidence.readback_verified === true) || origin.dropbox_archive_verified_at
           ? "verified"
           : dropboxArchiveReference ? "not_persisted" : "not_recorded";
       const drive = driveByAsset.get(String(asset.id));
