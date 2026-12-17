@@ -1,6 +1,6 @@
-name: BIGO Live -> Dropbox -> ChatB2K (publish held)
+name: BIGO Live -> Dropbox -> ChatB2K (registry-wide capture)
 # Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. External distribution remains held.
-# Single-host revalidation after verified Dropbox MP4 signature handling; no external publishing.
+# Capture all active registry hosts. Publishing eligibility remains downstream and does not gate capture.
 
 on:
   push:
@@ -16,6 +16,10 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: bigo-live-capture
+  cancel-in-progress: false
+
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
   BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
@@ -25,12 +29,13 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
   BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
+  CAPTURE_NO_PUBLISH: "true"
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
   capture-transform-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Install capture tools (Dropbox archive)
         run: |
@@ -63,14 +68,16 @@ jobs:
           registry={}
           for line in sys.argv[2].splitlines():
               parts=line.split("|",1)
-              if parts and parts[0].strip():
-                  registry[parts[0].strip()]=parts[1].strip() if len(parts)>1 else ""
-          for host in list(registry):
+              host=parts[0].strip() if parts else ""
+              if host:
+                  registry[host]=parts[1].strip() if len(parts)>1 else ""
+          # Keep the explicit allowlist and add every active registry host.
+          # Capture does not depend on BIGO verification or publishing eligibility.
+          for host in registry:
               if host not in allow:
                   allow.append(host)
-          if "748833040" not in allow:
-              raise SystemExit("BIGO single-host verification target 748833040 is not active in the existing allowlist/registry.")
-          print("748833040|" + (registry.get("748833040") or "https://www.bigo.tv/748833040"))
+          for host in allow:
+              print(host + "|" + (registry.get(host) or f"https://www.bigo.tv/{host}"))
           PY
           )"
           if [ -n "${BIGO_HOST_IDS:-}" ]; then
@@ -118,21 +125,32 @@ jobs:
             exit 1
           fi
 
-      - name: Ingest and enrich BIGO batch (external publishing held)
+      - name: Ingest and enrich BIGO captures independently of publishing
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
-          if [ "$COUNT" -lt 1 ]; then exit 0; fi
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::No QA-passed captures were produced."
+            exit 1
+          fi
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_HOST_IDS="${BIGO_VERIFIED_HOST_IDS:-}"
           VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
-          jq --argjson verified "$VERIFIED_PATTERN" '{highlights: [.highlights[] | select(((.host_id // .source_asset_id // "") | tostring) as $host | any($verified[]; . as $id | $host == $id or ($host | startswith($id))))], limit: .limit, verified_host_ids: $verified} + {storage_only:false, no_publish:true}' /tmp/bigo-batch.json > /tmp/bigo-verified-publish-batch.json
-          VERIFIED_COUNT="$(jq ".highlights | length" /tmp/bigo-verified-publish-batch.json)"
-          if [ "$VERIFIED_COUNT" -gt 0 ]; then
-            curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-verified-publish-batch.json
+          if [ "${CAPTURE_NO_PUBLISH}" != "true" ]; then
+            echo "::error::Capture publishing policy must remain explicitly held until separately authorized."
+            exit 1
           fi
-          jq --argjson verified "$VERIFIED_PATTERN" '{highlights: [.highlights[] | select(((.host_id // .source_asset_id // "") | tostring) as $host | (any($verified[]; . as $id | $host == $id or ($host | startswith($id))) | not))], limit: .limit, verified_host_ids: $verified} + {storage_only:false, no_publish:true}' /tmp/bigo-batch.json > /tmp/bigo-storage-batch.json
-          STORAGE_COUNT="$(jq ".highlights | length" /tmp/bigo-storage-batch.json)"
-          if [ "$STORAGE_COUNT" -gt 0 ]; then
-            curl -fsS -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-storage-batch.json
+          INGEST_FAILURES=0
+          while IFS= read -r HIGHLIGHT; do
+            HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
+            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:true}' > /tmp/bigo-one-host-batch.json
+            if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
+              echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
+              INGEST_FAILURES=$((INGEST_FAILURES + 1))
+            fi
+          done < <(jq -c '.highlights[]' /tmp/bigo-batch.json)
+          echo "Ingested ${COUNT} captured highlight(s) as single-host requests; publishing policy was not used as a capture gate."
+          if [ "$INGEST_FAILURES" -gt 0 ]; then
+            echo "::error::${INGEST_FAILURES} host ingest request(s) failed; captured Dropbox archives remain available for retry."
+            exit 1
           fi

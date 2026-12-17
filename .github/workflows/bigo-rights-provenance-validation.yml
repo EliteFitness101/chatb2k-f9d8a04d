@@ -33,12 +33,11 @@ jobs:
           assert 'ownership_verified:md.ownership_verified===true&&allowed' in pipeline
           assert 'async function approveAllowlist(' not in pipeline
           assert "'original_url':room_url" in capture
-          assert "'source_stream_url':source_stream_url" in capture
+          assert "'source_stream_url':stream_url" in capture
           assert "'source_page_url':room_url" in capture
-          assert 'SOURCE_URL="${BIGO_ROOM_URL}"' in capture
-          assert 'PAGE_URL="$BIGO_ROOM_URL"' in capture
-          assert 'PAGE_KIND="canonical room page"' in capture
-          assert 'Never capture from it as a fallback' in capture
+          assert 'SOURCE_URL="${SOURCE_OVERRIDE:-https://www.bigo.tv/${HOST}}"' in capture
+          assert "room_url=f'https://www.bigo.tv/{host}'" in capture
+          assert 'SOURCE_OVERRIDE' in capture
           assert 'SOURCE_OVERRIDE" == https://slink.bigovideo.tv/*' in capture
           assert "'original_url':source_url" not in capture
           import py_compile
@@ -59,7 +58,8 @@ jobs:
           assert 'provenance-config.outcome' not in workflow
           assert 'CAPTURE_NO_PUBLISH' in workflow
           assert 'action==="record_workflow_run"' in pipeline
-          assert 'dropbox_object_readback_verified' in capture
+          assert 'metadata.get("content_hash") != expected_hash' in capture
+          assert 'Dropbox read-back size mismatch' in capture
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
           print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')
