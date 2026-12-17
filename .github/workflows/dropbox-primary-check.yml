@@ -73,6 +73,7 @@ jobs:
           ]
           required_workflow = [
               'BIGO_HOST_IDS',
+              'BIGO_LIVE_PROBE_HOST_IDS',
               'BIGO_VERIFIED_HOST_IDS',
               'BIGO_COOKIE_HEADER',
               'BIGO_EGRESS_PROXY',
@@ -85,16 +86,22 @@ jobs:
               'chromium',
               'verified_host_ids: $verified',
               'storage_only:false',
-              'no_publish:false',
-              'publish_authorized:true',
-              'CAPTURE_NO_PUBLISH',
-              'if registry:',
-              'hosts=list(registry.items())',
-              'for host, source in hosts:',
-              'BIGO_HOST_IDS remains a fallback only if the registry is unavailable.',
-              "jq -c '.highlights[]'",
+              'no_publish:true',
+              'publish_authorized:false',
+              'CAPTURE_NO_PUBLISH: "true"',
+              'if not registry_present:',
+              'for line in sys.argv[2].splitlines():',
+              'add(sys.argv[3])',
+              'for host in sorted(hosts):',
+              'https://www.bigo.tv/{host}',
+              'Explicit live-probe IDs are additive capture requests',
+              'BIGO_HOST_IDS is a fallback only when the active source registry is unavailable.',
+              'BIGO_LIVE_PROBE_HOST_IDS are included as additive capture probes.',
+              'Capture command failures',
+              'Full-inventory production verification captured zero QA-passed highlights.',
+              'external distribution remained held',
+              'jq -c \' .highlights[] \'',
               'c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh',
-              'Single-host production verification captured zero QA-passed highlights.',
               'exit 1',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
@@ -142,7 +149,11 @@ jobs:
           ):
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
-          assert 'no_publish:false' in workflow and 'publish_authorized:true' in workflow, 'publishing must be enabled only for approved assets passing the pipeline rights and QA gates'
+          assert 'no_publish:true' in workflow and 'publish_authorized:false' in workflow, 'external distribution must remain held pending separate authorization'
+          assert 'no_publish:false' not in workflow and 'publish_authorized:true' not in workflow
+          assert 'CAPTURE_NO_PUBLISH: "true"' in workflow
+          selector = workflow.split('HOSTS="$(python3 -', 1)[1].split(')"', 1)[0]
+          assert 'BIGO_VERIFIED_HOST_IDS' not in selector, 'verified-host IDs are a rights gate, not a capture selector'
           assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
           assert 'if registry:' in workflow and 'hosts=list(registry.items())' in workflow, 'active registry must be authoritative when available'
