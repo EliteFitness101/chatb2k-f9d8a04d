@@ -144,9 +144,16 @@ if(b.storage_only!==true&&!(await githubWorkflowAuth(r)))return out({error:"Publ
 const submittedAssetIds=(results||[]).map((x:any)=>x?.content_asset_id).filter(Boolean);
 const approved:any[]=[];
 if(submittedAssetIds.length){
- const {data:aq,error:ae}=await db.from("content_queue").select("id,platform,metadata").eq("campaign_key","live_stream_highlights").eq("status","approved").order("created_at",{ascending:true}).limit(50);
- if(ae)throw ae;
- for(const row of aq||[]) { const cid=row?.metadata?.content_asset_id; const sid=row?.metadata?.source_asset_id; if(submittedAssetIds.includes(cid)||submittedAssetIds.includes(sid)) approved.push(row); }
+ const base=()=>db.from("content_queue").select("id,platform,metadata").eq("campaign_key","live_stream_highlights").eq("status","approved");
+ const [byContentAsset,bySourceAsset]=await Promise.all([
+  base().in("metadata->>content_asset_id",submittedAssetIds),
+  base().in("metadata->>source_asset_id",submittedAssetIds)
+ ]);
+ if(byContentAsset.error)throw byContentAsset.error;
+ if(bySourceAsset.error)throw bySourceAsset.error;
+ const uniqueApproved=new Map<string,any>();
+ for(const row of [...(byContentAsset.data||[]),...(bySourceAsset.data||[])])uniqueApproved.set(String(row.id),row);
+ approved.push(...uniqueApproved.values());
 }
 if(b.no_publish===true){return out({ok:true,no_publish:true,results,enrichment_status:er.status,enrichment:ed,approved_live:approved?.length||0,published:[],fallback:null,archiveResults,archive_failures:archiveResults.filter((x:any)=>!x.ok||x.http_status>=400).length,publishing:false})}
 if(b.publish_authorized!==true){return out({ok:true,no_publish:true,results,enrichment_status:er.status,enrichment:ed,approved_live:approved?.length||0,published:[],fallback:null,archiveResults,archive_failures:archiveResults.filter((x:any)=>!x.ok||x.http_status>=400).length,publishing:false,reason:"Explicit publish_authorized:true required for external distribution"})}
