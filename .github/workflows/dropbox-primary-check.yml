@@ -100,6 +100,9 @@ jobs:
               'exit 1',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
+              'Publish already-approved BIGO queue items',
+              'continue-on-error: true',
+              'action:"publish_approved_queue"',
           ]
           required_pipeline = [
               'fanout_to_telegram:true',
@@ -111,6 +114,9 @@ jobs:
               'Explicit publish_authorized:true required for external distribution',
               'requestedHighlights.length>1',
               'Single-host production verification required before batch ingestion.',
+              'if(b.action==="publish_approved_queue")',
+              'content_asset_registry',
+              'publish_receipt_already_exists',
           ]
           required_token_proxy = [
               'https://sec.bigo.sg/v1/webjs/t',
@@ -145,6 +151,8 @@ jobs:
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
           assert 'no_publish:false' in workflow and 'publish_authorized:true' in workflow, 'publishing must be enabled only for approved assets passing the pipeline rights and QA gates'
+          assert 'Publish already-approved BIGO queue items' in workflow and 'continue-on-error: true' in workflow, 'approved publishing must run independently and must not block capture'
+          assert 'if(b.action==="publish_approved_queue")' in pipeline, 'pipeline must expose the independently authenticated approved-queue publisher'
           assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
           assert 'if registry:' in workflow and 'hosts=list(registry.items())' in workflow, 'active registry must be authoritative when available'
