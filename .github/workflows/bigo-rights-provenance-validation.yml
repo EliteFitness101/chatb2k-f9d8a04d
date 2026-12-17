@@ -9,6 +9,9 @@ on:
       - '.github/workflows/bigo-provenance-config-sync.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
       - '.github/workflows/bigo-rights-provenance-validation.yml'
+      - 'src/lib/ops.functions.ts'
+      - 'src/lib/rbac.ts'
+      - 'src/routes/_authenticated/admin.bigo-archive.tsx'
 permissions:
   contents: read
 jobs:
@@ -26,6 +29,8 @@ jobs:
           config_script = Path('scripts/reconcile-bigo-provenance-config.py').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           sync_workflow = Path('.github/workflows/bigo-provenance-config-sync.yml').read_text()
+          ops = Path('src/lib/ops.functions.ts').read_text()
+          archive_page = Path('src/routes/_authenticated/admin.bigo-archive.tsx').read_text()
           assert 'async function resolveBigoRights' in pipeline
           assert 'allowed=!!source&&active&&allowlisted' in pipeline
           assert 'rights_evidence:rights.evidence' in pipeline
@@ -61,6 +66,15 @@ jobs:
           assert 'metadata.get("content_hash") != expected_hash' in capture
           assert 'Dropbox read-back size mismatch' in capture
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
-          assert 'BIGO_VERIFIED_HOST_IDS' in workflow
+          assert 'export const getBigoArchiveInventory' in ops
+          assert '.middleware([requireSupabaseAuth])' in ops
+          assert 'hasPermission(context.supabase, context.userId, "content.manage")' in ops
+          assert 'from("content_asset_registry")' in ops
+          assert 'rights.host_id === hostId' in ops and 'origin.source_asset_id === asset.source_asset_id' in ops
+          assert 'host_label: hostId ? "••••" + hostId.slice(-4)' in ops
+          assert 'source_urls_exposed: false' in ops and 'storage_paths_exposed: false' in ops
+          assert 'media_playback_exposed: false' in ops and 'external_distribution: "held"' in ops
+          assert 'getBigoArchiveInventory' in archive_page and 'AdminGate' in archive_page
+          assert 'source_url' not in archive_page and 'canonical_url' not in archive_page
           print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')
           PY
