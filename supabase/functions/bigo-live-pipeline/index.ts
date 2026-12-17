@@ -123,6 +123,43 @@ if (b.action === "resolve_bigo_room") {
   }
 }
 
+if(b.action==="publish_approved_queue"){
+ if(!(await githubWorkflowAuth(r)))return out({error:"Trusted GitHub Actions identity required."},403);
+ if(b.publish_authorized!==true||b.no_publish===true)return out({error:"Explicit publish_authorized:true required."},403);
+ const verifiedHostIds=parseAllowlist(b.verified_host_ids);
+ const lookbackHours=Math.min(Math.max(Number(b.lookback_hours||24),1),24);
+ const limit=Math.min(Math.max(Number(b.limit||10),1),10);
+ const cutoff=new Date(Date.now()-lookbackHours*60*60*1000).toISOString();
+ const {data:items,error:itemsError}=await db.from("content_queue").select("id,platform,metadata,created_at").eq("campaign_key","live_stream_highlights").eq("status","approved").gte("created_at",cutoff).order("created_at",{ascending:true}).limit(50);
+ if(itemsError)return out({error:"Approved BIGO queue lookup failed."},500);
+ const candidateIds=(items||[]).map((x:any)=>String(x.id));
+ const {data:priorLogs,error:priorLogError}=candidateIds.length?await db.from("content_publish_log").select("queue_id,status").in("queue_id",candidateIds):{data:[],error:null};
+ if(priorLogError)return out({error:"Existing BIGO publish receipts could not be checked."},500);
+ const alreadyPublished=new Set((priorLogs||[]).filter((x:any)=>["scheduled","published","success"].includes(String(x.status||"").toLowerCase())).map((x:any)=>String(x.queue_id)));
+ const published:any[]=[];
+ let attempted=0;
+ for(const item of items||[]){
+  if(attempted>=limit)break;
+  const queueId=String(item.id),meta:any=item.metadata||{},platform=String(item.platform||"").toLowerCase(),hostId=String(meta.host_id||"").trim(),assetId=String(meta.content_asset_id||meta.source_asset_id||"").trim();
+  if(alreadyPublished.has(queueId)){published.push({queue_id:queueId,platform,skipped:true,reason:"publish_receipt_already_exists"});continue;}
+  const eligibility=meta.publication_eligibility||{},platformQA=meta.platform_qa?.[platform]||{};
+  const rights=hostId?await resolveBigoRights(hostId,verifiedHostIds):{allowed:false,explicit:false,evidence:{allowlist_member:false}};
+  if(!hostId||!assetId||!["tiktok","youtube","google_business"].includes(platform)||!rights.evidence.allowlist_member||!rights.allowed||!rights.explicit||eligibility.eligible!==true||eligibility.source_identity_matches!==true||eligibility.technical_qa_passed!==true||platformQA.eligible!==true){
+   published.push({queue_id:queueId,platform,skipped:true,reason:"publication_requirements_not_met"});continue;
+  }
+  const {data:asset,error:assetError}=await db.from("content_asset_registry").select("id,qa_status,tiktok_eligible,youtube_eligible,google_business_eligible").eq("id",assetId).maybeSingle();
+  if(assetError||!asset||asset.qa_status!=="approved"||(platform==="tiktok"&&asset.tiktok_eligible!==true)||(platform==="youtube"&&asset.youtube_eligible!==true)||(platform==="google_business"&&asset.google_business_eligible!==true)){
+   published.push({queue_id:queueId,platform,skipped:true,reason:"content_asset_registry_qa_or_platform_eligibility_failed"});continue;
+  }
+  attempted++;
+  const br=await fetch(`${url}/functions/v1/chatb2k-publishing-router`,{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${key}`},body:JSON.stringify({id:queueId})});
+  const bt=await br.text();let bd:any;try{bd=JSON.parse(bt)}catch{bd={raw:bt}};
+  published.push({queue_id:queueId,platform,ok:br.ok,status:br.status,data:bd});
+  if(br.ok&&bd?.status==="scheduled")await db.from("resofit_live_highlights").update({status:"posted",content_queue_id:queueId,updated_at:new Date().toISOString()}).eq("content_asset_id",assetId);
+ }
+ const failed=published.filter((x:any)=>x.ok===false);
+ return out({ok:true,action:"publish_approved_queue",lookback_hours:lookbackHours,approved_candidates:(items||[]).length,attempted,published,fallback:failed.length?{status:"deferred_to_social_fanout_cron",failed_queue_ids:failed.map((x:any)=>x.queue_id)}:null,publishing:true});
+}
 if(b.action==="record_workflow_run"){
  if(!(await githubWorkflowAuth(r)))return out({error:"Trusted GitHub Actions identity required."},403);
  const runId=Number(b.github_run_id),attempt=Number(b.run_attempt||1),status=String(b.status||"");
