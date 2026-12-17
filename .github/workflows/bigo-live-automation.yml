@@ -29,6 +29,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
   BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
+  CAPTURE_NO_PUBLISH: "true"
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -139,9 +140,9 @@ jobs:
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
             if jq -e --arg host "$HOST_ID" 'index($host) != null' <<< "$VERIFIED_PATTERN" >/dev/null; then
-              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,no_publish:true}' > /tmp/bigo-one-host-batch.json
+              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" --argjson no_publish "$CAPTURE_NO_PUBLISH" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,no_publish:$no_publish}' > /tmp/bigo-one-host-batch.json
             else
-              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,storage_only:true,no_publish:true}' > /tmp/bigo-one-host-batch.json
+              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" --argjson no_publish "$CAPTURE_NO_PUBLISH" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,storage_only:true,no_publish:$no_publish}' > /tmp/bigo-one-host-batch.json
             fi
             if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
               echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
