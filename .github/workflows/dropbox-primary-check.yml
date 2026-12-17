@@ -92,6 +92,8 @@ jobs:
               'hosts=list(registry.items())',
               'for host, source in hosts:',
               'BIGO_HOST_IDS remains a fallback only if the registry is unavailable.',
+              'x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}',
+              'Supabase source registry returned',
               "jq -c '.highlights[]'",
               'c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh',
               'Single-host production verification captured zero QA-passed highlights.',
@@ -146,6 +148,8 @@ jobs:
           assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
           assert 'if registry:' in workflow and 'hosts=list(registry.items())' in workflow, 'active registry must be authoritative when available'
+          assert 'x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}' in workflow, 'registry lookup must retry with the existing legacy ingest credential'
+          assert 'BIGO_HOST_IDS is fallback-only' in workflow, 'secret host list must not override active registry'
           assert 'requestedHighlights.length>1' in pipeline and "jq -c '.highlights[]'" in workflow, 'one-host pipeline contract must be respected per captured host'
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
