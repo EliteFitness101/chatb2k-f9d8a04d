@@ -523,7 +523,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
-    const [assets, driveArchives, dropboxLinks, sources] = await Promise.all([
+    const [assets, driveArchives, dropboxLinks, sources, highlights] = await Promise.all([
       db.from("content_asset_registry")
         .select("id,source_asset_id,asset_type,width,height,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,created_at,rights_evidence,content_origin")
         .eq("source_provider", "bigo_live")
@@ -540,9 +540,14 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
       db.from("bigo_sources")
         .select("bigo_id,active,capture_enabled")
         .limit(500),
+      db.from("resofit_live_highlights")
+        .select("content_asset_id,metadata,updated_at")
+        .not("content_asset_id", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(1000),
     ]);
 
-    if (assets.error || driveArchives.error || dropboxLinks.error || sources.error) {
+    if (assets.error || driveArchives.error || dropboxLinks.error || sources.error || highlights.error) {
       return { ok: false as const, error: "BIGO archive inventory could not be read from the production registries." };
     }
 
@@ -564,6 +569,13 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
       }
     }
 
+    const highlightByAsset = new Map<string, any>();
+    for (const row of highlights.data ?? []) {
+      if (row.content_asset_id && !highlightByAsset.has(String(row.content_asset_id))) {
+        highlightByAsset.set(String(row.content_asset_id), row);
+      }
+    }
+
     const rows = (assets.data ?? []).map((asset: any, index: number) => {
       const rights = (asset.rights_evidence ?? {}) as Record<string, any>;
       const origin = (asset.content_origin ?? {}) as Record<string, any>;
@@ -579,16 +591,29 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         rights.ownership_verified === true &&
         origin.source_asset_id === asset.source_asset_id &&
         activeHosts.has(hostId);
-      const qaPassed =
+      const highlight = highlightByAsset.get(String(asset.id));
+      const highlightMetadata = (highlight?.metadata ?? {}) as Record<string, any>;
+      const technicalQa = (highlightMetadata.technical_qa ?? {}) as Record<string, any>;
+      const technicalQaPassed = technicalQa.passed === true;
+      const assetReviewPassed =
         asset.qa_status === "approved" &&
         asset.origin_review_status === "approved" &&
         origin.verified === true &&
         origin.reviewed === true;
+      const archiveEvidence = (origin.archive_evidence ?? {}) as Record<string, any>;
+      let dropboxArchiveReference = false;
+      try {
+        const archiveHost = new URL(String(origin.archive_url ?? "")).hostname.toLowerCase();
+        dropboxArchiveReference = archiveHost === "dropbox.com" || archiveHost.endsWith(".dropbox.com") || archiveHost.endsWith(".dropboxusercontent.com");
+      } catch {
+        dropboxArchiveReference = false;
+      }
+      const dropboxReadbackStatus =
+        archiveEvidence.provider === "dropbox" && archiveEvidence.readback_verified === true
+          ? "verified"
+          : dropboxArchiveReference ? "not_persisted" : "not_recorded";
       const drive = driveByAsset.get(String(asset.id));
       const dropbox = dropboxByAsset.get(String(asset.id));
-      const dropboxReadback =
-        dropbox?.dropbox_readback_status ??
-        (origin.dropbox_archive_verified_at ? "archive_verified" : "not_recorded");
 
       return {
         asset_ref: "BIGO-" + String(index + 1).padStart(4, "0"),
@@ -602,10 +627,14 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         rights_cleared: rightsCleared,
         rights_evidence_status: String(rights.status ?? "not_recorded"),
         rights_evidence_basis: String(rights.basis ?? "not_recorded"),
-        qa_passed: qaPassed,
+        technical_qa_passed: technicalQaPassed,
+        technical_qa_status: technicalQaPassed ? "passed" : typeof technicalQa.passed === "boolean" ? "failed" : "not_recorded",
+        asset_review_passed: assetReviewPassed,
         qa_status: String(asset.qa_status ?? "pending"),
         origin_review_status: String(asset.origin_review_status ?? "pending"),
-        dropbox_readback_status: String(dropboxReadback),
+        dropbox_archive_reference: dropboxArchiveReference,
+        dropbox_readback_status: String(dropboxReadbackStatus),
+        no_cappn_dropbox_readback_status: String(dropbox?.dropbox_readback_status ?? "not_linked"),
         dropbox_rights_review_status: String(dropbox?.rights_review_status ?? "not_linked"),
         drive_archive_status: String(drive?.archive_status ?? "not_recorded"),
         drive_archive_class: String(drive?.archive_class ?? "not_recorded"),
@@ -619,9 +648,12 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
       summary: {
         total: rows.length,
         rights_cleared: rows.filter((row: any) => row.rights_cleared).length,
-        qa_passed: rows.filter((row: any) => row.qa_passed).length,
-        review_ready: rows.filter((row: any) => row.rights_cleared && row.qa_passed).length,
-        no_cappn_dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.dropbox_readback_status)).length,
+        technical_qa_passed: rows.filter((row: any) => row.technical_qa_passed).length,
+        asset_review_passed: rows.filter((row: any) => row.asset_review_passed).length,
+        review_ready: rows.filter((row: any) => row.rights_cleared && row.technical_qa_passed && row.asset_review_passed).length,
+        dropbox_reference_recorded: rows.filter((row: any) => row.dropbox_archive_reference).length,
+        dropbox_readback_verified: rows.filter((row: any) => row.dropbox_readback_status === "verified").length,
+        no_cappn_dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.no_cappn_dropbox_readback_status)).length,
         drive_archived: rows.filter((row: any) => row.drive_archive_status === "archived").length,
         rights_review_required: rows.filter((row: any) => !row.rights_cleared).length,
       },
