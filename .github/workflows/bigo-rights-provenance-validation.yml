@@ -34,6 +34,9 @@ jobs:
           assert 'allowlisted=verifiedRegistry||(md.bigo_verified_host!==false&&allowlist.has(id))' in pipeline
           assert 'allowed=!!source&&active&&allowlisted&&(manifestRights||explicit)&&ownershipVerified&&independentRightsVerified' in pipeline
           assert 'verifiedHost=rights.evidence.allowlist_member===true' in pipeline
+          assert 'base().in("metadata->>content_asset_id",submittedAssetIds)' in pipeline
+          assert 'base().in("metadata->>source_asset_id",submittedAssetIds)' in pipeline
+          assert 'uniqueApproved=new Map<string,any>()' in pipeline
           assert 'allowed=!!source&&active&&allowlisted' in pipeline
           assert 'rights_evidence:rights.evidence' in pipeline
           assert 'independent_rights_verified:independentRightsVerified&&allowed' in pipeline
