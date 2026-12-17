@@ -70,11 +70,16 @@ jobs:
           assert '.middleware([requireSupabaseAuth])' in ops
           assert 'hasPermission(context.supabase, context.userId, "content.manage")' in ops
           assert 'from("content_asset_registry")' in ops
+          assert 'from("resofit_live_highlights")' in ops
           assert 'rights.host_id === hostId' in ops and 'origin.source_asset_id === asset.source_asset_id' in ops
+          assert 'technical_qa_passed: technicalQaPassed' in ops
+          assert 'dropbox_archive_reference: dropboxArchiveReference' in ops
+          assert 'dropbox_readback_status: String(dropboxReadbackStatus)' in ops
           assert 'host_label: hostId ? "••••" + hostId.slice(-4)' in ops
           assert 'source_urls_exposed: false' in ops and 'storage_paths_exposed: false' in ops
           assert 'media_playback_exposed: false' in ops and 'external_distribution: "held"' in ops
           assert 'getBigoArchiveInventory' in archive_page and 'AdminGate' in archive_page
+          assert 'technical_qa_passed' in archive_page and 'dropbox_readback_status' in archive_page
           assert 'source_url' not in archive_page and 'canonical_url' not in archive_page
           print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')
           PY
