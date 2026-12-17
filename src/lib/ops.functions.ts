@@ -601,12 +601,17 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         origin.verified === true &&
         origin.reviewed === true;
       const archiveEvidence = (origin.archive_evidence ?? {}) as Record<string, any>;
-      let dropboxArchiveReference = false;
+      let archiveProvider = "not_recorded";
       try {
         const archiveHost = new URL(String(origin.archive_url ?? "")).hostname.toLowerCase();
-        dropboxArchiveReference = archiveHost === "dropbox.com" || archiveHost.endsWith(".dropbox.com") || archiveHost.endsWith(".dropboxusercontent.com");
+        if (archiveHost === "dropbox.com" || archiveHost.endsWith(".dropbox.com") || archiveHost.endsWith(".dropboxusercontent.com")) archiveProvider = "dropbox";
+        else if (archiveHost.endsWith(".blob.vercel-storage.com")) archiveProvider = "legacy_vercel_blob";
+        else if (archiveHost.endsWith(".supabase.co")) archiveProvider = "supabase_storage";
+        else if (archiveHost === "media.resofit.fit") archiveProvider = "media_domain";
+        else if (["drive.google.com", "drive.usercontent.google.com", "docs.google.com"].includes(archiveHost)) archiveProvider = "google_drive";
+        else archiveProvider = "other";
       } catch {
-        dropboxArchiveReference = false;
+        archiveProvider = "not_recorded";
       }
       const dropboxReadbackStatus =
         (archiveEvidence.provider === "dropbox" && archiveEvidence.readback_verified === true) || origin.dropbox_archive_verified_at
@@ -632,7 +637,8 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         asset_review_passed: assetReviewPassed,
         qa_status: String(asset.qa_status ?? "pending"),
         origin_review_status: String(asset.origin_review_status ?? "pending"),
-        dropbox_archive_reference: dropboxArchiveReference,
+        archive_provider: archiveProvider,
+        archive_reference_present: archiveProvider !== "not_recorded",
         dropbox_readback_status: String(dropboxReadbackStatus),
         no_cappn_dropbox_readback_status: String(dropbox?.dropbox_readback_status ?? "not_linked"),
         dropbox_rights_review_status: String(dropbox?.rights_review_status ?? "not_linked"),
@@ -651,10 +657,18 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         technical_qa_passed: rows.filter((row: any) => row.technical_qa_passed).length,
         asset_review_passed: rows.filter((row: any) => row.asset_review_passed).length,
         review_ready: rows.filter((row: any) => row.rights_cleared && row.technical_qa_passed && row.asset_review_passed).length,
-        dropbox_reference_recorded: rows.filter((row: any) => row.dropbox_archive_reference).length,
+        archive_reference_recorded: rows.filter((row: any) => row.archive_reference_present).length,
+        dropbox_reference_recorded: rows.filter((row: any) => row.archive_provider === "dropbox").length,
+        legacy_blob_references: rows.filter((row: any) => row.archive_provider === "legacy_vercel_blob").length,
+        supabase_storage_references: rows.filter((row: any) => row.archive_provider === "supabase_storage").length,
+        media_domain_references: rows.filter((row: any) => row.archive_provider === "media_domain").length,
+        google_drive_references: rows.filter((row: any) => row.archive_provider === "google_drive").length,
+        other_archive_references: rows.filter((row: any) => row.archive_provider === "other").length,
         dropbox_readback_verified: rows.filter((row: any) => row.dropbox_readback_status === "verified").length,
         no_cappn_dropbox_readback_verified: rows.filter((row: any) => ["archive_verified", "media_verified"].includes(row.no_cappn_dropbox_readback_status)).length,
         drive_archived: rows.filter((row: any) => row.drive_archive_status === "archived").length,
+        drive_pending: rows.filter((row: any) => row.drive_archive_status === "pending").length,
+        drive_failed: rows.filter((row: any) => row.drive_archive_status === "failed").length,
         rights_review_required: rows.filter((row: any) => !row.rights_cleared).length,
       },
       rows,
