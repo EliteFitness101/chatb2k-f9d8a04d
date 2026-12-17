@@ -1,5 +1,5 @@
 name: BIGO Live -> Dropbox -> ChatB2K (registry-wide capture)
-# Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. External distribution remains held.
+# Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. Only rights-cleared, QA-passed items already approved in the content queue may publish.
 # Capture all active registry hosts. Publishing eligibility remains downstream and does not gate capture.
 
 on:
@@ -29,7 +29,7 @@ env:
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
   BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
-  CAPTURE_NO_PUBLISH: "true"
+  CAPTURE_NO_PUBLISH: "false"
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -125,7 +125,7 @@ jobs:
             exit 1
           fi
 
-      - name: Ingest and enrich BIGO captures independently of publishing
+      - name: Ingest, enrich and publish eligible BIGO captures
         run: |
           set -euo pipefail
           COUNT="$(python3 -c 'import json; print(len(json.load(open("/tmp/bigo-batch.json"))["highlights"]))')"
@@ -136,14 +136,14 @@ jobs:
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_HOST_IDS="${BIGO_VERIFIED_HOST_IDS:-}"
           VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
-          if [ "${CAPTURE_NO_PUBLISH}" != "true" ]; then
-            echo "::error::Capture publishing policy must remain explicitly held until separately authorized."
+          if [ "${CAPTURE_NO_PUBLISH}" != "false" ]; then
+            echo "::error::Unexpected capture publishing hold; review the explicit publish authorization."
             exit 1
           fi
           INGEST_FAILURES=0
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
-            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:true}' > /tmp/bigo-one-host-batch.json
+            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:false,publish_authorized:true}' > /tmp/bigo-one-host-batch.json
             if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
               echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
               INGEST_FAILURES=$((INGEST_FAILURES + 1))
