@@ -8,6 +8,9 @@ on:
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/bigo-provenance-config-sync.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'supabase/functions/content-intelligence-enricher/index.ts'
+      - 'supabase/functions/social-publisher/index.ts'
+      - 'supabase/functions/buffer-publisher/index.ts'
       - '.github/workflows/bigo-rights-provenance-validation.yml'
       - 'src/lib/ops.functions.ts'
       - 'src/lib/rbac.ts'
@@ -25,6 +28,9 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
+          enricher = Path('supabase/functions/content-intelligence-enricher/index.ts').read_text()
+          social = Path('supabase/functions/social-publisher/index.ts').read_text()
+          buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
           rehost = Path('supabase/functions/bigo-media-rehost/index.ts').read_text()
           capture = Path('scripts/bigo-capture-host.sh').read_text()
           config_script = Path('scripts/reconcile-bigo-provenance-config.py').read_text()
@@ -93,5 +99,16 @@ jobs:
           assert 'technical_qa_passed' in archive_page and 'dropbox_readback_status' in archive_page
           assert 'source_url' not in archive_page and 'canonical_url' not in archive_page
           assert 'BIGO_VERIFIED_HOST_IDS' in workflow
-          print('PASS: all captured hosts are ingested; publication eligibility is evaluated at publishing; rights evidence and secret separation are preserved.')
+          assert 'BIGO_LIVE_PROBE_HOST_IDS' in workflow and 'add(sys.argv[3])' in workflow
+          assert 'BIGO_HOST_IDS is a fallback only when the active source registry is unavailable.' in workflow
+          assert 'https://www.bigo.tv/{host}' in workflow
+          assert 'external_distribution_authorized:distributionAuthorized' in pipeline
+          assert 'distributionAuthorized=b.publish_authorized===true&&b.no_publish!==true' in pipeline
+          assert 'external_distribution_authorized:externalDistributionAuthorized' in enricher
+          assert 'fanout_to_telegram:distributionFanout' in enricher
+          assert 'md.external_distribution_authorized===true&&md.distribution_fanout===true' in social
+          assert 'item.metadata?.external_distribution_authorized!==true||item.metadata?.distribution_fanout!==true' in social
+          assert 'bigo_external_distribution_requires_separate_authorization' in buffer
+          assert 'item.metadata?.external_distribution_authorized===true&&item.metadata?.distribution_fanout===true' in buffer
+          print('PASS: canonical full-inventory capture, per-asset rights, archive privacy, and explicit external-distribution authorization are enforced.')
           PY
