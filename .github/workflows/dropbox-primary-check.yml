@@ -1,4 +1,4 @@
-name: BIGO Blob + Dropbox persistence and ChatB2K QA/Enrich validation
+name: BIGO Dropbox persistence and ChatB2K QA/Enrich validation
 
 on:
   push:
@@ -12,6 +12,9 @@ on:
       - '.github/workflows/bigo-single-host.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
       - 'src/routeTree.gen.ts'
+      - 'src/lib/ops.functions.ts'
+      - 'src/lib/rbac.ts'
+      - 'src/routes/_authenticated/admin.bigo-archive.tsx'
       - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
   pull_request:
     branches: [main]
@@ -73,6 +76,7 @@ jobs:
           ]
           required_workflow = [
               'BIGO_HOST_IDS',
+              'BIGO_LIVE_PROBE_HOST_IDS',
               'BIGO_VERIFIED_HOST_IDS',
               'BIGO_COOKIE_HEADER',
               'BIGO_EGRESS_PROXY',
@@ -86,11 +90,12 @@ jobs:
               'verified_host_ids: $verified',
               'storage_only:false',
               'no_publish:true',
+              'for host in sorted(registry):',
+              'print(f"{host}|{source_url}")',
+              'Full-inventory production verification captured zero QA-passed highlights.',
               'c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh',
-              'if "748833040" not in allow:',
-              'print("748833040|"',
-              'Single-host production verification captured zero QA-passed highlights.',
-              'exit 1',
+              'timeout-minutes: 60',
+              'group: bigo-live-capture',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
           ]
@@ -102,8 +107,8 @@ jobs:
               'publication_requirements_not_met',
               'publish_authorized!==true',
               'Explicit publish_authorized:true required for external distribution',
-              'requestedHighlights.length>1',
-              'Single-host production verification required before batch ingestion.',
+              'const requestedHighlights=Array.isArray(b.highlights)?b.highlights:[]',
+              'for(const h of requestedHighlights)results.push(await ingest(h,verifiedHostIds));',
           ]
           required_token_proxy = [
               'https://sec.bigo.sg/v1/webjs/t',
@@ -138,6 +143,10 @@ jobs:
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
           assert 'no_publish:true' in workflow, 'external publishing must remain explicitly held'
+          assert 'requestedHighlights.length>1' not in pipeline, 'full inventory must not be rejected by a single-host guard'
+          assert 'Single-host production verification required before batch ingestion.' not in pipeline
+          selector = workflow.split('HOSTS="$(python3 -', 1)[1].split(')"', 1)[0]
+          assert 'BIGO_VERIFIED_HOST_IDS' not in selector, 'verified-host IDs are a publication gate, not capture inventory'
           assert 'storage_only:true' not in workflow, 'capture batches must still run enrichment'
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
