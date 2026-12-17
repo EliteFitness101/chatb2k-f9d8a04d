@@ -85,7 +85,8 @@ jobs:
               'chromium',
               'verified_host_ids: $verified',
               'storage_only:false',
-              'no_publish:true',
+              'no_publish:false',
+              'publish_authorized:true',
               'CAPTURE_NO_PUBLISH',
               'for host in registry:',
               'for host in allow:',
@@ -139,12 +140,12 @@ jobs:
           ):
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
-          assert 'no_publish:true' in workflow, 'external publishing must remain explicitly held'
+          assert 'no_publish:false' in workflow and 'publish_authorized:true' in workflow, 'publishing must be enabled only for approved assets passing the pipeline rights and QA gates'
           assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
           assert 'requestedHighlights.length>1' in pipeline and "jq -c '.highlights[]'" in workflow, 'one-host pipeline contract must be respected per captured host'
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
-          print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + external publishing held.')
+          print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + rights-gated approved publishing.')
           PY
