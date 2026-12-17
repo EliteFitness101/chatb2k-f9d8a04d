@@ -34,7 +34,7 @@ export interface AdminDomain {
   permission: AdminPermission;
 }
 
-/** The nine operational domains of the command center. */
+/** Capability-scoped operational domains of the command center. */
 export const ADMIN_DOMAINS: AdminDomain[] = [
   { key: "overview", label: "Global Overview", to: "/admin", permission: "analytics.read" },
   { key: "revenue", label: "Revenue & Finance", to: "/admin/revenue", permission: "analytics.read" },
@@ -45,6 +45,7 @@ export const ADMIN_DOMAINS: AdminDomain[] = [
   { key: "operations", label: "Operations", to: "/admin/operations", permission: "orders.read" },
   { key: "customers", label: "Customer Intelligence", to: "/admin/customers", permission: "customers.read" },
   { key: "chatb2k", label: "ChatB2K Intelligence", to: "/admin/chatb2k", permission: "analytics.read" },
+  { key: "bigo-archive", label: "BIGO Archive", to: "/admin/bigo-archive", permission: "content.manage" },
   { key: "no-cappn", label: "No Cappn Media", to: "/admin/no-cappn", permission: "content.manage" },
   { key: "compliance", label: "Compliance & Audit", to: "/admin/compliance", permission: "audit.read" },
 ];
