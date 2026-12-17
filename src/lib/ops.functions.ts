@@ -656,7 +656,7 @@ export const getBigoArchiveInventory = createServerFn({ method: "GET" })
         rights_cleared: rows.filter((row: any) => row.rights_cleared).length,
         technical_qa_passed: rows.filter((row: any) => row.technical_qa_passed).length,
         asset_review_passed: rows.filter((row: any) => row.asset_review_passed).length,
-        review_ready: rows.filter((row: any) => row.rights_cleared && row.technical_qa_passed && row.asset_review_passed).length,
+        review_ready: rows.filter((row: any) => row.rights_cleared && row.asset_review_passed).length,
         archive_reference_recorded: rows.filter((row: any) => row.archive_reference_present).length,
         dropbox_reference_recorded: rows.filter((row: any) => row.archive_provider === "dropbox").length,
         legacy_blob_references: rows.filter((row: any) => row.archive_provider === "legacy_vercel_blob").length,
