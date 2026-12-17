@@ -136,14 +136,14 @@ jobs:
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_HOST_IDS="${BIGO_VERIFIED_HOST_IDS:-}"
           VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
+          if [ "${CAPTURE_NO_PUBLISH}" != "true" ]; then
+            echo "::error::Capture publishing policy must remain explicitly held until separately authorized."
+            exit 1
+          fi
           INGEST_FAILURES=0
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
-            if jq -e --arg host "$HOST_ID" 'index($host) != null' <<< "$VERIFIED_PATTERN" >/dev/null; then
-              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" --argjson no_publish "$CAPTURE_NO_PUBLISH" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,no_publish:$no_publish}' > /tmp/bigo-one-host-batch.json
-            else
-              jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" --argjson no_publish "$CAPTURE_NO_PUBLISH" '{highlights:[$highlight],limit:10,verified_host_ids:$verified,storage_only:true,no_publish:$no_publish}' > /tmp/bigo-one-host-batch.json
-            fi
+            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:true}' > /tmp/bigo-one-host-batch.json
             if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
               echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
               INGEST_FAILURES=$((INGEST_FAILURES + 1))
