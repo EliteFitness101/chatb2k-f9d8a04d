@@ -200,7 +200,7 @@ if(isBigoHighlight){
  if(!assetForPublish)throw Error("content_asset_registry_reference_missing");
  const {data:publication,error:publicationError}=await supabase.from("buffer_publications").upsert({
   content_id:assetId,channel_id:String(channel.id),platform,idempotency_key:idempotencyKey,status:"processing",
-  connection_id:null,organization_id:resolved.organizationId,asset_registry_id:assetId,client_key:"resofit",
+  connection_id:null,organization_id:resolved.organizationId,asset_registry_id:assetId,client_key:null,
   host_id:hostId,target_handle:String(channel.displayName||channel.name||""),
   rights_snapshot:{rights_status:assetForPublish.rights_status,commercial_status:assetForPublish.commercial_status,rights_evidence:assetForPublish.rights_evidence,publication_eligibility:eligibility},
   qa_snapshot:{qa_status:assetForPublish.qa_status,origin_review_status:assetForPublish.origin_review_status,platform_qa:assetForPublish.platform_qa,cover_qa:assetForPublish.cover_qa},
