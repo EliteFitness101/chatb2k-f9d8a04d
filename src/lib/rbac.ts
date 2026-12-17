@@ -34,7 +34,7 @@ export interface AdminDomain {
   permission: AdminPermission;
 }
 
-/** The nine operational domains of the command center. */
+/** Capability-scoped operational domains of the command center. */
 export const ADMIN_DOMAINS: AdminDomain[] = [
   { key: "overview", label: "Global Overview", to: "/admin", permission: "analytics.read" },
   { key: "revenue", label: "Revenue & Finance", to: "/admin/revenue", permission: "analytics.read" },
