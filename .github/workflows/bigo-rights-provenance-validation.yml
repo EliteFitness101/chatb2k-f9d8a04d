@@ -75,6 +75,7 @@ jobs:
           assert 'technical_qa_passed: technicalQaPassed' in ops
           assert 'dropbox_archive_reference: dropboxArchiveReference' in ops
           assert 'dropbox_readback_status: String(dropboxReadbackStatus)' in ops
+          assert 'origin.dropbox_archive_verified_at' in ops
           assert 'host_label: hostId ? "••••" + hostId.slice(-4)' in ops
           assert 'source_urls_exposed: false' in ops and 'storage_paths_exposed: false' in ops
           assert 'media_playback_exposed: false' in ops and 'external_distribution: "held"' in ops
