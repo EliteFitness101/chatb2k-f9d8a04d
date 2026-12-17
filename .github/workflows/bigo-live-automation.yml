@@ -37,6 +37,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - name: Publish already-approved BIGO queue items
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          PIPELINE_URL: ${{ env.PIPELINE_URL }}
+          BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl -fsS "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" | jq -r '.value')"
+          PAYLOAD="$(jq -n --arg verified "${BIGO_VERIFIED_HOST_IDS:-}" '{action:"publish_approved_queue",lookback_hours:24,limit:10,verified_host_ids:$verified,publish_authorized:true,no_publish:false}')"
+          curl --retry 2 --retry-delay 2 -fsS -X POST -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data "${PAYLOAD}" "${PIPELINE_URL}" | tee /tmp/bigo-approved-publish.json
+          jq -r '"Approved candidates: \(.approved_candidates // 0); attempted: \(.attempted // 0); scheduled: \([.published[]? | select(.ok == true and .data.status == "scheduled")] | length)"' /tmp/bigo-approved-publish.json
       - name: Install capture tools (Dropbox archive)
         run: |
           set -euo pipefail
