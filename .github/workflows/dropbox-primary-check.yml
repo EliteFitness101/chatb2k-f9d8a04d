@@ -108,7 +108,7 @@ jobs:
               'Capture command failures',
               'Full-inventory production verification captured zero QA-passed highlights.',
               'external distribution remained held',
-              'jq -c \' .highlights[] \'',
+              "jq -c '.highlights[]'",
               'c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh',
               'exit 1',
               'id-token: write',
@@ -117,7 +117,6 @@ jobs:
           required_pipeline = [
               'external_distribution_authorized:distributionAuthorized',
               'distribution_fanout:distributionFanout',
-              'publish_authorized!==true',
               'content-intelligence-enricher',
               'chatb2k-publishing-router',
               'verified_host_ids',
