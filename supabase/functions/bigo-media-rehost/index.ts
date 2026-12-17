@@ -24,7 +24,7 @@ function r2Config(): R2Config | null {
 function awsEncode(v:string){return encodeURIComponent(v).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());}
 function hex(b:ArrayBuffer){return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function sha256Hex(v:ArrayBuffer|string){return hex(await crypto.subtle.digest("SHA-256",typeof v==="string"?new TextEncoder().encode(v):v));}
-async function hmac(k:Uint8Array,v:string){const key=await crypto.subtle.importKey("raw",k,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(v)));}
+async function hmac(k:Uint8Array,v:string){const keyBytes=new Uint8Array(k.byteLength);keyBytes.set(k);const key=await crypto.subtle.importKey("raw",keyBytes.buffer,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(v)));}
 async function signedR2(cfg:R2Config,method:"PUT"|"HEAD",key:string,data?:ArrayBuffer,mime?:string){
   const host=cfg.accountId+".r2.cloudflarestorage.com";
   const uri="/"+awsEncode(cfg.bucket)+"/"+key.split("/").map(awsEncode).join("/");
