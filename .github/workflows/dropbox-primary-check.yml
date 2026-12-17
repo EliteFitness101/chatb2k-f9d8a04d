@@ -11,6 +11,9 @@ on:
       - '.github/workflows/dropbox-primary-check.yml'
       - '.github/workflows/bigo-single-host.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'supabase/functions/content-intelligence-enricher/index.ts'
+      - 'supabase/functions/social-publisher/index.ts'
+      - 'supabase/functions/buffer-publisher/index.ts'
       - 'src/routeTree.gen.ts'
       - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
   pull_request:
@@ -20,6 +23,9 @@ on:
       - '.github/workflows/bigo-live-automation.yml'
       - '.github/workflows/dropbox-primary-check.yml'
       - 'supabase/functions/bigo-live-pipeline/index.ts'
+      - 'supabase/functions/content-intelligence-enricher/index.ts'
+      - 'supabase/functions/social-publisher/index.ts'
+      - 'supabase/functions/buffer-publisher/index.ts'
       - 'src/routeTree.gen.ts'
       - 'src/routes/api/google/drive-mcp/bigo-upload-session.ts'
 
@@ -41,6 +47,8 @@ jobs:
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
+          enricher = Path('supabase/functions/content-intelligence-enricher/index.ts').read_text()
+          social = Path('supabase/functions/social-publisher/index.ts').read_text()
           token_proxy = Path('api/bigo-token-proxy.ts').read_text()
           config = Path('config/bigo-host-persistence.json').read_text()
           buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
@@ -107,7 +115,9 @@ jobs:
               'audience=chatb2k-live-pipeline',
           ]
           required_pipeline = [
-              'fanout_to_telegram:true',
+              'external_distribution_authorized:distributionAuthorized',
+              'distribution_fanout:distributionFanout',
+              'publish_authorized!==true',
               'content-intelligence-enricher',
               'chatb2k-publishing-router',
               'verified_host_ids',
@@ -132,17 +142,31 @@ jobs:
               'BIGO_EGRESS_PROXY',
               'deployment_region',
           ]
+          required_enricher = [
+              'externalDistributionAuthorized=isBigo&&a.intelligence?.external_distribution_authorized===true',
+              'distributionFanout=isBigo&&externalDistributionAuthorized&&a.intelligence?.distribution_fanout===true',
+              'fanout_to_telegram:distributionFanout',
+          ]
+          required_social = [
+              'md.external_distribution_authorized===true&&md.distribution_fanout===true',
+              'item.metadata?.external_distribution_authorized!==true||item.metadata?.distribution_fanout!==true',
+              'blocked_distribution_authorization',
+          ]
           required_buffer = [
               'dl.dropboxusercontent.com',
               'www.dropbox.com',
               'telegramFanout',
               'persisted_for_social_publisher',
               'buffer_publications',
+              'bigo_external_distribution_requires_separate_authorization',
+              'item.metadata?.external_distribution_authorized===true&&item.metadata?.distribution_fanout===true',
           ]
           for label, source, items in (
               ('capture script', script, required_script),
               ('workflow', workflow, required_workflow),
               ('pipeline', pipeline, required_pipeline),
+              ('enricher', enricher, required_enricher),
+              ('social publisher', social, required_social),
               ('regional token proxy', token_proxy, required_token_proxy),
               ('capture config', config, required_config),
               ('Buffer/Telegram publisher', buffer, required_buffer),
@@ -156,10 +180,10 @@ jobs:
           assert 'BIGO_VERIFIED_HOST_IDS' not in selector, 'verified-host IDs are a rights gate, not a capture selector'
           assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
-          assert 'if registry:' in workflow and 'hosts=list(registry.items())' in workflow, 'active registry must be authoritative when available'
+          assert 'if not registry_present:' in workflow and 'for host in sorted(hosts):' in workflow, 'active registry must be authoritative and additive probe IDs must be canonicalized'
           assert 'requestedHighlights.length>1' in pipeline and "jq -c '.highlights[]'" in workflow, 'one-host pipeline contract must be respected per captured host'
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
-          print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + rights-gated approved publishing.')
+          print('PASS: canonical full-inventory BIGO capture + Dropbox hash verification + ChatB2K enrichment + explicit external-distribution authorization across Buffer, Telegram and WhatsApp.')
           PY
