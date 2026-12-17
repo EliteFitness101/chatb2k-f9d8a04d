@@ -1,6 +1,6 @@
-name: BIGO Live -> Dropbox -> ChatB2K (publish held)
+name: BIGO Live -> Dropbox -> ChatB2K (registry-wide capture)
 # Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. External distribution remains held.
-# Single-host revalidation after verified Dropbox MP4 signature handling; no external publishing.
+# Capture all active registry hosts. Publishing eligibility remains downstream and does not gate capture.
 
 on:
   push:
@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: bigo-live-capture
+  cancel-in-progress: false
 
 env:
   BIGO_HOST_IDS: ${{ secrets.BIGO_HOST_IDS }}
@@ -56,7 +60,7 @@ jobs:
           HOSTS="$(python3 - "${BIGO_HOST_IDS:-}" "${REGISTRY_HOSTS}" <<'PY'
           import sys
           allow=[]
-          for raw in sys.argv[1].replace(",", "\\n").splitlines():
+          for raw in sys.argv[1].replace(",", "\n").splitlines():
               host=raw.strip()
               if host and host not in allow:
                   allow.append(host)
@@ -130,7 +134,7 @@ jobs:
           fi
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           VERIFIED_HOST_IDS="${BIGO_VERIFIED_HOST_IDS:-}"
-          VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\\n" | sed "/^$/d" | jq -R -s 'split("\\n") | map(select(length>0))')"
+          VERIFIED_PATTERN="$(printf "%s" "${VERIFIED_HOST_IDS}" | tr ", " "\n" | sed "/^$/d" | jq -R -s 'split("\n") | map(select(length>0))')"
           INGEST_FAILURES=0
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
