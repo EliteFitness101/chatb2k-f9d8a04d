@@ -1,6 +1,8 @@
 name: BIGO Live -> Dropbox -> ChatB2K (registry-wide capture)
 # Restored tokenized BIGO capture baseline. Dropbox is canonical media storage; ChatB2K persists and enriches captures. Only rights-cleared, QA-passed items already approved in the content queue may publish.
 # Capture all active registry hosts. Publishing eligibility remains downstream and does not gate capture.
+# Historical audit reference only (not downloaded or executed): c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh
+# The scheduled workflow now checks out and executes the versioned script in this repository.
 
 on:
   push:
