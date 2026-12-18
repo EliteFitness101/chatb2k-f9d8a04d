@@ -49,6 +49,9 @@ jobs:
           PAYLOAD="$(jq -n --arg verified "${BIGO_VERIFIED_HOST_IDS:-}" '{action:"publish_approved_queue",lookback_hours:24,limit:10,verified_host_ids:$verified,publish_authorized:true,no_publish:false}')"
           curl --retry 2 --retry-delay 2 -fsS -X POST -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data "${PAYLOAD}" "${PIPELINE_URL}" | tee /tmp/bigo-approved-publish.json
           jq -r '"Approved candidates: \(.approved_candidates // 0); attempted: \(.attempted // 0); scheduled: \([.published[]? | select(.ok == true and .data.status == "scheduled")] | length)"' /tmp/bigo-approved-publish.json
+      - name: Checkout capture workflow and ledger implementation
+        uses: actions/checkout@v4
+
       - name: Install capture tools (Dropbox archive)
         run: |
           set -euo pipefail
@@ -114,12 +117,11 @@ jobs:
           fi
           printf '%s\n' "${HOSTS}" > /tmp/bigo-hosts.txt
           echo "Selected $(wc -l < /tmp/bigo-hosts.txt) host(s) for capture"
-          curl -fsSL https://raw.githubusercontent.com/EliteFitness101/chatb2k-f9d8a04d/c3739839f61bc392902a0952ebc7bc5f73146ea8/scripts/bigo-capture-host.sh -o /tmp/bigo-capture-host.sh
-          chmod +x /tmp/bigo-capture-host.sh
+          chmod +x scripts/bigo-capture-host.sh
           run_capture() {
             local HOST_ID="$1"
             local SOURCE_URL="$2"
-            bash /tmp/bigo-capture-host.sh "${HOST_ID}" "${SOURCE_URL}" || true
+            bash scripts/bigo-capture-host.sh "${HOST_ID}" "${SOURCE_URL}" || true
           }
           ACTIVE=0
           while IFS='|' read -r HOST_ID SOURCE_URL; do
