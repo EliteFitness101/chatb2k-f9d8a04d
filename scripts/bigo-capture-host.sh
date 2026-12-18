@@ -473,12 +473,18 @@ def dropbox_hash(path):
             if not block: break
             outer.update(hashlib.sha256(block).digest())
     return outer.hexdigest()
+def sha256_file(path):
+    digest=hashlib.sha256()
+    with open(path,"rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 def item(path,archive_path):
     return {
       "archive_path":archive_path,
       "file_name":os.path.basename(path),
       "size_bytes":os.path.getsize(path),
-      "sha256":hashlib.sha256(open(path,'rb').read()).hexdigest(),
+      "sha256":sha256_file(path),
       "dropbox_content_hash":dropbox_hash(path),
       "readback_status":"verified"
     }
