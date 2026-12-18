@@ -11,7 +11,8 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="/tmp/bigo-${HOST}-${TS}.mp4"
 COVER="/tmp/bigo-${HOST}-${TS}.jpg"
 LOG="/tmp/streamlink-${HOST}.log"
-rm -f "$RESULT" "$RAW" "$FILE" "$COVER"
+ARCHIVE_STATUS="/tmp/bigo-${HOST}-${TS}-archive-status.json"
+rm -f "$RESULT" "$RAW" "$FILE" "$COVER" "$ARCHIVE_STATUS"
 
 SOURCE_URL="${SOURCE_OVERRIDE:-https://www.bigo.tv/${HOST}}"
 # Optional provider egress proxy applies only to BIGO media/HLS/CDN requests.
@@ -442,7 +443,7 @@ w,h,d,fps,avg,pix,ts,source_url,audio_streams=sys.argv[7:]
 audio_present=int(audio_streams)>0
 room_url=f'https://www.bigo.tv/{host}'
 stream_url=source_url if source_url != room_url else (info.get('hls_src') or None)
-hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'source_page_url':room_url,'source_stream_url':stream_url,'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'blob_url':blob,'cover_url':cover}}
+hitem={'host_id':host,'host_name':name,'original_url':room_url,'blob_url':blob,'title':title,'caption':f'{title} — live highlight from {name}.','fingerprint':f'{host}:{ts}:{blob}','source_asset_id':f'{host}:{ts}:{blob}','metadata':{'source':'bigo_live_auto_capture','room_id':info.get('room_id'),'source_page_url':room_url,'source_stream_url':stream_url,'width':int(w),'height':int(h),'duration_seconds':float(d),'aspect_ratio':float(w)/float(h),'audio_present':audio_present,'fps':float(fps),'avg_fps':float(avg),'frame_rate_verified':True,'codec':'h264','pixel_format':pix,'cfr':True,'captured_at':ts,'blob_url':blob,'cover_url':cover,'raw_archive_path':f'/ResoFit/BIGO/raw-captures/{host}-{ts}-raw.mp4','processed_archive_path':f'/ResoFit/BIGO/processed/{host}-{ts}.mp4','cover_archive_path':f'/ResoFit/BIGO/metadata/{host}-{ts}-cover.jpg','metadata_archive_path':f'/ResoFit/BIGO/metadata/{host}-{ts}.json','archive_status_log_path':f'/ResoFit/BIGO/hosts/{host}/logs/{host}-{ts}-archive-status.json','archive_retention_semantics':'capture_event_metadata_must_survive_media_cleanup','media_presence_at_capture':'verified_present_after_dropbox_content_hash_readback'}}
 print(json.dumps({'highlight':hitem}))
 PY
 
@@ -456,5 +457,56 @@ if ! dropbox_upload "$RESULT" "/ResoFit/BIGO/metadata/${HOST}-${TS}.json"; then
   exit 1
 fi
 
-echo "Captured $HOST"
+# Persist a separate capture-event ledger after all media and metadata read-backs pass.
+# This small JSON record is retained independently from the MP4s so intentional media
+# cleanup (for example, long captures or duplicates under the Dropbox quota) does not
+# erase evidence that the capture happened.
+python3 - "$HOST" "$TS" "$RAW" "$FILE" "$COVER" "$RESULT" <<'PY' > "$ARCHIVE_STATUS"
+import hashlib,json,os,sys
+host,ts,raw,processed,cover,metadata=sys.argv[1:]
+block_size=4*1024*1024
+def dropbox_hash(path):
+    outer=hashlib.sha256()
+    with open(path,'rb') as stream:
+        while True:
+            block=stream.read(block_size)
+            if not block: break
+            outer.update(hashlib.sha256(block).digest())
+    return outer.hexdigest()
+def item(path,archive_path):
+    return {
+      "archive_path":archive_path,
+      "file_name":os.path.basename(path),
+      "size_bytes":os.path.getsize(path),
+      "sha256":hashlib.sha256(open(path,'rb').read()).hexdigest(),
+      "dropbox_content_hash":dropbox_hash(path),
+      "readback_status":"verified"
+    }
+files={
+ "raw":item(raw,f"/ResoFit/BIGO/raw-captures/{host}-{ts}-raw.mp4"),
+ "processed":item(processed,f"/ResoFit/BIGO/processed/{host}-{ts}.mp4"),
+ "cover":item(cover,f"/ResoFit/BIGO/metadata/{host}-{ts}-cover.jpg"),
+ "metadata":item(metadata,f"/ResoFit/BIGO/metadata/{host}-{ts}.json")
+}
+print(json.dumps({
+ "schema_version":1,
+ "event_id":f"{host}:{ts}",
+ "host_id":host,
+ "captured_at":ts,
+ "status":"archive_verified",
+ "archive_provider":"dropbox",
+ "archive_verification":"Dropbox metadata size and content_hash read-back succeeded for every listed object",
+ "media_presence_at_capture":"verified_present",
+ "retention_policy":"Keep this event record and metadata when media is intentionally deleted for quota management; update media presence separately.",
+ "cleanup_reason":"not_applicable_at_capture",
+ "files":files
+},separators=(",",":")))
+PY
+
+if ! dropbox_upload "$ARCHIVE_STATUS" "/ResoFit/BIGO/hosts/${HOST}/logs/${HOST}-${TS}-archive-status.json"; then
+  echo "::error::Capture-event ledger upload/read-back failed for $HOST; refusing to report a fully persisted capture."
+  exit 1
+fi
+
+echo "Captured and ledger-verified $HOST"
 rm -f "$RAW" "$FILE" "$COVER" "$LOG"
