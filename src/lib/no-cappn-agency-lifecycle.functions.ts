@@ -9,7 +9,7 @@ const hashToken = async (token: string) => {
 const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
 
 export const createNoCappnAgencyInvite = createServerFn({ method: "POST" }).middleware([requireNoCappnAuth])
-.inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid(), email: z.string().trim().email().max(254), role: z.enum(["manager","staff","admin","member"]) }).parse(d))
+.inputValidator((d: unknown) => z.object({ agencyId: z.string().uuid(), email: z.string().trim().email().max(254), role: z.enum(["owner","manager","staff","admin","member"]) }).parse(d))
 .handler(async ({ data, context }) => {
   const db = context.supabase as any;
   const { data: member } = await db.from("no_cappn_agency_memberships").select("role")
@@ -17,8 +17,8 @@ export const createNoCappnAgencyInvite = createServerFn({ method: "POST" }).midd
   if (!member) return denied;
   const isOwner = member.role === "owner";
   const canInviteStaff = ["owner","manager","admin"].includes(member.role);
-  const requestedManager = ["manager","admin"].includes(data.role);
-  if (!canInviteStaff || (requestedManager && !isOwner)) return denied;
+  const requestedElevated = ["owner","manager","admin"].includes(data.role);
+  if (!canInviteStaff || (requestedElevated && !isOwner)) return denied;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any, email = data.email.trim().toLowerCase(), now = new Date().toISOString();
   await admin.from("no_cappn_agency_invites").update({status:"expired",updated_at:now})
@@ -28,7 +28,20 @@ export const createNoCappnAgencyInvite = createServerFn({ method: "POST" }).midd
     agency_id:data.agencyId,invited_email:email,role:data.role,token_hash:tokenHash,expires_at:expiresAt,invited_by:context.userId,status:"pending"
   });
   if(error) return {ok:false as const,error:error.message};
-  return {ok:true as const,inviteUrl:`https://chatb2k.resofit.fit/agency/no-cappn#invite=${token}`,expiresAt};
+
+  // Owner invitations use Supabase Auth's verified email invitation flow.
+  // The one-time agency token is carried only in the post-confirmation redirect.
+  if (data.role === "owner") {
+    const inviteUrl = `https://chatb2k.resofit.fit/agency/no-cappn/workspace?agency_invite=${encodeURIComponent(token)}`;
+    const { error: authInviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: inviteUrl });
+    if (authInviteError) {
+      await admin.from("no_cappn_agency_invites").delete().eq("token_hash", tokenHash).eq("status", "pending");
+      return { ok: false as const, error: authInviteError.message };
+    }
+    return { ok: true as const, inviteUrl, expiresAt, emailSent: true as const };
+  }
+
+  return {ok:true as const,inviteUrl:`https://chatb2k.resofit.fit/agency/no-cappn#invite=${token}`,expiresAt,emailSent:false as const};
 });
 
 export const acceptNoCappnAgencyInvite = createServerFn({ method: "POST" }).middleware([requireNoCappnAuth])
@@ -37,7 +50,7 @@ export const acceptNoCappnAgencyInvite = createServerFn({ method: "POST" }).midd
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server"), admin=supabaseAdmin as any;
   const {data:user,error:userError}=await admin.auth.admin.getUserById(context.userId);
   const email=String(user?.user?.email??"").trim().toLowerCase();
-  if(userError||!email) return denied;
+  if(userError||!email||!user.user.email_confirmed_at) return denied;
   const {data:agencyId,error}=await admin.rpc("accept_no_cappn_agency_invite",{p_token_hash:await hashToken(data.token),p_user_id:context.userId,p_email:email});
   if(error) return {ok:false as const,error:"Invitation is invalid, expired, already used, or belongs to another email."};
   return {ok:true as const,agencyId};
