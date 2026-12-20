@@ -29,13 +29,13 @@ function LoginPage() {
   const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
   const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
   const product = isNoCappn
-    ? { eyebrow: "No Cappn · Agency Access", signin: "Sign in to your agency workspace.", signup: "Agency invitation required.", description: "Use the exact email address that received your No Cappn Agency Owner invitation. Agency access does not require a client trial or ResoFit membership.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
+    ? { eyebrow: "No Cappn · Agency Access", signin: "Sign in to your agency workspace.", signup: "Create your No Cappn Agency Owner account.", description: "Create your No Cappn account and verify your email. Agency Owner access is provisioned after email verification. Account registration does not start the seven-day trial or charge your card.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
     : isEnterprise
       ? { eyebrow: "ResoFlex Enterprise", signin: "Operator sign in.", signup: "Request operator access.", description: "Secure access for authorized ResoFlex Enterprise operators.", reset: "Reset your ResoFlex operator password.", home: "Return to ResoFlex" }
       : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" && !isNoCappn ? "signup" : "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -47,12 +47,16 @@ function LoginPage() {
 
   useEffect(() => {
     if (!isNoCappn) return;
-    document.title = "No Cappn — Client Access";
-    document.querySelector('meta[name="description"]')?.setAttribute("content", "Secure client access for No Cappn agency onboarding and creator campaigns.");
-    document.querySelector('meta[property="og:title"]')?.setAttribute("content", "No Cappn — Client Access");
-    document.querySelector('meta[property="og:description"]')?.setAttribute("content", "Secure client access for No Cappn agency onboarding and creator campaigns.");
+    const title = mode === "signup" ? "No Cappn — Agency Owner Registration" : "No Cappn — Agency Access";
+    const description = mode === "signup"
+      ? "Create a No Cappn Agency Owner account. Email verification is required. Registration does not start the seven-day trial."
+      : "Secure sign-in for the No Cappn agency workspace.";
+    document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", title);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
     document.querySelector('meta[property="og:site_name"]')?.setAttribute("content", "No Cappn");
-  }, [isNoCappn]);
+  }, [isNoCappn, mode]);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -117,7 +121,9 @@ function LoginPage() {
           },
         });
         if (error) throw error;
-        setNotice("Account request received. Check your email to confirm your account.");
+        setNotice(isNoCappn
+          ? "Account registration received. Check your inbox and verify your email. Registration does not start your seven-day trial or charge your card."
+          : "Account request received. Check your email to confirm your account.");
         setPassword("");
         setConfirmPassword("");
       } else {
@@ -245,7 +251,7 @@ function LoginPage() {
               disabled={busy}
               className="w-full px-4 py-3 rounded-sm bg-gold-gradient text-[var(--ink)] font-semibold text-sm disabled:opacity-60"
             >
-              {busy ? "Please wait…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : isEnterprise ? "Request operator account" : "Create account"}
+              {busy ? "Please wait…" : mode === "recover" ? "Send reset link" : mode === "update" ? "Update password" : mode === "signin" ? "Sign in" : isNoCappn ? "Create Agency Owner account" : isEnterprise ? "Request operator account" : "Create account"}
             </button>
           </form>
           {mode === "signin" && (
@@ -258,13 +264,15 @@ function LoginPage() {
               Back to sign in
             </button>
           )}
-          {!isNoCappn && (mode === "signin" || mode === "signup") && (
+          {(mode === "signin" || mode === "signup") && (
             <button
               type="button"
               onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
               className="w-full text-xs text-muted-foreground hover:text-gold"
             >
-              {mode === "signin" ? (isEnterprise ? "Need operator access? Request an account" : "Need an account? Create one") : "Have an account? Sign in"}
+              {mode === "signin"
+                ? (isNoCappn ? "New to No Cappn? Create an Agency Owner account" : isEnterprise ? "Need operator access? Request an account" : "Need an account? Create one")
+                : "Already registered? Sign in"}
             </button>
           )}
         </div>

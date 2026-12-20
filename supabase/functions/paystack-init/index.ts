@@ -30,6 +30,13 @@ async function noCappnDecrypt(ciphertext:string,iv:string,admin:any){
  return new TextDecoder().decode(clear);
 }
 
+async function noCappnTrialLaunchReady(admin:any){
+ const {data:gate,error}=await admin.from("no_cappn_launch_readiness")
+  .select("status,trial_activation_enabled").eq("id",true).maybeSingle();
+ if(error)throw error;
+ return gate?.status==="verified"&&gate?.trial_activation_enabled===true;
+}
+
 async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:any){
  if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
  const action=String(body?.no_cappn_action??"");
@@ -79,6 +86,9 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
   return json(200,{ok:true,cancellation_status:"non_renewing",message:"Paystack accepted the cancellation request. The next recurring debit is disabled."});
  }
  if(action==="authorize"){
+  if(!(await noCappnTrialLaunchReady(admin))){
+   return json(423,{error:"no_cappn_launch_not_ready",message:"No Cappn enrollment and trial activation are paused until all agreed launch features and integrations pass production verification."});
+  }
   const reference=String(body?.reference??"").trim();
   if(!/^NC-[A-Z0-9-]{12,80}$/.test(reference)||body?.recurring_consent!==true)return json(400,{error:"explicit_recurring_consent_and_checkout_reference_required"});
   const {data:checkout,error:lookupError}=await admin.from("no_cappn_billing_checkouts").select("reference,auth_user_id,email,amount_ngn,paystack_plan_code,status,expires_at").eq("reference",reference).eq("auth_user_id",authUserId).maybeSingle();
