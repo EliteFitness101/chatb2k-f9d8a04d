@@ -29,13 +29,13 @@ function LoginPage() {
   const isNoCappn = redirect.startsWith("/agency/no-cappn") || redirect.startsWith("/admin/no-cappn") || redirect.startsWith("/demo/no-cappn");
   const isEnterprise = !isNoCappn && (redirect === "/admin" || redirect.startsWith("/admin/"));
   const product = isNoCappn
-    ? { eyebrow: "No Cappn · Client Access", signin: "Welcome to your No Cappn workspace.", signup: "Start your seven-day pilot.", description: "Create a secure No Cappn client account to onboard your agency and manage creator campaigns.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
+    ? { eyebrow: "No Cappn · Agency Access", signin: "Sign in to your agency workspace.", signup: "Agency invitation required.", description: "Use the exact email address that received your No Cappn Agency Owner invitation. Agency access does not require a client trial or ResoFit membership.", reset: "Reset your No Cappn account password.", home: "Return to No Cappn" }
     : isEnterprise
       ? { eyebrow: "ResoFlex Enterprise", signin: "Operator sign in.", signup: "Request operator access.", description: "Secure access for authorized ResoFlex Enterprise operators.", reset: "Reset your ResoFlex operator password.", home: "Return to ResoFlex" }
       : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" ? "signup" : "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" && !isNoCappn ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -258,7 +258,7 @@ function LoginPage() {
               Back to sign in
             </button>
           )}
-          {(mode === "signin" || mode === "signup") && (
+          {!isNoCappn && (mode === "signin" || mode === "signup") && (
             <button
               type="button"
               onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
