@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  acceptNoCappnAgencyInvite,
   attachNoCappnHighlight,
   createNoCappnCampaign,
   getNoCappnAgencyWorkspace,
@@ -322,6 +323,7 @@ function NoCappnAgencyWorkspace() {
   const { user, signOut, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const getWorkspace = useServerFn(getNoCappnAgencyWorkspace);
+  const acceptInvite = useServerFn(acceptNoCappnAgencyInvite);
   const createCampaign = useServerFn(createNoCappnCampaign);
   const attachHighlight = useServerFn(attachNoCappnHighlight);
   const saveCreative = useServerFn(saveNoCappnCampaignCreative);
@@ -352,6 +354,26 @@ function NoCappnAgencyWorkspace() {
     if (authorizationReturn) toast.message("Paystack returned your card-verification result. No Cappn is checking the authorization and refund before activating your seven-day trial.");
     if (status || authorizationReturn) window.history.replaceState(null, "", window.location.pathname);
   }, []);
+
+  useEffect(() => {
+    if (!user?.id || !user.email_confirmed_at) return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get("agency_invite");
+    if (!inviteToken) return;
+    params.delete("agency_invite");
+    const remaining = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (remaining ? `?${remaining}` : ""));
+    void acceptInvite({ data: { token: inviteToken } }).then(async (result) => {
+      if (!result.ok) {
+        toast.error(result.error || "No Cappn invitation could not be accepted.");
+        return;
+      }
+      toast.success("No Cappn Agency Owner invitation accepted.");
+      await queryClient.invalidateQueries({ queryKey: ["no-cappn-agency-workspace"] });
+    }).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "No Cappn invitation could not be accepted.");
+    });
+  }, [user?.id, user?.email_confirmed_at, acceptInvite, queryClient]);
 
   const workspace = data as Workspace | undefined;
   const agencies = workspace?.ok ? workspace.agencies : [];
@@ -820,7 +842,12 @@ function NoCappnAgencyWorkspace() {
       </section>
 
       {!agencies.length ? (
-        <NoCappnEnrollmentPanel email={user.email ?? ""} emailVerified={Boolean(user.email_confirmed_at)} />
+        <section className="mx-auto max-w-3xl rounded-2xl border border-[#dfc2c8] bg-white p-7 text-[#382a30] shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#a66e7d]">No Cappn · Secure agency access</p>
+          <h1 className="mt-3 text-2xl font-semibold">Agency access is not assigned yet.</h1>
+          <p className="mt-3 text-sm leading-6 text-[#76656b]">You are signed in as {user.email ?? "your account"}, but this account does not have an active No Cappn agency membership. If you were invited, open the invitation email and use its secure acceptance link while signed in with the invited email address. No fitness membership or paid trial is required for agency-owner access.</p>
+          <a href="https://t.me/ChatB2K_bot" className="mt-5 inline-flex rounded-full bg-[linear-gradient(115deg,#c38b91,#e4c0b4,#b77d88)] px-6 py-3 text-sm font-semibold text-[#35232a]">Contact No Cappn support</a>
+        </section>
       ) : (
         <>
           <section id="register" className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
