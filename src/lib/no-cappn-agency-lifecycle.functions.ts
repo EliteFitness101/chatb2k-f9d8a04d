@@ -49,8 +49,9 @@ export const acceptNoCappnAgencyInvite = createServerFn({ method: "POST" }).midd
 .handler(async ({data,context}) => {
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server"), admin=supabaseAdmin as any;
   const {data:user,error:userError}=await admin.auth.admin.getUserById(context.userId);
-  const email=String(user?.user?.email??"").trim().toLowerCase();
-  if(userError||!email||!user.user.email_confirmed_at) return denied;
+  const authUser = user?.user;
+  const email=String(authUser?.email??"").trim().toLowerCase();
+  if(userError||!authUser||!email||!authUser.email_confirmed_at) return denied;
   const {data:agencyId,error}=await admin.rpc("accept_no_cappn_agency_invite",{p_token_hash:await hashToken(data.token),p_user_id:context.userId,p_email:email});
   if(error) return {ok:false as const,error:"Invitation is invalid, expired, already used, or belongs to another email."};
   return {ok:true as const,agencyId};
