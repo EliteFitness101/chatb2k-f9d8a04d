@@ -461,8 +461,17 @@ function NoCappnAgencyWorkspace() {
     }
   }
 
-  if (authLoading) return <main className="min-h-screen bg-[#080808] p-8 text-sm text-white/60">Loading No Cappn…</main>;
-  if (!user) return <NoCappnPublicClientExperience />;
+  if (authLoading) return <main className="min-h-screen bg-[#080808] p-8 text-sm text-white/60">Loading No Cappn agency access…</main>;
+  if (!user) return (
+    <main className="min-h-screen bg-[linear-gradient(180deg,#fffdfb,#fff7f3)] px-5 py-16 text-[#382a30]">
+      <section className="mx-auto max-w-xl rounded-3xl border border-[#dfc2c8] bg-white p-8 shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#a66e7d]">No Cappn · Secure Agency Access</p>
+        <h1 className="mt-4 text-3xl font-semibold">Your agency workspace invitation</h1>
+        <p className="mt-4 text-sm leading-7 text-[#76656b]">This is the private No Cappn agency workspace. Sign in using the exact email address that received your Agency Owner invitation. If you have not received an invitation, contact the No Cappn team. Agency access does not require a ResoFit membership, paid subscription or client trial.</p>
+        <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-7 inline-flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(115deg,#c38b91,#e4c0b4,#b77d88)] px-7 py-3 text-sm font-semibold text-[#35232a]">Sign in to No Cappn</a>
+      </section>
+    </main>
+  );
   if (isLoading) return <main className="mx-auto max-w-6xl p-6 text-sm text-muted-foreground">Loading agency workspace…</main>;
   if (error || !data || !data.ok) return <main className="mx-auto max-w-6xl p-6"><h1 className="text-2xl font-display">No Cappn Agency Workspace</h1><p className="mt-3 text-sm text-muted-foreground">{(data as any)?.error ?? "The workspace could not be loaded."}</p><a href="https://t.me/ChatB2K_bot" className="mt-5 inline-flex rounded-full border border-gold/30 px-5 py-3 text-sm text-gold">Contact No Cappn support</a></main>;
 
