@@ -9,7 +9,7 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s) => z.object({ redirect: z.string().optional(), signup: z.enum(["1"]).optional() }).parse(s),
+  validateSearch: (s) => z.object({ redirect: z.string().optional(), signup: z.union([z.literal("1"), z.literal(1)]).optional() }).parse(s),
   head: () => ({
     meta: [
       { title: "Secure Account Access" },
@@ -35,7 +35,7 @@ function LoginPage() {
       : { eyebrow: "ResoFit Membership", signin: "Welcome back.", signup: "Join the Sanctuary.", description: "Track XP, log weight, climb the leaderboard.", reset: "Reset your ResoFit account password.", home: "Back home" };
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" ? "signup" : "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "recover" | "update">(signupIntent === "1" || signupIntent === 1 ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
