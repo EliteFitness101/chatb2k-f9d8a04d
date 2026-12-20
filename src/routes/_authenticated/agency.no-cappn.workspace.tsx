@@ -6,12 +6,12 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  acceptNoCappnAgencyInvite,
   attachNoCappnHighlight,
   createNoCappnCampaign,
   getNoCappnAgencyWorkspace,
   saveNoCappnCampaignCreative,
 } from "@/lib/no-cappn-agency.functions";
+import { acceptNoCappnAgencyInvite } from "@/lib/no-cappn-agency-lifecycle.functions";
 import { AgencyLifecyclePanel } from "@/components/no-cappn/AgencyLifecyclePanel";
 import { NoCappnAgencyPerformancePanel } from "@/components/no-cappn/NoCappnPerformancePanel";
 import { NoCappnMediaShowcase } from "@/components/no-cappn/NoCappnMediaShowcase";
