@@ -19,7 +19,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
   const acceptInvite = useServerFn(acceptNoCappnAgencyInvite);
   const submitCampaign = useServerFn(submitNoCappnCampaign);
   const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"manager" | "staff">("staff");
+  const [inviteRole, setInviteRole] = useState<"owner" | "manager" | "staff">("staff");
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -109,7 +109,7 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
       if (!result.ok) throw new Error(result.error);
       setUrl(result.inviteUrl);
       setEmail("");
-      toast.success("Single-use invitation created. Share it with the invited email account.");
+      toast.success(result.emailSent ? "No Cappn Agency Owner invitation email sent." : "Single-use invitation created. Share it with the invited email account.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Invite failed.");
     } finally {
@@ -154,8 +154,8 @@ export function AgencyLifecyclePanel({ agency, role, campaigns, assets }: {
         {canManage ? (
           <form onSubmit={issue} className="mt-3 space-y-2">
             <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Team member email" className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm" />
-            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "manager" | "staff")} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
-              <option value="staff">Staff</option>{canInviteManager && <option value="manager">Manager</option>}
+            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as "owner" | "manager" | "staff")} className="w-full rounded-md border border-[var(--glass-border)] bg-background px-3 py-2 text-sm">
+              <option value="staff">Staff</option>{canInviteManager && <><option value="manager">Manager</option><option value="owner">Agency Owner</option></>}
             </select>
             <button disabled={busy} className="rounded-full bg-gold px-4 py-2 text-xs font-semibold text-black disabled:opacity-50">{busy ? "Working…" : "Create 7-day invitation"}</button>
           </form>
