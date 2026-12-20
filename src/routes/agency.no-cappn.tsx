@@ -99,7 +99,10 @@ function NoCappnPublic() {
     <main className="min-h-screen bg-[radial-gradient(ellipse_at_85%_0%,rgba(220,180,164,.25),transparent_38%),linear-gradient(180deg,#fffdfb,#fff7f3_58%,#ffffff)] text-[#352925]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
         <a href="#top" className="text-sm font-extrabold tracking-[.22em]">NO CAPPN</a>
-        <span className="rounded-full border border-[#d9b7a8] bg-white/80 px-4 py-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#875f53]">Creator Growth Studio</span>
+        <div className="flex items-center gap-3">
+          <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-10 items-center justify-center rounded-full bg-[linear-gradient(120deg,#d9b39e,#b8796f)] px-4 py-2 text-xs font-bold text-white">Agency Owner Registration</a>
+          <span className="hidden rounded-full border border-[#d9b7a8] bg-white/80 px-4 py-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[#875f53] sm:inline-flex">Creator Growth Studio</span>
+        </div>
       </header>
       <section id="top" className="mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-8 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:items-center lg:py-16">
         <div>
@@ -108,6 +111,7 @@ function NoCappnPublic() {
           <p className="mt-5 max-w-xl text-base leading-7 text-[#76645e]">Explore creator growth, BIGO Live opportunities, media production, campaign services and agency solutions. ChatB2K can help you evaluate services, prepare a brief, discuss the right next step, and connect with support.</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <a href="#concierge" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[linear-gradient(120deg,#d9b39e,#b8796f)] px-6 text-sm font-bold text-white shadow-lg shadow-[#bd8b7b]/20">Talk to No Cappn <ArrowUpRight size={16}/></a>
+            <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#d7b6a8] bg-white px-6 text-sm font-semibold text-[#765449]">Create Agency Owner account <ArrowUpRight size={15}/></a>
             <a href="https://slink.bigovideo.tv/YZXtkE?new_source=5" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-full border border-[#d7b6a8] bg-white px-6 text-sm font-semibold text-[#765449]">Official BIGO invite <ArrowUpRight size={15}/></a>
           </div>
           <div className="mt-8 flex items-start gap-3 text-sm leading-6 text-[#806e67]"><ShieldCheck className="mt-0.5 shrink-0 text-[#a66e61]" size={18}/><p>No income or recruitment outcome is guaranteed. BIGO account acceptance and host verification must be confirmed through BIGO or an authorized operator.</p></div>
