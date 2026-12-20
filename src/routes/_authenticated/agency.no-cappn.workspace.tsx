@@ -468,7 +468,10 @@ function NoCappnAgencyWorkspace() {
         <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#a66e7d]">No Cappn · Secure Agency Access</p>
         <h1 className="mt-4 text-3xl font-semibold">Your agency workspace invitation</h1>
         <p className="mt-4 text-sm leading-7 text-[#76656b]">This is the private No Cappn agency workspace. Sign in using the exact email address that received your Agency Owner invitation. If you have not received an invitation, contact the No Cappn team. Agency access does not require a ResoFit membership, paid subscription or client trial.</p>
-        <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="mt-7 inline-flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(115deg,#c38b91,#e4c0b4,#b77d88)] px-7 py-3 text-sm font-semibold text-[#35232a]">Sign in to No Cappn</a>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <a href="/login?redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[linear-gradient(115deg,#c38b91,#e4c0b4,#b77d88)] px-7 py-3 text-sm font-semibold text-[#35232a]">Sign in to No Cappn</a>
+          <a href="/login?signup=1&redirect=%2Fagency%2Fno-cappn%2Fworkspace" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#c38b91] px-7 py-3 text-sm font-semibold text-[#76545e]">Create Agency Owner account</a>
+        </div>
       </section>
     </main>
   );
