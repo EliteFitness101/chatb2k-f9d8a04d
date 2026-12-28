@@ -2,6 +2,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { AdminPermission, AdminRole } from "@/lib/rbac";
 
+const ADMIN_PERMISSIONS: readonly AdminPermission[] = [
+  "orders.read",
+  "orders.write",
+  "payments.read",
+  "payments.manage",
+  "inventory.read",
+  "inventory.manage",
+  "customers.read",
+  "customers.manage",
+  "analytics.read",
+  "audit.read",
+  "hub.manage",
+  "catalog.manage",
+  "content.manage",
+];
+
 /**
  * Capability check for the command center. Runs as the calling user so the
  * database (not the client) decides what the operator may see.
@@ -34,17 +50,16 @@ export async function loadCapabilities(
   const roles = (assignRes.data ?? []).map((r) => r.role as AdminRole);
   const legacyAdmin = Boolean(legacyRes.data);
 
-  let permissions: AdminPermission[] = [];
-  if (roles.length > 0) {
-    const { data } = await supabase
-      .from("admin_role_permissions")
-      .select("permission, role")
-      .in("role", roles);
-    permissions = [...new Set((data ?? []).map((p) => p.permission as AdminPermission))];
-  }
-  if (legacyAdmin) {
-    const { data } = await supabase.from("admin_role_permissions").select("permission");
-    permissions = [...new Set((data ?? []).map((p) => p.permission as AdminPermission))];
-  }
+  // Resolve the effective permission set through the same database authority
+  // used by protected operations. This includes active global workspace admins
+  // without weakening the role/permission mapping for other operators.
+  const checks = await Promise.all(
+    ADMIN_PERMISSIONS.map(async (permission) => ({
+      permission,
+      allowed: await hasPermission(supabase, userId, permission),
+    })),
+  );
+  const permissions = checks.filter((check) => check.allowed).map((check) => check.permission);
+
   return { roles, permissions, legacyAdmin };
 }
