@@ -77,6 +77,7 @@ const isVideo=(u:string)=>/^https?:\/\//i.test(u)&&/(?:\.mp4(?:$|[?#])|\.mov(?:$
 const isImage=(u:string)=>/^https?:\/\//i.test(u)&&/(?:\.jpg(?:$|[?#])|\.jpeg(?:$|[?#])|\.png(?:$|[?#])|\.webp(?:$|[?#])|\.heic(?:$|[?#]))/i.test(u);
 function platformQa(item:any,platform:string){const qaPlatform=platform==="tiktok_recruit"?"tiktok":platform; const q=item?.metadata?.platform_qa?.[qaPlatform];if(q&&q.status&&q.status!=="pass")return {ok:false,reason:String(q.reason||"platform QA not passed")};return {ok:true};}
 Deno.serve(async req=>{if(req.method!=="POST")return Response.json({error:"POST required"},{status:405});if(!(await authorized(req)))return Response.json({error:"Unauthorized"},{status:401});const b=await req.json().catch(()=>({}));if(b?.diagnostic===true){try{const account=await gql(`query{account{organizations{id name}}}`,{});const orgs=Array.isArray(account?.account?.organizations)?account.account.organizations:[];const {data:settings}=await supabase.from("content_automation_settings").select("organization_id").eq("id",true).single();const {data:route}=await supabase.from("chatb2k_provider_routes").select("config").eq("service_type","social_distribution").eq("provider","Buffer").eq("status","active").maybeSingle();const configured=String(route?.config?.organization_id||settings?.organization_id||"").trim();const match=orgs.find((o:any)=>String(o.id)===configured);const accessible:any[]=[];for(const o of orgs){const c=await gql(`query($organizationId:OrganizationId!){channels(input:{organizationId:$organizationId}){id name displayName service type hasActiveMemberDevice isQueuePaused isDisconnected isLocked}}`,{organizationId:o.id});accessible.push({organization_id:o.id,organization_name:o.name,channels:Array.isArray(c?.channels)?c.channels:[]});}return Response.json({ok:true,credential_source:"XBANG_BUFFER_API_KEY prioritized by get_buffer_access_token",configured_organization_id:configured,configured_org_accessible:!!match,accessible_organizations:accessible,source:"buffer-live-xbang-discovery"});}catch(e){return Response.json({ok:false,error:e instanceof Error?e.message:String(e)},{status:502})}}let credentialSource="unknown";try{const {data:item,error}=await supabase.from("content_queue").select("*").eq("id",b.id).eq("status","approved").single();if(error)throw error;if(!item)return Response.json({ok:true,message:"Queue item not approved"});const platform=String(item.platform||item.platforms?.[0]||"").trim();if(!platform)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"platform_missing"});const {data:settings,error:settingsError}=await supabase.from("content_automation_settings").select("paused,scheduler_enabled").eq("id",true).single();if(settingsError)throw settingsError;if(settings?.paused||settings?.scheduler_enabled===false)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:settings?.paused?"automation_paused":"scheduler_disabled"});const qa=platformQa(item,platform);if(!qa.ok)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:qa.reason});const isBigoHighlight=String(item.campaign_key||"")==="live_stream_highlights"||String(item.metadata?.source_type||"").toLowerCase()==="bigo_live"||String(item.metadata?.campaign||"")==="live_stream_highlights";
+let assetId="";let asset:any=null;let assetEvidence:any={};
 if(isBigoHighlight){
  const evidence=item.metadata?.rights_evidence&&typeof item.metadata.rights_evidence==="object"?item.metadata.rights_evidence:{};const eligibility=item.metadata?.publication_eligibility&&typeof item.metadata.publication_eligibility==="object"?item.metadata.publication_eligibility:{};
  const registryVerifiedHost=item.metadata?.bigo_verified_host_id===true||(eligibility.verified_host===true&&eligibility.rights_allowlisted===true&&evidence.verified_registry===true&&evidence.allowlist_member===true);
@@ -86,11 +87,12 @@ if(isBigoHighlight){
  const originalityVerified=item.metadata?.originality_verified===true||(evidence.verified_registry===true&&evidence.ownership_verified===true&&evidence.independent_rights_verified===true);
  const independentlyVerified=rightsVerified&&originalityVerified;
  if(!independentlyVerified)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"rights_or_originality_not_independently_verified"});
- const assetId=String(item.metadata?.content_asset_id||"").trim();
+ assetId=String(item.metadata?.content_asset_id||"").trim();
  if(!assetId) return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"content_asset_registry_reference_missing"});
- const {data:asset,error:assetError}=await supabase.from("content_asset_registry").select("canonical_url,duration_seconds,youtube_made_for_kids,rights_status,commercial_status,qa_status,origin_review_status,rights_evidence,publish_blockers,intelligence,platform_qa,cover_qa").eq("id",assetId).maybeSingle();
+ const {data:assetRow,error:assetError}=await supabase.from("content_asset_registry").select("canonical_url,duration_seconds,youtube_made_for_kids,rights_status,commercial_status,qa_status,origin_review_status,rights_evidence,publish_blockers,intelligence,platform_qa,cover_qa").eq("id",assetId).maybeSingle();
  if(assetError) throw assetError;
- const assetEvidence=asset?.rights_evidence&&typeof asset.rights_evidence==="object"?asset.rights_evidence:{};const assetEligibility=asset?.intelligence?.publication_eligibility||{};const assetAttested=asset?.rights_status==="attested"&&assetEvidence.status==="user_attested"&&typeof assetEvidence.statement==="string"&&assetEvidence.statement.trim().length>0&&Boolean(assetEvidence.attested_at)&&assetEvidence.allowlist_member===true&&assetEvidence.source_registry_active===true&&assetEvidence.source_registry_capture_enabled===true&&assetEvidence.ownership_verified===false&&assetEvidence.independent_rights_verified===false&&assetEligibility.eligible===true&&assetEligibility.verified_host===true&&assetEligibility.rights_allowlisted===true&&assetEligibility.source_registry_active===true&&assetEligibility.source_capture_enabled===true&&assetEligibility.source_identity_matches===true&&assetEligibility.technical_qa_passed===true&&assetEligibility.commercial_republication_attested===true;const assetIndependentlyVerified=asset?.rights_status==="verified"&&assetEvidence.rights_verified===true&&assetEvidence.verified_registry===true&&assetEvidence.ownership_verified===true&&assetEvidence.independent_rights_verified===true;if(!asset||!assetIndependentlyVerified||asset.commercial_status!=="authorized"||asset.qa_status!=="approved"||asset.origin_review_status!=="approved"||!asset.rights_evidence||Object.keys(asset.rights_evidence).length===0||(Array.isArray(asset.publish_blockers)&&asset.publish_blockers.length>0)) return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"content_asset_registry_rights_origin_or_qa_not_approved"});
+ asset=assetRow;
+ assetEvidence=asset?.rights_evidence&&typeof asset.rights_evidence==="object"?asset.rights_evidence:{};const assetEligibility=asset?.intelligence?.publication_eligibility||{};const assetAttested=asset?.rights_status==="attested"&&assetEvidence.status==="user_attested"&&typeof assetEvidence.statement==="string"&&assetEvidence.statement.trim().length>0&&Boolean(assetEvidence.attested_at)&&assetEvidence.allowlist_member===true&&assetEvidence.source_registry_active===true&&assetEvidence.source_registry_capture_enabled===true&&assetEvidence.ownership_verified===false&&assetEvidence.independent_rights_verified===false&&assetEligibility.eligible===true&&assetEligibility.verified_host===true&&assetEligibility.rights_allowlisted===true&&assetEligibility.source_registry_active===true&&assetEligibility.source_capture_enabled===true&&assetEligibility.source_identity_matches===true&&assetEligibility.technical_qa_passed===true&&assetEligibility.commercial_republication_attested===true;const assetIndependentlyVerified=asset?.rights_status==="verified"&&assetEvidence.rights_verified===true&&assetEvidence.verified_registry===true&&assetEvidence.ownership_verified===true&&assetEvidence.independent_rights_verified===true;if(!asset||!assetIndependentlyVerified||asset.commercial_status!=="authorized"||asset.qa_status!=="approved"||asset.origin_review_status!=="approved"||!asset.rights_evidence||Object.keys(asset.rights_evidence).length===0||(Array.isArray(asset.publish_blockers)&&asset.publish_blockers.length>0)) return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"content_asset_registry_rights_origin_or_qa_not_approved"});
 }// Persist Telegram fan-out independently of Buffer discovery/submission. Delivery remains owned by the existing social-publisher schedule.
 const telegramFanout:any[]=[];
 const telegramFanoutErrors:any[]=[];
@@ -184,7 +186,58 @@ if(isBigoHighlight){
  const {data:source,error:sourceError}=await supabase.from("bigo_sources").select("active,capture_enabled,metadata").eq("bigo_id",hostId).maybeSingle();
  const sourceMeta=source?.metadata&&typeof source.metadata==="object"?source.metadata:{};
  if(sourceError||!source||source.active!==true||source.capture_enabled!==true||sourceMeta.verified_registry!==true||sourceMeta.bigo_verified_host!==true||sourceMeta.rights_independently_verified!==true||sourceMeta.ownership_verified!==true||sourceMeta.publish_rights!==true||eligibility.eligible!==true||eligibility.verified_host!==true||eligibility.rights_allowlisted!==true||eligibility.source_registry_active!==true||eligibility.source_capture_enabled!==true||eligibility.source_identity_matches!==true||eligibility.technical_qa_passed!==true)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"verified_active_host_or_publication_eligibility_gate_failed",telegram_fanout:telegramFanout,telegram_fanout_errors:telegramFanoutErrors});
- const {data:agency,error:agencyError}=await supabase.from("no_cappn_agencies").select("id").eq("slug","no-cappn").eq("status","active").maybeSingle();
+ if(isBigoHighlight){
+ credentialSource=await bufferCredentialSource();
+ const resolved=await resolveChannel(platform,item);
+ if(!resolved.channel)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:resolved.reason,organization_id:resolved.organizationId,credential_source:credentialSource,telegram_fanout:telegramFanout,telegram_fanout_errors:telegramFanoutErrors});
+ const channel=resolved.channel;
+ const assetId=String(item.metadata?.content_asset_id||"").trim();
+ const hostId=String(item.metadata?.host_id||"").trim();
+ const idempotencyKey="bigo:"+item.id+":"+platform;
+ const {data:prior,error:priorError}=await supabase.from("buffer_publications").select("id,status,buffer_post_id").eq("idempotency_key",idempotencyKey).maybeSingle();
+ if(priorError)throw priorError;
+ if(prior&&["scheduled","sent","published","processing"].includes(prior.status))return Response.json({ok:true,queue_id:item.id,platform,status:"duplicate",buffer_post_id:prior.buffer_post_id||null,telegram_fanout:telegramFanout});
+ const {data:assetForPublish,error:assetForPublishError}=await supabase.from("content_asset_registry").select("canonical_url,duration_seconds,youtube_made_for_kids,rights_status,commercial_status,qa_status,origin_review_status,rights_evidence,publish_blockers,intelligence,platform_qa,cover_qa").eq("id",assetId).maybeSingle();
+ if(assetForPublishError)throw assetForPublishError;
+ if(!assetForPublish)throw Error("content_asset_registry_reference_missing");
+ const {data:publication,error:publicationError}=await supabase.from("buffer_publications").upsert({
+  content_id:assetId,channel_id:String(channel.id),platform,idempotency_key:idempotencyKey,status:"processing",
+  connection_id:null,organization_id:resolved.organizationId,asset_registry_id:assetId,client_key:null,
+  host_id:hostId,target_handle:String(channel.displayName||channel.name||""),
+  rights_snapshot:{rights_status:assetForPublish.rights_status,commercial_status:assetForPublish.commercial_status,rights_evidence:assetForPublish.rights_evidence,publication_eligibility:eligibility},
+  qa_snapshot:{qa_status:assetForPublish.qa_status,origin_review_status:assetForPublish.origin_review_status,platform_qa:assetForPublish.platform_qa,cover_qa:assetForPublish.cover_qa},
+  attempts:Number(prior?.status==="error"?1:0),updated_at:new Date().toISOString()
+ },{onConflict:"idempotency_key"}).select("id").single();
+ if(publicationError||!publication)throw publicationError||new Error("buffer_publication_ledger_write_failed");
+ const mediaUrl=String(item.asset_url||"").trim();
+ if(!isPublicMedia(mediaUrl))throw Error("Public allowlisted media URL required");
+ const text=sanitizePublicText(String(item.caption||item.text||item.title||""),item.metadata||{});
+ if(!text)throw Error("BIGO queue item has no publishable caption");
+ const input:any={channelId:String(channel.id),text,schedulingType:"automatic",mode:"addToQueue",source:"resofit-content-engine",aiAssisted:true};
+ if(platform==="google_business"){
+  input.metadata={google:{type:"whats_new",detailsWhatsNew:{button:"learn_more",link:String(item.destination||"https://www.resofit.fit")}}};
+  if(isVideo(mediaUrl))input.assets=[{video:{url:mediaUrl}}];else if(isImage(mediaUrl))input.assets=[{image:{url:mediaUrl}}];
+ }else if(isVideo(mediaUrl)){
+  input.assets=[{video:{url:mediaUrl,...((platform==="tiktok"||platform==="instagram")?{metadata:{thumbnailOffset:2000}}:{})}}];
+  if(platform==="youtube")input.metadata={youtube:{title:sanitizePublicText(String(item.title??text),item.metadata||{}),categoryId:"17",privacy:"public",madeForKids:false,notifySubscribers:true,embeddable:true,isAiGenerated:true}};
+  else if(platform==="tiktok"||platform==="tiktok_recruit")input.metadata={tiktok:{isAiGenerated:true}};
+  else if(platform==="instagram")input.metadata={instagram:{type:"reel",shouldShareToFeed:true,isAiGenerated:true}};
+ }else if(platform==="instagram"&&isImage(mediaUrl)){
+  input.assets=[{image:{url:mediaUrl}}];input.metadata={instagram:{type:"post",shouldShareToFeed:true,isAiGenerated:true}};
+ }else if(platform==="tiktok_recruit"&&isImage(mediaUrl))return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"tiktok_video_required"});
+ else throw Error(platform==="youtube"?"Queue item needs a public video URL":"Queue item needs public video or image media");
+ const mutation=`mutation CreatePost($input: CreatePostInput!){createPost(input:$input){... on PostActionSuccess{post{id dueAt status channelId}} ... on MutationError{message}}}`;
+ let result:any;
+ try{result=await gql(mutation,{input})}catch(e){await supabase.from("buffer_publications").update({status:"error",error_message:(e instanceof Error?e.message:String(e)).slice(0,500),updated_at:new Date().toISOString()}).eq("id",publication.id);throw e;}
+ const post=result?.createPost?.post;
+ if(!post?.id){const reason=typeof result?.createPost?.message==="string"?result.createPost.message:JSON.stringify(result?.createPost||result);await supabase.from("buffer_publications").update({status:"error",error_message:String(reason).slice(0,500),updated_at:new Date().toISOString()}).eq("id",publication.id);throw Error(reason);}
+ const {data:updatedQueue,error:queueUpdateError}=await supabase.from("content_queue").update({status:"scheduled",scheduled_at:post.dueAt||new Date().toISOString(),buffer_post_ids:{...(item.buffer_post_ids||{}),[platform]:post.id},error_message:null,updated_at:new Date().toISOString()}).eq("id",item.id).eq("status","approved").select("id,status,buffer_post_ids").single();
+ if(queueUpdateError||!updatedQueue)throw queueUpdateError||new Error("approved_queue_item_changed_before_schedule_commit");
+ await supabase.from("buffer_publications").update({status:"scheduled",buffer_post_id:post.id,scheduled_at:post.dueAt||new Date().toISOString(),response:{provider_status:post.status},error_message:null,updated_at:new Date().toISOString()}).eq("id",publication.id);
+ await supabase.from("content_publish_log").insert({queue_id:item.id,platform,channel_id:String(channel.id),provider:"buffer",credential_source:credentialSource,provider_post_id:post.id,status:"scheduled"});
+ return Response.json({ok:true,queue_id:item.id,platform,buffer_post_id:post.id,status:updatedQueue.status,dueAt:post.dueAt,credential_source:credentialSource,organization_id:resolved.organizationId,channel_id:String(channel.id),telegramFanout,telegramFanoutErrors});
+}
+const {data:agency,error:agencyError}=await supabase.from("no_cappn_agencies").select("id").eq("slug","no-cappn").eq("status","active").maybeSingle();
  if(agencyError||!agency)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"no_cappn_agency_not_found"});
  const {data:route,error:routeError}=await supabase.from("chatb2k_provider_routes").select("config").eq("service_type","social_distribution").eq("provider","Buffer").eq("status","active").maybeSingle();
  const organizationId=String(route?.config?.organization_id||"");
@@ -201,8 +254,8 @@ if(isBigoHighlight){
   content_id:assetId,channel_id:channel.channel_id,platform,idempotency_key:idempotencyKey,status:"processing",
   connection_id:connection.id,organization_id:organizationId,asset_registry_id:assetId,client_key:String(agency.id),
   host_id:hostId,target_handle:channel.handle||channel.name,
-  rights_snapshot:{rights_status:asset.rights_status,commercial_status:asset.commercial_status,rights_evidence:assetEvidence,publication_eligibility:eligibility},
-  qa_snapshot:{qa_status:asset.qa_status,origin_review_status:asset.origin_review_status,platform_qa:asset.platform_qa,cover_qa:asset.cover_qa},
+  rights_snapshot:{rights_status:assetForPublish.rights_status,commercial_status:assetForPublish.commercial_status,rights_evidence:assetForPublish.rights_evidence,publication_eligibility:eligibility},
+  qa_snapshot:{qa_status:assetForPublish.qa_status,origin_review_status:assetForPublish.origin_review_status,platform_qa:assetForPublish.platform_qa,cover_qa:assetForPublish.cover_qa},
   attempts:Number(prior?.status==="error"?1:0),updated_at:new Date().toISOString()
  },{onConflict:"idempotency_key"}).select("id").single();
  if(publicationError||!publication)throw publicationError||new Error("buffer_publication_ledger_write_failed");
