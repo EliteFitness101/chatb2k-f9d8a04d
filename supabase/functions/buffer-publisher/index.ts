@@ -95,7 +95,24 @@ if(isBigoHighlight){
  if(assetError) throw assetError;
  asset=assetData;
  assetEvidence=asset?.rights_evidence&&typeof asset.rights_evidence==="object"?asset.rights_evidence:{};const assetEligibility=asset?.intelligence?.publication_eligibility||{};const assetAttested=asset?.rights_status==="attested"&&assetEvidence.status==="user_attested"&&typeof assetEvidence.statement==="string"&&assetEvidence.statement.trim().length>0&&Boolean(assetEvidence.attested_at)&&assetEvidence.allowlist_member===true&&assetEvidence.source_registry_active===true&&assetEvidence.source_registry_capture_enabled===true&&assetEvidence.ownership_verified===false&&assetEvidence.independent_rights_verified===false&&assetEligibility.eligible===true&&assetEligibility.verified_host===true&&assetEligibility.rights_allowlisted===true&&assetEligibility.source_registry_active===true&&assetEligibility.source_capture_enabled===true&&assetEligibility.source_identity_matches===true&&assetEligibility.technical_qa_passed===true&&assetEligibility.commercial_republication_attested===true;const assetIndependentlyVerified=asset?.rights_status==="verified"&&assetEvidence.rights_verified===true&&assetEvidence.verified_registry===true&&assetEvidence.ownership_verified===true&&assetEvidence.independent_rights_verified===true;if(!asset||!assetIndependentlyVerified||asset.commercial_status!=="authorized"||asset.qa_status!=="approved"||asset.origin_review_status!=="approved"||!asset.rights_evidence||Object.keys(asset.rights_evidence).length===0||(Array.isArray(asset.publish_blockers)&&asset.publish_blockers.length>0)) return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"content_asset_registry_rights_origin_or_qa_not_approved"});
-}// Persist Telegram fan-out independently of Buffer discovery/submission. Delivery remains owned by the existing social-publisher schedule.
+}
+if(isBigoHighlight){
+ const hostId=String(item.metadata?.host_id||"");
+ const eligibility=item.metadata?.publication_eligibility&&typeof item.metadata.publication_eligibility==="object"?item.metadata.publication_eligibility:{};
+ const {data:source,error:sourceError}=await supabase.from("bigo_sources").select("id,bigo_id,active,capture_enabled,metadata").eq("bigo_id",hostId).maybeSingle();
+ const sourceMeta=source?.metadata&&typeof source.metadata==="object"?source.metadata:{};
+ if(sourceError||!source||source.active!==true||source.capture_enabled!==true||sourceMeta.verified_registry!==true||sourceMeta.bigo_verified_host!==true||sourceMeta.rights_independently_verified!==true||sourceMeta.ownership_verified!==true||sourceMeta.publish_rights!==true||eligibility.eligible!==true||eligibility.verified_host!==true||eligibility.rights_allowlisted!==true||eligibility.source_registry_active!==true||eligibility.source_capture_enabled!==true||eligibility.source_identity_matches!==true||eligibility.technical_qa_passed!==true)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"verified_active_host_or_publication_eligibility_gate_failed"});
+ const agencyId=String(item.metadata?.no_cappn_agency_id||"").trim();
+ const {data:agency,error:agencyError}=agencyId
+  ?await supabase.from("no_cappn_agencies").select("id").eq("id",agencyId).eq("status","active").maybeSingle()
+  :await supabase.from("no_cappn_agencies").select("id").eq("slug","no-cappn").eq("status","active").maybeSingle();
+ if(agencyError||!agency)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"no_cappn_agency_not_found"});
+ const {data:hostMapping,error:hostMappingError}=await supabase.from("no_cappn_agency_hosts").select("id,source_id").eq("agency_id",agency.id).eq("source_id",source.id).eq("status","verified").maybeSingle();
+ if(hostMappingError||!hostMapping)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"no_cappn_verified_host_mapping_required"});
+ const {data:agencyRights,error:agencyRightsError}=await supabase.from("no_cappn_agency_asset_archive_links").select("id").eq("agency_id",agency.id).eq("host_mapping_id",hostMapping.id).eq("source_id",source.id).eq("content_asset_id",assetId).eq("rights_review_status","approved").eq("publishing_blocked",false).maybeSingle();
+ if(agencyRightsError||!agencyRights)return Response.json({ok:true,queue_id:item.id,platform,status:"held",reason:"no_cappn_agency_asset_rights_clearance_required"});
+}
+// Persist Telegram fan-out independently of Buffer discovery/submission. Delivery remains owned by the existing social-publisher schedule.
 const telegramFanout:any[]=[];
 const telegramFanoutErrors:any[]=[];
 if(item?.metadata?.fanout_to_telegram===true){
