@@ -67,7 +67,7 @@ const RESOFIT_SALES_OFFERS = [
   { sku: "RF-SKU-013", title: "90-Day Metabolic Transformation", price: "₦9,999" },
   { sku: "RF-COACH-NUTRI-01M", title: "Nutrition Coaching — 1 Month", price: "₦4,000" },
 ] as const;
-function salesOfferKeyboard(offers = RESOFIT_SALES_OFFERS) {
+function salesOfferKeyboard(offers: readonly (typeof RESOFIT_SALES_OFFERS)[number][] = RESOFIT_SALES_OFFERS) {
   return { inline_keyboard: offers.map((offer) => [{
     text: offer.title + " · " + offer.price,
     url: "https://chatb2k.resofit.fit/paystack?sku=" + encodeURIComponent(offer.sku),
