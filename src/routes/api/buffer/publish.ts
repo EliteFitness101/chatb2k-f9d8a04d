@@ -66,7 +66,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
       .eq("id", campaign.host_mapping_id).eq("agency_id", approval.agency_id).eq("status", "verified").maybeSingle(),
     db.from("no_cappn_agency_asset_archive_links").select("id")
       .eq("agency_id", approval.agency_id).eq("host_mapping_id", campaign.host_mapping_id)
-      .eq("content_asset_id", campaignAsset.asset_id).eq("rights_review_status", "approved")
+      .eq("source_id", hostMapping.source_id).eq("content_asset_id", campaignAsset.asset_id).eq("rights_review_status", "approved")
       .eq("publishing_blocked", false).maybeSingle(),
   ]);
   if (hostMappingError || agencyRightsError || !hostMapping || !agencyRights)
