@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNoCappnAuth } from "@/lib/no-cappn-auth-middleware";
-import { hasNoCappnAgencyAssetClearance } from "@/lib/no-cappn-agency-rights.server";
 const denied = { ok: false as const, error: "Agency access is not authorized." };
 const hashToken = async (token: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -86,6 +85,7 @@ export const reviewNoCappnCampaign = createServerFn({method:"POST"}).middleware(
   const {data:campaign}=await admin.from("no_cappn_campaigns").select("id,agency_id,host_mapping_id,status").eq("id",data.campaignId).maybeSingle();
   if(!campaign||campaign.status!=="pending_review") return {ok:false as const,error:"Campaign is not awaiting review."};
   if(data.decision==="approved"){
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
     const [{data:host},{data:links}]=await Promise.all([
       admin.from("no_cappn_agency_hosts").select("id,source_id,status").eq("id",campaign.host_mapping_id).eq("agency_id",campaign.agency_id).eq("status","verified").maybeSingle(),
       admin.from("no_cappn_campaign_assets").select("asset_id,highlight_id").eq("campaign_id",campaign.id).eq("approval_status","approved")
