@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNoCappnAuth } from "@/lib/no-cappn-auth-middleware";
+import { hasNoCappnAgencyAssetClearance } from "@/lib/no-cappn-agency-rights.server";
 const denied = { ok: false as const, error: "Agency access is not authorized." };
 const hashToken = async (token: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -99,8 +100,15 @@ export const reviewNoCappnCampaign = createServerFn({method:"POST"}).middleware(
     ]);
     const hmap=new Map((highlights??[]).map((h:any)=>[h.id,h]));
     const eligible=new Set((assets??[]).filter((a:any)=>a.rights_status==="verified"&&a.commercial_status==="authorized"&&a.qa_status==="approved"&&String(a.canonical_url??"").startsWith("https://")).map((a:any)=>a.id));
-    const valid=links.some((x:any)=>{const h:any=hmap.get(x.highlight_id);return h?.host_id===source.bigo_id&&h?.content_asset_id===x.asset_id&&eligible.has(x.asset_id);});
-    if(!valid) return {ok:false as const,error:"No attached highlight currently passes host provenance, rights, commercial authorization and QA."};
+    const clearanceChecks = await Promise.all(links.map(async (x: any) => {
+      const h: any = hmap.get(x.highlight_id);
+      if (h?.host_id !== source.bigo_id || h?.content_asset_id !== x.asset_id || !eligible.has(x.asset_id)) return false;
+      return hasNoCappnAgencyAssetClearance(admin, {
+        agencyId: campaign.agency_id, hostMappingId: campaign.host_mapping_id, sourceId: host.source_id, assetId: x.asset_id,
+      });
+    }));
+    const valid = links.length > 0 && clearanceChecks.every(Boolean);
+    if(!valid) return {ok:false as const,error:"Campaign approval blocked: every attached asset needs current No Cappn per-asset rights clearance, verified host provenance, commercial authorization and QA."};
   }
   const {data:updated,error}=await admin.from("no_cappn_campaigns").update({status:data.decision,review_note:data.note??null,reviewed_by:context.userId,reviewed_at:new Date().toISOString()})
     .eq("id",campaign.id).eq("status","pending_review").select("id,status").maybeSingle();
