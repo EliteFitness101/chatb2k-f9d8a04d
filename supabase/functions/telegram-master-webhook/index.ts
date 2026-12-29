@@ -67,7 +67,7 @@ const RESOFIT_SALES_OFFERS = [
   { sku: "RF-SKU-013", title: "90-Day Metabolic Transformation", price: "₦9,999" },
   { sku: "RF-COACH-NUTRI-01M", title: "Nutrition Coaching — 1 Month", price: "₦4,000" },
 ] as const;
-function salesOfferKeyboard(offers = RESOFIT_SALES_OFFERS) {
+function salesOfferKeyboard(offers: readonly (typeof RESOFIT_SALES_OFFERS)[number][] = RESOFIT_SALES_OFFERS) {
   return { inline_keyboard: offers.map((offer) => [{
     text: offer.title + " · " + offer.price,
     url: "https://chatb2k.resofit.fit/paystack?sku=" + encodeURIComponent(offer.sku),
@@ -198,9 +198,23 @@ async function handleNoCappnApprovalRequest(req: Request) {
   if (membershipError) return json({ ok: false, error: "AGENCY_AUTHORIZATION_LOOKUP_FAILED" }, 500);
   if (!membership) return json({ ok: false, error: "AGENCY_OWNER_OR_ADMIN_REQUIRED" }, 403);
   const { data: campaign, error: campaignError } = await db.from("no_cappn_campaigns")
-    .select("id").eq("id", campaignAsset.campaign_id).eq("agency_id", campaignAsset.agency_id).maybeSingle();
+    .select("id,host_mapping_id").eq("id", campaignAsset.campaign_id).eq("agency_id", campaignAsset.agency_id).maybeSingle();
   if (campaignError || !campaign) return json({ ok: false, error: "CAMPAIGN_AGENCY_MISMATCH" }, 409);
   if (campaignAsset.approval_status !== "pending_review") return json({ ok: false, error: "ASSET_NOT_PENDING_REVIEW" }, 409);
+  const [{ data: hostMapping, error: hostMappingError }, { data: agencyRights, error: agencyRightsError }] = await Promise.all([
+    db.from("no_cappn_agency_hosts").select("id,source_id,status")
+      .eq("id", campaign.host_mapping_id).eq("agency_id", campaignAsset.agency_id).eq("status", "verified").maybeSingle(),
+    db.from("no_cappn_agency_asset_archive_links").select("id")
+      .eq("agency_id", campaignAsset.agency_id).eq("host_mapping_id", campaign.host_mapping_id)
+      .eq("content_asset_id", campaignAsset.asset_id).eq("rights_review_status", "approved")
+      .eq("publishing_blocked", false).maybeSingle(),
+  ]);
+  if (hostMappingError || agencyRightsError) return json({ ok: false, error: "AGENCY_RIGHTS_LOOKUP_FAILED" }, 500);
+  if (!hostMapping || !agencyRights) return json({ ok: false, error: "NO_CAPPN_AGENCY_ASSET_RIGHTS_CLEARANCE_REQUIRED" }, 409);
+  const { data: source, error: sourceError } = await db.from("bigo_sources")
+    .select("bigo_id,active,capture_enabled").eq("id", hostMapping.source_id).maybeSingle();
+  if (sourceError || !source?.active || !source?.capture_enabled)
+    return json({ ok: false, error: "VERIFIED_ACTIVE_AGENCY_HOST_REQUIRED" }, 409);
   const { data: rights, error: rightsError } = await db.from("content_asset_registry")
     .select("rights_status, commercial_status, qa_status, origin_review_status, publish_blockers")
     .eq("id", campaignAsset.asset_id).maybeSingle();
@@ -211,8 +225,9 @@ async function handleNoCappnApprovalRequest(req: Request) {
     return json({ ok: false, error: "ASSET_RIGHTS_OR_QA_GATE_NOT_PASSED" }, 409);
   }
   const { data: highlight, error: highlightError } = await db.from("resofit_live_highlights")
-    .select("title, caption, imagekit_url, original_url, content_asset_id").eq("id", campaignAsset.highlight_id).maybeSingle();
-  if (highlightError || !highlight || highlight.content_asset_id !== campaignAsset.asset_id) return json({ ok: false, error: "HIGHLIGHT_ASSET_MISMATCH" }, 409);
+    .select("title, caption, imagekit_url, original_url, content_asset_id, host_id").eq("id", campaignAsset.highlight_id).maybeSingle();
+  if (highlightError || !highlight || highlight.content_asset_id !== campaignAsset.asset_id || highlight.host_id !== source.bigo_id)
+    return json({ ok: false, error: "HIGHLIGHT_ASSET_OR_HOST_MISMATCH" }, 409);
   const preview = typeof highlight.imagekit_url === "string" && highlight.imagekit_url.startsWith("https://")
     ? highlight.imagekit_url
     : typeof highlight.original_url === "string" && highlight.original_url.startsWith("https://")
@@ -326,6 +341,7 @@ async function handleNoCappnApprovalCallback(callback: { id: string; data?: stri
     : result === "expired" ? "This approval request has expired."
     : result === "already_resolved" ? "This item has already been reviewed."
     : result === "message_mismatch" ? "This approval button is not valid for this message."
+    : result === "agency_rights_not_cleared" ? "This asset has not been cleared for No Cappn use."
     : "Approval request could not be validated.";
   await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: answer, show_alert: result !== "rejected" });
   return { status: result };

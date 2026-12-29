@@ -54,13 +54,27 @@ async function publishApprovedRequest(approvalRequestId: string) {
     return json({ ok: false, error: "APPROVED_CAMPAIGN_ASSET_REQUIRED" }, 409);
 
   const [{ data: campaign, error: campaignError }, { data: asset, error: assetError }] = await Promise.all([
-    db.from("no_cappn_campaigns").select("id,agency_id,name,primary_platform,creative_copy,hashtags,status")
+    db.from("no_cappn_campaigns").select("id,agency_id,host_mapping_id,name,primary_platform,creative_copy,hashtags,status")
       .eq("id", campaignAsset.campaign_id).eq("agency_id", approval.agency_id).maybeSingle(),
     db.from("content_asset_registry").select("id,source_provider,source_asset_id,canonical_url,mime_type,duration_seconds,rights_status,commercial_status,qa_status,origin_review_status,rights_evidence,publish_blockers,platform_qa,youtube_made_for_kids,cover_qa,alt_text,visual_summary")
       .eq("id", campaignAsset.asset_id).maybeSingle(),
   ]);
   if (campaignError || assetError || !campaign || !asset) return json({ ok: false, error: "CAMPAIGN_OR_ASSET_LOOKUP_FAILED" }, 500);
   if (campaign.status !== "approved") return json({ ok: false, error: "CAMPAIGN_APPROVAL_REQUIRED" }, 409);
+  const [{ data: hostMapping, error: hostMappingError }, { data: agencyRights, error: agencyRightsError }] = await Promise.all([
+    db.from("no_cappn_agency_hosts").select("id,source_id,status")
+      .eq("id", campaign.host_mapping_id).eq("agency_id", approval.agency_id).eq("status", "verified").maybeSingle(),
+    db.from("no_cappn_agency_asset_archive_links").select("id")
+      .eq("agency_id", approval.agency_id).eq("host_mapping_id", campaign.host_mapping_id)
+      .eq("source_id", hostMapping.source_id).eq("content_asset_id", campaignAsset.asset_id).eq("rights_review_status", "approved")
+      .eq("publishing_blocked", false).maybeSingle(),
+  ]);
+  if (hostMappingError || agencyRightsError || !hostMapping || !agencyRights)
+    return json({ ok: false, error: "NO_CAPPN_AGENCY_ASSET_RIGHTS_CLEARANCE_REQUIRED" }, 409);
+  const { data: source, error: sourceError } = await db.from("bigo_sources")
+    .select("bigo_id,active,capture_enabled").eq("id", hostMapping.source_id).maybeSingle();
+  if (sourceError || !source?.active || !source?.capture_enabled)
+    return json({ ok: false, error: "VERIFIED_ACTIVE_AGENCY_HOST_REQUIRED" }, 409);
   const platform = String(campaign.primary_platform || "").toLowerCase();
   if (!["tiktok", "youtube", "instagram", "facebook"].includes(platform)) return json({ ok: false, error: "SUPPORTED_CHANNEL_REQUIRED" }, 409);
 
@@ -83,7 +97,7 @@ async function publishApprovedRequest(approvalRequestId: string) {
     : { data: null };
   if (asset.source_provider === "bigo_live") {
     const eligibility = highlight?.metadata?.publication_eligibility ?? {};
-    if (eligibility.eligible !== true || eligibility.technical_qa_passed !== true ||
+    if (highlight?.host_id !== source.bigo_id || eligibility.eligible !== true || eligibility.technical_qa_passed !== true ||
         eligibility.rights_allowlisted !== true || eligibility.commercial_republication_authorized !== true)
       return json({ ok: false, error: "BIGO_HOST_AND_REPUBLICATION_ELIGIBILITY_REQUIRED" }, 409);
   }

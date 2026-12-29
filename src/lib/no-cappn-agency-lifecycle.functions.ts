@@ -85,6 +85,7 @@ export const reviewNoCappnCampaign = createServerFn({method:"POST"}).middleware(
   const {data:campaign}=await admin.from("no_cappn_campaigns").select("id,agency_id,host_mapping_id,status").eq("id",data.campaignId).maybeSingle();
   if(!campaign||campaign.status!=="pending_review") return {ok:false as const,error:"Campaign is not awaiting review."};
   if(data.decision==="approved"){
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
     const [{data:host},{data:links}]=await Promise.all([
       admin.from("no_cappn_agency_hosts").select("id,source_id,status").eq("id",campaign.host_mapping_id).eq("agency_id",campaign.agency_id).eq("status","verified").maybeSingle(),
       admin.from("no_cappn_campaign_assets").select("asset_id,highlight_id").eq("campaign_id",campaign.id).eq("approval_status","approved")
@@ -99,8 +100,15 @@ export const reviewNoCappnCampaign = createServerFn({method:"POST"}).middleware(
     ]);
     const hmap=new Map((highlights??[]).map((h:any)=>[h.id,h]));
     const eligible=new Set((assets??[]).filter((a:any)=>a.rights_status==="verified"&&a.commercial_status==="authorized"&&a.qa_status==="approved"&&String(a.canonical_url??"").startsWith("https://")).map((a:any)=>a.id));
-    const valid=links.some((x:any)=>{const h:any=hmap.get(x.highlight_id);return h?.host_id===source.bigo_id&&h?.content_asset_id===x.asset_id&&eligible.has(x.asset_id);});
-    if(!valid) return {ok:false as const,error:"No attached highlight currently passes host provenance, rights, commercial authorization and QA."};
+    const clearanceChecks = await Promise.all(links.map(async (x: any) => {
+      const h: any = hmap.get(x.highlight_id);
+      if (h?.host_id !== source.bigo_id || h?.content_asset_id !== x.asset_id || !eligible.has(x.asset_id)) return false;
+      return hasNoCappnAgencyAssetClearance(admin, {
+        agencyId: campaign.agency_id, hostMappingId: campaign.host_mapping_id, sourceId: host.source_id, assetId: x.asset_id,
+      });
+    }));
+    const valid = links.length > 0 && clearanceChecks.every(Boolean);
+    if(!valid) return {ok:false as const,error:"Campaign approval blocked: every attached asset needs current No Cappn per-asset rights clearance, verified host provenance, commercial authorization and QA."};
   }
   const {data:updated,error}=await admin.from("no_cappn_campaigns").update({status:data.decision,review_note:data.note??null,reviewed_by:context.userId,reviewed_at:new Date().toISOString()})
     .eq("id",campaign.id).eq("status","pending_review").select("id,status").maybeSingle();

@@ -134,6 +134,7 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
 
     let eligibleHighlights: any[] = [];
     if (bigoIds.length) {
+      const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
       const { data: highlights } = await admin
         .from("resofit_live_highlights")
         .select("id,host_id,host_name,title,status,content_asset_id,created_at,processed_at")
@@ -148,12 +149,17 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
             .in("id", assetIds)
         : { data: [] as any[] };
       const assetById = new Map((assets ?? []).map((a: any) => [a.id, a]));
-      eligibleHighlights = (highlights ?? []).flatMap((h: any) => {
+      eligibleHighlights = (await Promise.all((highlights ?? []).map(async (h: any) => {
         const asset = assetById.get(h.content_asset_id);
         const host = verifiedHosts.find((m: any) => sourceById.get(m.source_id)?.bigo_id === h.host_id);
-        if (!asset || !host || asset.rights_status !== "verified" || asset.commercial_status !== "authorized" || asset.qa_status !== "approved" || !String(asset.canonical_url ?? "").startsWith("https://")) return [];
-        return [{ ...h, agency_id: host.agency_id, host_mapping_id: host.id, asset }];
-      });
+        if (!asset || !host || asset.rights_status !== "verified" || asset.commercial_status !== "authorized" ||
+            asset.qa_status !== "approved" || !String(asset.canonical_url ?? "").startsWith("https://")) return null;
+        const agencyCleared = await hasNoCappnAgencyAssetClearance(admin, {
+          agencyId: host.agency_id, hostMappingId: host.id, sourceId: host.source_id, assetId: asset.id,
+        });
+        if (!agencyCleared) return null;
+        return { ...h, agency_id: host.agency_id, host_mapping_id: host.id, asset };
+      }))).filter(Boolean) as any[];
     }
 
     return {
@@ -232,6 +238,11 @@ export const attachNoCappnHighlight = createServerFn({ method: "POST" })
       asset.qa_status !== "approved" || !String(asset.canonical_url ?? "").startsWith("https://")) {
       return { ok: false as const, error: "Highlight asset has not passed rights, commercial authorization and technical QA." };
     }
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
+    const agencyCleared = await hasNoCappnAgencyAssetClearance(admin, {
+      agencyId: campaign.agency_id, hostMappingId: host.id, sourceId: host.source_id, assetId: asset.id,
+    });
+    if (!agencyCleared) return { ok: false as const, error: "No Cappn per-asset rights approval is required before attachment." };
 
     const { data: inserted, error } = await admin.from("no_cappn_campaign_assets").upsert({
       agency_id: campaign.agency_id,
@@ -354,8 +365,14 @@ export const reviewNoCappnCampaignAsset = createServerFn({ method: "POST" })
     const { data: source } = host
       ? await admin.from("bigo_sources").select("bigo_id").eq("id", host.source_id).maybeSingle()
       : { data: null };
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
+    const agencyCleared = campaign && host
+      ? await hasNoCappnAgencyAssetClearance(admin, {
+          agencyId: link.agency_id, hostMappingId: campaign.host_mapping_id, sourceId: host.source_id, assetId: link.asset_id,
+        })
+      : false;
     if (data.decision === "approved" && (
-      !campaign || campaign.agency_id !== link.agency_id || !host || !source ||
+      !campaign || campaign.agency_id !== link.agency_id || !host || !source || !agencyCleared ||
       !highlight || highlight.host_id !== source.bigo_id || highlight.content_asset_id !== link.asset_id ||
       !asset || asset.rights_status !== "verified" || asset.commercial_status !== "authorized" ||
       asset.qa_status !== "approved" || !String(asset.canonical_url ?? "").startsWith("https://")

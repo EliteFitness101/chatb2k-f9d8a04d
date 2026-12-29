@@ -900,7 +900,7 @@ function NoCappnAgencyWorkspace() {
           <section className="grid gap-4 md:grid-cols-3">
             <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Verified hosts</p><p className="mt-2 text-2xl font-semibold">{hosts.length}</p></div>
             <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Campaign drafts</p><p className="mt-2 text-2xl font-semibold">{campaigns.length}</p></div>
-            <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">Cleared highlights</p><p className="mt-2 text-2xl font-semibold">{highlights.length}</p></div>
+            <div className="rounded-lg border border-[var(--glass-border)] p-4"><p className="text-xs text-muted-foreground">No Cappn-cleared highlights</p><p className="mt-2 text-2xl font-semibold">{highlights.length}</p></div>
           </section>
 
           <section id="campaign-builder" className="grid gap-5 lg:grid-cols-2">
@@ -940,7 +940,7 @@ function NoCappnAgencyWorkspace() {
                   <button type="button" disabled={!creativeCopy.trim()} onClick={() => navigator.clipboard.writeText(creativeCopy).then(() => toast.success("Creative copied."), () => toast.error("Clipboard unavailable."))} className="rounded-full border border-[var(--glass-border)] px-4 py-2 text-xs disabled:opacity-50">Copy</button>
                   <button type="button" disabled={busy || !campaigns.length || !highlights.length} onClick={onAttachHighlight} className="rounded-full border border-[var(--glass-border)] px-4 py-2 text-xs disabled:opacity-50">{busy ? "Attaching…" : "Attach highlight for operator review"}</button>
                 </div>
-                {!highlights.length && <p className="text-xs text-muted-foreground">No eligible highlights found for this agency’s verified hosts.</p>}
+                {!highlights.length && <p className="text-xs text-muted-foreground">No assets are cleared for No Cappn use yet. Each highlight appears only after its agency-specific rights review is approved and publishing is unblocked.</p>}
               </div>
             </div>
           </section>
