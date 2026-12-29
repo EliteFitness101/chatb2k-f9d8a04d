@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireNoCappnAuth as requireSupabaseAuth } from "@/lib/no-cappn-auth-middleware";
-import { hasNoCappnAgencyAssetClearance } from "@/lib/no-cappn-agency-rights.server";
 
 const denied = { ok: false as const, error: "Agency access is not authorized." };
 
@@ -135,6 +134,7 @@ export const getNoCappnAgencyWorkspace = createServerFn({ method: "GET" })
 
     let eligibleHighlights: any[] = [];
     if (bigoIds.length) {
+      const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
       const { data: highlights } = await admin
         .from("resofit_live_highlights")
         .select("id,host_id,host_name,title,status,content_asset_id,created_at,processed_at")
@@ -238,6 +238,7 @@ export const attachNoCappnHighlight = createServerFn({ method: "POST" })
       asset.qa_status !== "approved" || !String(asset.canonical_url ?? "").startsWith("https://")) {
       return { ok: false as const, error: "Highlight asset has not passed rights, commercial authorization and technical QA." };
     }
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
     const agencyCleared = await hasNoCappnAgencyAssetClearance(admin, {
       agencyId: campaign.agency_id, hostMappingId: host.id, sourceId: host.source_id, assetId: asset.id,
     });
@@ -364,6 +365,7 @@ export const reviewNoCappnCampaignAsset = createServerFn({ method: "POST" })
     const { data: source } = host
       ? await admin.from("bigo_sources").select("bigo_id").eq("id", host.source_id).maybeSingle()
       : { data: null };
+    const { hasNoCappnAgencyAssetClearance } = await import("@/lib/no-cappn-agency-rights.server");
     const agencyCleared = campaign && host
       ? await hasNoCappnAgencyAssetClearance(admin, {
           agencyId: link.agency_id, hostMappingId: campaign.host_mapping_id, sourceId: host.source_id, assetId: link.asset_id,
