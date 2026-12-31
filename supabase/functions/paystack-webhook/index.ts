@@ -367,7 +367,9 @@ async function activateNoCappnTrial(checkoutReference:string,admin:any){
   .select("status,trial_activation_enabled").eq("id",true).maybeSingle();
  if(launchGateError)throw launchGateError;
  if(launchGate?.status!=="verified"||launchGate?.trial_activation_enabled!==true){
-  return {status:503,body:{received:false,no_cappn_trial:"launch_not_ready",message:"Trial activation is blocked until No Cappn launch readiness is verified."}};
+  // Card verification and its refund are complete; leave the trial pending for the
+  // operator-led onboarding gate. A later Paystack webhook replay can activate it.
+  return {status:200,body:{received:true,no_cappn_trial:"awaiting_manual_onboarding",message:"Card authorization is verified and refunded. Trial activation awaits the approved manual onboarding sequence."}};
  }
  const {data:checkout,error:checkoutError}=await admin.from("no_cappn_billing_checkouts").select("reference,email,paystack_plan_code,status").eq("reference",checkoutReference).maybeSingle();
  if(checkoutError)throw checkoutError;if(!checkout)throw new Error("no_cappn_checkout_missing");
