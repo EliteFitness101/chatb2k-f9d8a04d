@@ -11,7 +11,7 @@ function clearCookie() {
   return "no_cappn_buffer_oauth=; Max-Age=0; Path=/api/buffer/oauth; HttpOnly; Secure; SameSite=Lax";
 }
 function redirect(status: string) {
-  return new Response(null, { status: 302, headers: { Location: `https://chatb2k.resofit.fit/agency/no-cappn?buffer=${encodeURIComponent(status)}`, "Set-Cookie": clearCookie(), "Cache-Control": "no-store" } });
+  return new Response(null, { status: 302, headers: { Location: `https://chatb2k.resofit.fit/agency/no-cappn/workspace?buffer=${encodeURIComponent(status)}`, "Set-Cookie": clearCookie(), "Cache-Control": "no-store" } });
 }
 type AccountData = { account: { id: string; email?: string | null; name?: string | null; organizations: Array<{ id: string; name: string }> } };
 type ChannelData = { channels: Array<{ id: string; name: string; service: string; type: string; isDisconnected: boolean; isLocked: boolean; isQueuePaused: boolean }> };
