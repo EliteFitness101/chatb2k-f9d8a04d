@@ -184,22 +184,39 @@ function NoCappnHostInviteConcierge() {
 }
 
 
-function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; emailVerified: boolean }) {
-  const [agencyName, setAgencyName] = useState("No Cappn Agency");
-  const [quote, setQuote] = useState<{ reference: string; amount_ngn: number; fx_rate: number; fx_source: string; fx_updated_at: string; authorization_amount_ngn: number } | null>(null);
+function NoCappnEnrollmentPanel({ email, emailVerified, agencyId, agencyName, pendingCheckout }: {
+  email: string;
+  emailVerified: boolean;
+  agencyId: string;
+  agencyName: string;
+  pendingCheckout: any;
+}) {
+  const [quote, setQuote] = useState<{ reference: string; amount_ngn: number; fx_rate: number; fx_source: string; fx_updated_at?: string; expires_at: string; authorization_amount_ngn: number } | null>(() => {
+    if (pendingCheckout?.status !== "quote_pending") return null;
+    return {
+      reference: pendingCheckout.reference,
+      amount_ngn: Number(pendingCheckout.amount_ngn),
+      fx_rate: Number(pendingCheckout.fx_rate),
+      fx_source: String(pendingCheckout.fx_source ?? "Current FX quote"),
+      expires_at: String(pendingCheckout.expires_at),
+      authorization_amount_ngn: 50,
+    };
+  });
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function getQuote() {
     if (!emailVerified) return toast.error("Confirm your account email before enrollment.");
-    if (agencyName.trim().length < 2) return toast.error("Enter your agency name.");
+    if (!agencyId) return toast.error("An active No Cappn agency is required.");
     setBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke("paystack-init", {
-        body: { no_cappn_action: "quote", agency_name: agencyName.trim() },
+        body: { no_cappn_action: "quote", agency_id: agencyId, agency_name: agencyName },
       });
       if (error) throw error;
-      if (!data?.ok || !data.reference || !Number.isFinite(Number(data.amount_ngn))) throw new Error(data?.error || "A live NGN quote is not available.");
+      if (!data?.ok || !data.reference || !Number.isFinite(Number(data.amount_ngn)) || !data.expires_at) {
+        throw new Error(data?.error || "A live NGN quote is not available.");
+      }
       setQuote(data);
       setConsent(false);
       toast.success("Live monthly quote prepared. Review the NGN amount and terms.");
@@ -212,6 +229,7 @@ function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; email
 
   async function authorizeCard() {
     if (!quote) return toast.error("Prepare a current monthly quote first.");
+    if (new Date(quote.expires_at).getTime() <= Date.now()) return toast.error("This quote has expired. Refresh the quote before continuing.");
     if (!consent) return toast.error("Recurring-payment consent is required.");
     setBusy(true);
     try {
@@ -228,62 +246,85 @@ function NoCappnEnrollmentPanel({ email, emailVerified }: { email: string; email
   }
 
   const money = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount);
+  const pendingStatus = String(pendingCheckout?.status ?? "");
+  const quoteExpired = Boolean(quote && new Date(quote.expires_at).getTime() <= Date.now());
+
   return (
-    <section id="register" className="rounded-2xl border border-gold/30 bg-[var(--ink-soft)]/50 p-6">
-      <p className="text-[10px] uppercase tracking-[.25em] text-gold">Self-service enrollment · Secure Paystack authorization</p>
-      <h2 className="mt-2 text-xl font-semibold">Create your agency workspace</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">Signed in as {email}. Your account is the owner identity; no operator-created client account or manually started trial is needed.</p>
-      {!emailVerified ? (
-        <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">Confirm your email address first. Then return here to continue enrollment.</p>
-      ) : (
-        <>
-          <label htmlFor="no-cappn-agency-name" className="mt-5 block text-xs text-muted-foreground">Agency / workspace name</label>
-          <input id="no-cappn-agency-name" value={agencyName} onChange={(event) => setAgencyName(event.target.value)} maxLength={120} className="mt-2 w-full rounded-xl border border-[var(--glass-border)] bg-background px-4 py-3 text-sm" placeholder="Your agency name" />
-          {!quote ? (
-            <button type="button" disabled={busy} onClick={getQuote} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Preparing live quote…" : "Get live NGN monthly quote"}</button>
+    <section className="rounded-2xl border border-gold/30 bg-[var(--ink-soft)]/50 p-6">
+      <p className="text-[10px] uppercase tracking-[.25em] text-gold">Secure agency billing · Paystack</p>
+      <h2 className="mt-2 text-xl font-semibold">No Cappn Agency Starter</h2>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">Workspace: {agencyName}. Signed in as {email}. Your existing agency remains in place; billing enrollment will attach to this agency rather than create a duplicate workspace.</p>
+      {pendingStatus && pendingStatus !== "quote_pending" ? (
+        <div className="mt-5 rounded-xl border border-gold/20 bg-black/15 p-4">
+          <p className="text-sm font-semibold">Payment status: {pendingStatus.replaceAll("_", " ")}</p>
+          {pendingStatus === "refund_processed" ? (
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">The reusable card authorization and refundable verification have been confirmed. Your seven-day trial remains pending until your DevOps team completes the client-consented onboarding sequence and releases trial activation. No monthly subscription debit has started.</p>
           ) : (
-            <div className="mt-5 rounded-2xl border border-gold/25 bg-black/20 p-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div><p className="text-[10px] uppercase tracking-[.2em] text-gold">Agency Starter · Monthly</p><p className="mt-2 text-3xl font-semibold text-gold">{money(quote.amount_ngn)}</p><p className="mt-1 text-xs text-muted-foreground">USD $99.00 equivalent · billed in NGN</p></div>
-                <div className="text-right text-[10px] leading-5 text-muted-foreground"><p>FX: 1 USD = ₦{Number(quote.fx_rate).toFixed(2)}</p><p>Source: {quote.fx_source}</p><p>Updated: {new Date(quote.fx_updated_at).toLocaleString()}</p></div>
-              </div>
-              <div className="mt-4 rounded-xl border border-white/10 bg-white/[.035] p-3 text-xs leading-5 text-white/75">
-                A ₦50 card-verification transaction is initiated now and submitted for refund after Paystack verifies it. If Paystack cannot provide a reusable authorization, the verification amount is still refunded and no trial or subscription is created. If reusable, the monthly NGN amount shown above is fixed for this subscription. Your seven-day trial starts only after the authorization refund is confirmed. The first recurring monthly debit is scheduled for the end of day seven.
-              </div>
-              <label className="mt-4 flex items-start gap-3 text-xs leading-5 text-white/80">
-                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#d2b477]" />
-                <span>I authorize the ₦50 refundable card-verification transaction, confirm the displayed {money(quote.amount_ngn)} monthly recurring amount after the seven-day trial, and consent to recurring Paystack billing until I cancel. I understand the trial does not begin unless the reusable authorization and refund are verified.</span>
-              </label>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button type="button" disabled={busy || !consent} onClick={authorizeCard} className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Opening secure card authorization…" : "Verify card and start my 7-day trial"}</button>
-                <button type="button" disabled={busy} onClick={() => { setQuote(null); setConsent(false); }} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 py-3 text-sm text-white">Refresh quote</button>
-              </div>
-              <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Quote expires after 45 minutes. Paystack/bank refund processing time may vary. No workspace access is granted before webhook verification.</p>
-            </div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">Paystack is processing the card-verification and refund sequence. Do not submit another card authorization while this status is pending.</p>
           )}
-        </>
+          <button type="button" onClick={() => window.location.reload()} className="mt-4 inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-4 py-2 text-xs">Refresh payment status</button>
+        </div>
+      ) : !quote ? (
+        <button type="button" disabled={busy || !emailVerified} onClick={getQuote} className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Preparing live quote…" : "Get live NGN monthly quote"}</button>
+      ) : (
+        <div className="mt-5 rounded-2xl border border-gold/25 bg-black/20 p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-[10px] uppercase tracking-[.2em] text-gold">Agency Starter · Monthly</p><p className="mt-2 text-3xl font-semibold text-gold">{money(quote.amount_ngn)}</p><p className="mt-1 text-xs text-muted-foreground">USD $99.00 equivalent · billed in NGN</p></div>
+            <div className="text-right text-[10px] leading-5 text-muted-foreground"><p>FX: 1 USD = ₦{Number(quote.fx_rate).toFixed(2)}</p><p>Source: {quote.fx_source}</p><p>Expires: {new Date(quote.expires_at).toLocaleString()}</p></div>
+          </div>
+          <div className="mt-4 rounded-xl border border-white/10 bg-white/[.035] p-3 text-xs leading-5 text-white/75">
+            A ₦50 card-verification transaction is initiated only after your explicit approval and submitted for refund after Paystack verifies it. If Paystack cannot provide a reusable authorization, the verification amount is still refunded and no trial or subscription is created. The seven-day trial starts only after the reusable authorization, refund and manual DevOps onboarding gate are verified. The first recurring monthly debit is scheduled seven days after trial activation.
+          </div>
+          <label className="mt-4 flex items-start gap-3 text-xs leading-5 text-white/80">
+            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#d2b477]" />
+            <span>I authorize the ₦50 refundable card-verification transaction, confirm the displayed {money(quote.amount_ngn)} monthly recurring amount after the seven-day trial, and consent to recurring Paystack billing until I cancel. I understand the trial does not begin until the verification and manual onboarding requirements are satisfied.</span>
+          </label>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" disabled={busy || !consent || quoteExpired} onClick={authorizeCard} className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-6 py-3 text-sm font-semibold text-black disabled:opacity-50">{busy ? "Opening secure card authorization…" : "Verify card for agency onboarding"}</button>
+            <button type="button" disabled={busy} onClick={getQuote} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 py-3 text-sm text-white">{quoteExpired ? "Refresh expired quote" : "Refresh quote"}</button>
+          </div>
+          {quoteExpired ? <p className="mt-3 text-xs text-amber-300">This quote has expired. Request a fresh quote before card authorization.</p> : null}
+          <p className="mt-3 text-[10px] leading-4 text-muted-foreground">Quote expires after 45 minutes. Paystack/bank refund processing time may vary. No recurring subscription begins before the seven-day trial is activated.</p>
+        </div>
       )}
     </section>
   );
 }
 
 
-function NoCappnBillingControls({ agencyId, role }: { agencyId: string; role: string }) {
+function NoCappnBillingControls({ agencyId, agencyName, email, emailVerified, role }: {
+  agencyId: string;
+  agencyName: string;
+  email: string;
+  emailVerified: boolean;
+  role: string;
+}) {
   const [subscription, setSubscription] = useState<any>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<any>(null);
+  const [statusLoaded, setStatusLoaded] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+
   useEffect(() => {
     let mounted = true;
-    if (!["owner", "admin"].includes(role)) return () => { mounted = false; };
+    if (!["owner", "admin"].includes(role)) { setStatusLoaded(true); return () => { mounted = false; }; }
     void supabase.functions.invoke("paystack-init", { body: { no_cappn_action: "status", agency_id: agencyId } })
       .then(({ data, error }) => {
         if (!mounted) return;
-        if (error) { toast.error("Billing status could not be loaded."); return; }
-        if (data?.ok) setSubscription(data.subscription ?? null);
-      });
+        if (error || !data?.ok) { setStatusError("Billing status could not be loaded."); setStatusLoaded(true); return; }
+        setSubscription(data.subscription ?? null);
+        setPendingCheckout(data.pending_checkout ?? null);
+        setStatusLoaded(true);
+      })
+      .catch(() => { if (mounted) { setStatusError("Billing status could not be loaded."); setStatusLoaded(true); } });
     return () => { mounted = false; };
   }, [agencyId, role]);
 
-  if (!["owner", "admin"].includes(role) || !subscription) return null;
+  if (!["owner", "admin"].includes(role)) return null;
+  if (!statusLoaded) return <section className="rounded-2xl border border-white/10 p-5 text-sm text-muted-foreground">Checking agency billing status…</section>;
+  if (statusError) return <section className="rounded-2xl border border-amber-500/25 p-5 text-sm"><p>{statusError}</p><button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-full border border-white/20 px-4 py-2 text-xs">Retry billing status</button></section>;
+  if (!subscription) return <NoCappnEnrollmentPanel email={email} emailVerified={emailVerified} agencyId={agencyId} agencyName={agencyName} pendingCheckout={pendingCheckout} />;
+
   const amount = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(Number(subscription.amount_ngn));
   const canCancel = ["trialing", "active"].includes(String(subscription.status));
   async function cancelSubscription() {
@@ -319,6 +360,7 @@ function NoCappnBillingControls({ agencyId, role }: { agencyId: string; role: st
   );
 }
 
+
 function NoCappnAgencyWorkspace() {
   const { user, signOut, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
@@ -351,7 +393,7 @@ function NoCappnAgencyWorkspace() {
     if (status === "connected") toast.success("Buffer connected. TikTok, YouTube, Instagram and Facebook channel status has been synchronized.");
     else if (status === "cancelled") toast.message("Buffer connection was cancelled.");
     else if (status) toast.error("Buffer could not be connected. Reopen Connect your Buffer account and try again.");
-    if (authorizationReturn) toast.message("Paystack returned your card-verification result. No Cappn is checking the authorization and refund before activating your seven-day trial.");
+    if (authorizationReturn) toast.message("Paystack returned your card-verification result. No Cappn is checking the authorization and refund; trial activation follows the manual DevOps onboarding sequence.");
     if (status || authorizationReturn) window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
@@ -893,7 +935,7 @@ function NoCappnAgencyWorkspace() {
             </section>
           ) : null}
           {activeAgency ? <div id="membership"><AgencyLifecyclePanel agency={activeAgency} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} campaigns={campaigns} assets={workspace.assets} /></div> : <div className="rounded-lg border border-[var(--glass-border)] p-4 text-sm text-muted-foreground">Loading your agency workspace…</div>}
-          {activeAgency ? <NoCappnBillingControls agencyId={activeAgencyId} role={activeRole} /> : null}
+          {activeAgency ? <NoCappnBillingControls agencyId={activeAgencyId} agencyName={activeAgency.name} email={user.email ?? ""} emailVerified={Boolean(user.email_confirmed_at)} role={activeRole} /> : null}
           {activeAgency ? <NoCappnApplicantsPanel agencyId={activeAgencyId} role={workspace.memberships.find((m) => m.agency_id === activeAgencyId)?.role ?? "member"} /> : null}
           {activeAgency ? <NoCappnAgencyPerformancePanel agencyId={activeAgencyId} /> : null}
 
