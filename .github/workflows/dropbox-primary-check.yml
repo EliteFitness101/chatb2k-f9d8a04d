@@ -41,8 +41,6 @@ jobs:
           script = Path('scripts/bigo-capture-host.sh').read_text()
           workflow = Path('.github/workflows/bigo-live-automation.yml').read_text()
           pipeline = Path('supabase/functions/bigo-live-pipeline/index.ts').read_text()
-          token_proxy = Path('api/bigo-token-proxy.ts').read_text()
-          config = Path('config/bigo-host-persistence.json').read_text()
           buffer = Path('supabase/functions/buffer-publisher/index.ts').read_text()
           required_script = [
               "https://sec.bigo.sg/v1/webjs/t",
@@ -63,11 +61,6 @@ jobs:
               'Dropbox raw capture archive failed',
               'Dropbox metadata archive failed',
               'BIGO token not issued (code=',
-              'BIGO_TOKEN_PROXY_URL',
-              'BIGO_OIDC_TOKEN',
-              'bigo_mumbai_oidc_token_proxy',
-              'session.trust_env=False',
-              'BIGO_EGRESS_PROXY',
               "source_stream_url",
               "source_page_url",
           ]
@@ -75,19 +68,16 @@ jobs:
               'BIGO_HOST_IDS',
               'BIGO_VERIFIED_HOST_IDS',
               'BIGO_COOKIE_HEADER',
-              'BIGO_EGRESS_PROXY',
-              'https://chatb2k.vercel.app/api/bigo-token-proxy',
-              'export BIGO_OIDC_TOKEN="${OIDC_TOKEN}"',
               'DROPBOX_APP_KEY',
               'DROPBOX_APP_SECRET',
               'DROPBOX_REFRESH_TOKEN',
               'streamlink>=8.6.1,<9',
               'chromium',
               'verified_host_ids: $verified',
-              'storage_only:false',
-              'no_publish:false',
-              'publish_authorized:true',
-              'CAPTURE_NO_PUBLISH',
+              'CAPTURE_NO_PUBLISH: "true"',
+              'storage_only:true',
+              'no_publish:true',
+              'publish_authorized:false',
               'if registry:',
               'hosts=list(registry.items())',
               'for host, source in hosts:',
@@ -100,9 +90,6 @@ jobs:
               'exit 1',
               'id-token: write',
               'audience=chatb2k-live-pipeline',
-              'Publish already-approved BIGO queue items',
-              'continue-on-error: true',
-              'action:"publish_approved_queue"',
           ]
           required_pipeline = [
               'fanout_to_telegram:true',
@@ -118,21 +105,6 @@ jobs:
               'content_asset_registry',
               'publish_receipt_already_exists',
           ]
-          required_token_proxy = [
-              'https://sec.bigo.sg/v1/webjs/t',
-              'https://sec.bigo.sg/v1/webjs/status',
-              'BIGO_TOKEN_NOT_ISSUED',
-              'BIGO_TOKEN_PROXY_WRONG_REGION',
-              'verifyWorkflowIdentity',
-              'bom1',
-              'cookie_required: false',
-          ]
-          required_config = [
-              'api/bigo-token-proxy.ts',
-              'https://chatb2k.vercel.app/api/bigo-token-proxy',
-              'BIGO_EGRESS_PROXY',
-              'deployment_region',
-          ]
           required_buffer = [
               'dl.dropboxusercontent.com',
               'www.dropbox.com',
@@ -144,16 +116,15 @@ jobs:
               ('capture script', script, required_script),
               ('workflow', workflow, required_workflow),
               ('pipeline', pipeline, required_pipeline),
-              ('regional token proxy', token_proxy, required_token_proxy),
-              ('capture config', config, required_config),
               ('Buffer/Telegram publisher', buffer, required_buffer),
           ):
               missing = [item for item in items if item not in source]
               assert not missing, f'{label} missing restored contract: {missing}'
-          assert 'no_publish:false' in workflow and 'publish_authorized:true' in workflow, 'publishing must be enabled only for approved assets passing the pipeline rights and QA gates'
-          assert 'Publish already-approved BIGO queue items' in workflow and 'continue-on-error: true' in workflow, 'approved publishing must run independently and must not block capture'
-          assert 'if(b.action==="publish_approved_queue")' in pipeline, 'pipeline must expose the independently authenticated approved-queue publisher'
-          assert 'storage_only:true' not in workflow, 'all captures must use the standard ingest/enrichment path'
+          assert 'if(b.action==="publish_approved_queue")' in pipeline, 'pipeline must retain the separately authorized publisher endpoint'
+          assert 'no_publish:false' not in workflow and 'publish_authorized:true' not in workflow, 'capture workflow must not authorize external publication'
+          assert 'Publish already-approved BIGO queue items' not in workflow and 'action:"publish_approved_queue"' not in workflow, 'capture workflow must not invoke the publisher'
+          assert 'BIGO_TOKEN_PROXY_URL' not in workflow and 'BIGO_EGRESS_PROXY' not in workflow and 'api/bigo-token-proxy' not in workflow, 'capture workflow must not use token proxy or egress configuration'
+          assert 'storage_only:true,no_publish:true,publish_authorized:false' in workflow, 'captures must use storage-only ingest'
           assert 'if "748833040" not in allow:' not in workflow and 'print("748833040|"' not in workflow, 'capture must not be pinned to one host'
           assert 'if registry:' in workflow and 'hosts=list(registry.items())' in workflow, 'active registry must be authoritative when available'
           assert 'x-chatb2k-live-key: ${CHATB2K_LIVE_INGEST_KEY}' in workflow, 'registry lookup must retry with the existing legacy ingest credential'
@@ -162,5 +133,4 @@ jobs:
           assert 'BIGO_CAPTURE_HOST_ID' not in workflow and 'BIGO_CAPTURE_HOST_LIMIT' not in workflow, 'do not introduce new BIGO configuration variables'
           assert 'BLOB_READ_WRITE_TOKEN' not in workflow
           assert 'BLOB_READ_WRITE_TOKEN' not in script
-          print('PASS: tokenized BIGO resolver + Chromium-enabled Streamlink + FFmpeg technical QA + Dropbox hash-verified raw/processed/cover/metadata archive + ChatB2K enrichment + rights-gated approved publishing.')
           PY
