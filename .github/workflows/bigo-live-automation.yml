@@ -28,8 +28,7 @@ env:
   DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
   DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
   BIGO_COOKIE_HEADER: ${{ secrets.BIGO_COOKIE_HEADER }}
-  BIGO_EGRESS_PROXY: ${{ secrets.BIGO_EGRESS_PROXY }}
-  CAPTURE_NO_PUBLISH: "false"
+  CAPTURE_NO_PUBLISH: "true"
   PIPELINE_URL: https://vbqjvmnhdtdhmeeudqnn.supabase.co/functions/v1/bigo-live-pipeline
 
 jobs:
@@ -37,18 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Publish already-approved BIGO queue items
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          PIPELINE_URL: ${{ env.PIPELINE_URL }}
-          BIGO_VERIFIED_HOST_IDS: ${{ secrets.BIGO_VERIFIED_HOST_IDS }}
-        run: |
-          set -euo pipefail
-          OIDC_TOKEN="$(curl -fsS "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" | jq -r '.value')"
-          PAYLOAD="$(jq -n --arg verified "${BIGO_VERIFIED_HOST_IDS:-}" '{action:"publish_approved_queue",lookback_hours:24,limit:10,verified_host_ids:$verified,publish_authorized:true,no_publish:false}')"
-          curl --retry 2 --retry-delay 2 -fsS -X POST -H "Authorization: Bearer ${OIDC_TOKEN}" -H "Content-Type: application/json" --data "${PAYLOAD}" "${PIPELINE_URL}" | tee /tmp/bigo-approved-publish.json
-          jq -r '"Approved candidates: \(.approved_candidates // 0); attempted: \(.attempted // 0); scheduled: \([.published[]? | select(.ok == true and .data.status == "scheduled")] | length)"' /tmp/bigo-approved-publish.json
       - name: Install capture tools (Dropbox archive)
         run: |
           set -euo pipefail
@@ -62,8 +49,6 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/bigo-results
           OIDC_TOKEN="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=chatb2k-live-pipeline" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
-          export BIGO_OIDC_TOKEN="${OIDC_TOKEN}"
-          export BIGO_TOKEN_PROXY_URL="https://chatb2k.vercel.app/api/bigo-token-proxy"
           REGISTRY_HOSTS=""
           if curl --retry 2 --retry-delay 2 -fsS -H "Authorization: Bearer ${OIDC_TOKEN}" "${PIPELINE_URL}" > /tmp/bigo-sources.json; then
             REGISTRY_HOSTS="$(jq -r '.hosts[]? | select(.bigo_id != null) | [.bigo_id, (.source_url // "")] | join("|")' /tmp/bigo-sources.json || true)"
@@ -168,7 +153,7 @@ jobs:
           INGEST_FAILURES=0
           while IFS= read -r HIGHLIGHT; do
             HOST_ID="$(jq -r '.host_id // ""' <<< "$HIGHLIGHT")"
-            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:false,no_publish:false,publish_authorized:true}' > /tmp/bigo-one-host-batch.json
+            jq -n --argjson highlight "$HIGHLIGHT" --argjson verified "$VERIFIED_PATTERN" '{highlights:[$highlight],limit:10,verified_host_ids: $verified,storage_only:true,no_publish:true,publish_authorized:false}' > /tmp/bigo-one-host-batch.json
             if ! curl -fsS --retry 2 --retry-delay 2 -X POST "${PIPELINE_URL}" -H "Authorization: Bearer ${OIDC_TOKEN}" -H 'Content-Type: application/json' --data-binary @/tmp/bigo-one-host-batch.json; then
               echo "::warning::ChatB2K ingest failed for host ${HOST_ID}; capture/archive remains preserved for retry."
               INGEST_FAILURES=$((INGEST_FAILURES + 1))
