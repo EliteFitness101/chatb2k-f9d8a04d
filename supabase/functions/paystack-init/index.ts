@@ -34,7 +34,22 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
  if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
  const action=String(body?.no_cappn_action??"");
  if(action==="quote"){
-  const agencyName=String(body?.agency_name??"").trim().slice(0,120);
+  const requestedAgencyId=String(body?.agency_id??"").trim();
+  let agencyId:string|null=null;
+  let agencyName=String(body?.agency_name??"").trim().slice(0,120);
+  if(requestedAgencyId){
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedAgencyId))return json(400,{error:"valid_agency_id_required"});
+   const {data:membership,error:membershipError}=await admin.from("no_cappn_agency_memberships")
+    .select("role").eq("agency_id",requestedAgencyId).eq("user_id",authUserId).eq("status","active").maybeSingle();
+   if(membershipError)throw membershipError;
+   if(!membership||!["owner","admin"].includes(String(membership.role)))return json(403,{error:"agency_owner_authorization_required"});
+   const {data:agency,error:agencyError}=await admin.from("no_cappn_agencies")
+    .select("id,name").eq("id",requestedAgencyId).eq("status","active").maybeSingle();
+   if(agencyError)throw agencyError;
+   if(!agency)return json(404,{error:"active_agency_not_found"});
+   agencyId=agency.id;
+   agencyName=String(agency.name??"").trim().slice(0,120);
+  }
   if(agencyName.length<2)return json(400,{error:"agency_name_required"});
   const fx=await noCappnFxQuote(),amountNgn=Math.round(99*fx.rate);
   if(!Number.isSafeInteger(amountNgn)||amountNgn<100)return json(503,{error:"invalid_fx_quote"});
@@ -49,9 +64,10 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
    if(savedError)throw savedError;plan=saved;
   }
   const reference="NC-"+Date.now()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
-  const {error}=await admin.from("no_cappn_billing_checkouts").insert({reference,auth_user_id:authUserId,email:String(authUser.email).trim().toLowerCase(),agency_name:agencyName,agency_slug:noCappnSlug(agencyName),usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,amount_ngn:amountNgn,currency:"NGN",paystack_plan_code:plan.paystack_plan_code,status:"quote_pending",recurring_consent:false,metadata:{fx_updated_at:fx.updated_at,quote_created_at:new Date().toISOString()}});
+  const expiresAt=new Date(Date.now()+45*60*1000).toISOString();
+  const {error}=await admin.from("no_cappn_billing_checkouts").insert({reference,auth_user_id:authUserId,agency_id:agencyId,email:String(authUser.email).trim().toLowerCase(),agency_name:agencyName,agency_slug:noCappnSlug(agencyName),usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,amount_ngn:amountNgn,currency:"NGN",paystack_plan_code:plan.paystack_plan_code,status:"quote_pending",recurring_consent:false,expires_at:expiresAt,metadata:{fx_updated_at:fx.updated_at,quote_created_at:new Date().toISOString()}});
   if(error)throw error;
-  return json(200,{ok:true,reference,usd_monthly:99,amount_ngn:amountNgn,currency:"NGN",fx_rate:fx.rate,fx_source:fx.source,fx_updated_at:fx.updated_at,authorization_amount_ngn:50,authorization_refundable:true,expires_in_minutes:45});
+  return json(200,{ok:true,reference,usd_monthly:99,amount_ngn:amountNgn,currency:"NGN",fx_rate:fx.rate,fx_source:fx.source,fx_updated_at:fx.updated_at,authorization_amount_ngn:50,authorization_refundable:true,expires_at:expiresAt,expires_in_minutes:45});
  }
  if(action==="status"||action==="cancel"){
   const agencyId=String(body?.agency_id??"").trim();
@@ -60,8 +76,16 @@ async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:a
    .select("agency_id,checkout_reference,status,usd_monthly,amount_ngn,trial_ends_at,first_charge_at,paystack_subscription_code")
    .eq("agency_id",agencyId).eq("user_id",authUserId).maybeSingle();
   if(subscriptionError)throw subscriptionError;
-  if(!subscription)return json(200,{ok:true,subscription:null});
-  if(action==="status")return json(200,{ok:true,subscription});
+  if(!subscription){
+   const {data:pendingCheckout,error:pendingError}=await admin.from("no_cappn_billing_checkouts")
+    .select("reference,status,amount_ngn,usd_monthly,fx_rate,fx_source,expires_at,created_at")
+    .eq("agency_id",agencyId).eq("auth_user_id",authUserId)
+    .in("status",["quote_pending","authorization_pending","authorization_verified","refund_pending","refund_processed"])
+    .order("created_at",{ascending:false}).limit(1).maybeSingle();
+   if(pendingError)throw pendingError;
+   return json(200,{ok:true,subscription:null,pending_checkout:pendingCheckout??null});
+  }
+  if(action==="status")return json(200,{ok:true,subscription,pending_checkout:null});
   if(!["trialing","active","non_renewing"].includes(String(subscription.status)))return json(409,{error:"subscription_not_cancellable",status:subscription.status});
   if(subscription.status==="non_renewing")return json(200,{ok:true,cancellation_status:"already_non_renewing"});
   const {data:auth,error:authError}=await admin.from("no_cappn_billing_authorizations")
